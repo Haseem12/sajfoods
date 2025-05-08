@@ -5,43 +5,68 @@ export interface PriceTier {
   price: number; // Price in NGN for this tier
 }
 
+// Categories for Finished Goods (Products)
 export type ProductCategory = 
-  | 'Plain' | 'Additives' | 'Banana' | 'Chocolate' | 'Cold Room' | 'Culture' 
-  | 'Electrical' | 'Emulsions' | 'Fuel' | 'Mango' | 'Mechanical' | 'Milk' 
-  | 'Orange' | 'Pineapple' | 'Preservatives' | 'Strawberry' | 'Sugar' 
-  | 'Support Material' | 'Sweetener' | 'Thickeners' | 'Greek Yogurt' | 'Fruit Yogurt' 
-  | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Raw Material' | 'Finished Good';
+  | 'Plain Yogurt' | 'Greek Yogurt' | 'Fruit Yogurt' 
+  | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Finished Good';
 
 export const productCategories: ProductCategory[] = [
-  'Plain', 'Additives', 'Banana', 'Chocolate', 'Cold Room', 'Culture', 
-  'Electrical', 'Emulsions', 'Fuel', 'Mango', 'Mechanical', 'Milk', 
-  'Orange', 'Pineapple', 'Preservatives', 'Strawberry', 'Sugar', 
-  'Support Material', 'Sweetener', 'Thickeners', 'Greek Yogurt', 'Fruit Yogurt', 
-  'Drinking Yogurt', 'Frozen Yogurt', 'Organic Yogurt', 'Non-Dairy Yogurt', 'Other Raw Material', 'Finished Good'
+  'Plain Yogurt', 'Greek Yogurt', 'Fruit Yogurt', 
+  'Drinking Yogurt', 'Frozen Yogurt', 'Organic Yogurt', 'Non-Dairy Yogurt', 'Other Finished Good'
 ];
 
-export type UnitOfMeasure = 'PCS' | 'Litres' | 'KG' | 'Grams' | 'Pack' | 'Sachet' | 'Unit' | 'Other';
-export const unitsOfMeasure: UnitOfMeasure[] = ['PCS', 'Litres', 'KG', 'Grams', 'Pack', 'Sachet', 'Unit', 'Other'];
+// Categories for Raw Materials / Inventory Items
+export type RawMaterialCategory = 
+  | 'Milk Inputs' | 'Sweeteners' | 'Packaging' | 'Cultures' | 'Flavors & Additives' 
+  | 'Preservatives' | 'Cleaning Supplies' | 'Maintenance Parts' | 'Office Supplies' | 'Other Supplies';
 
+export const rawMaterialCategories: RawMaterialCategory[] = [
+  'Milk Inputs', 'Sweeteners', 'Packaging', 'Cultures', 'Flavors & Additives', 
+  'Preservatives', 'Cleaning Supplies', 'Maintenance Parts', 'Office Supplies', 'Other Supplies'
+];
+
+export type UnitOfMeasure = 'PCS' | 'Litres' | 'KG' | 'Grams' | 'Pack' | 'Sachet' | 'Unit' | 'Carton' | 'Bag' | 'Other';
+export const unitsOfMeasure: UnitOfMeasure[] = ['PCS', 'Litres', 'KG', 'Grams', 'Pack', 'Sachet', 'Unit', 'Carton', 'Bag', 'Other'];
+
+// Interface for Finished Goods (e.g., Liquid Yogurts)
 export interface Product {
   id: string;
   name: string;
-  description: string;
-  price: number; // Default/Standard Price in NGN
-  costPrice?: number; // Cost price in NGN
+  description?: string;
+  price: number; // Default/Standard Sales Price in NGN
+  costPrice?: number; // Cost price in NGN (optional, might be calculated)
   priceTiers?: PriceTier[]; // Specific prices for different customer price levels
-  productCategory: ProductCategory; // Changed from category to productCategory
-  alternateUnits?: string;
-  pcsPerUnit?: number;
-  unitOfMeasure: UnitOfMeasure;
-  litres?: number; // Only applicable if unitOfMeasure is 'Litres'
+  productCategory: ProductCategory; 
+  alternateUnits?: string; // e.g., "Carton (12 PCS)"
+  pcsPerUnit?: number; // e.g., 12 if alternateUnits is "Carton (12 PCS)"
+  unitOfMeasure: UnitOfMeasure; // Primary unit for selling/pricing
+  litres?: number; // Only applicable if unitOfMeasure is 'Litres' or for conversion
   sku: string;
-  stock: number;
-  lowStockThreshold?: number; // Optional: for low stock warnings
+  stock: number; // Current stock of this finished product
+  lowStockThreshold?: number; 
   imageUrl?: string;
   createdAt: Date;
   updatedAt: Date;
 }
+
+// Interface for Raw Materials / Store Items
+export interface RawMaterial {
+  id: string;
+  name: string;
+  description?: string;
+  category: RawMaterialCategory;
+  sku: string;
+  unitOfMeasure: UnitOfMeasure; // Primary unit for stocking/purchasing
+  litres?: number; // If primary unit is Litres or for content information
+  stock: number; // Current stock of this raw material
+  costPrice: number; // Purchase cost in NGN
+  lowStockThreshold?: number;
+  imageUrl?: string;
+  supplierId?: string; // Optional: link to a preferred supplier
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 
 export interface Customer {
   id: string;
@@ -119,9 +144,9 @@ export const defaultCompanyDetails = {
   logoUrl: "https://picsum.photos/seed/logo/150/50",
 };
 
-export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier' | 'Customer';
+export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier' | 'Customer' | 'Bank' | 'Expense' | 'Income' | 'Asset' | 'Liability' | 'Equity';
 
-export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product', 'Supplier', 'Customer'];
+export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product', 'Supplier', 'Customer', 'Bank', 'Expense', 'Income', 'Asset', 'Liability', 'Equity'];
 
 
 export interface LedgerAccount {
@@ -160,8 +185,8 @@ export interface Receipt {
 
 // Purchasing related types
 export interface PurchaseItem {
-  productId: string;
-  productName: string;
+  productId: string; // This ID now refers to RawMaterial ID
+  productName: string; // Name of the RawMaterial
   quantity: number;
   unitCost: number; // Cost in NGN
   totalCost: number; // Cost in NGN
@@ -177,7 +202,7 @@ export interface PurchaseOrder {
   poNumber: string;
   orderDate: Date;
   expectedDeliveryDate?: Date;
-  supplier: { // Could be a simplified Supplier reference or full LedgerAccount if using that
+  supplier: { 
     id: string; // LedgerAccount ID of supplier type
     name: string;
   };
@@ -192,4 +217,3 @@ export interface PurchaseOrder {
   updatedAt?: Date;
   receivedItems?: PurchaseItem[]; // To track what's been received if partial
 }
-

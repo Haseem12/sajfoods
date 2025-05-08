@@ -13,9 +13,9 @@ import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { PurchaseOrder, PurchaseItem, Product, LedgerAccount, UnitOfMeasure } from '@/types';
+import type { PurchaseOrder, PurchaseItem, RawMaterial, LedgerAccount, UnitOfMeasure } from '@/types'; // Changed Product to RawMaterial
 import { purchaseOrderStatuses } from '@/types';
-import { mockProducts, mockLedgerAccounts, mockPurchaseOrders } from '@/lib/mockData';
+import { mockRawMaterials, mockLedgerAccounts, mockPurchaseOrders } from '@/lib/mockData'; // Changed mockProducts to mockRawMaterials
 
 interface PurchaseOrderFormProps {
   purchaseOrder?: PurchaseOrder;
@@ -23,7 +23,7 @@ interface PurchaseOrderFormProps {
 }
 
 const newEmptyPurchaseItem = (): Omit<PurchaseItem, 'productName' | 'unitCost' | 'totalCost'> & { productId: string } => ({
-  productId: '',
+  productId: '', // This will be RawMaterial ID
   quantity: 1,
 });
 
@@ -67,12 +67,12 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
     const currentItem = { ...updatedItems[index] };
 
     if (field === 'productId') {
-      currentItem.productId = value as string;
-      const product = mockProducts.find(p => p.id === currentItem.productId);
-      if (product) {
-        currentItem.productName = product.name;
-        currentItem.unitCost = product.costPrice || 0; 
-        currentItem.unitOfMeasure = product.unitOfMeasure;
+      currentItem.productId = value as string; // RawMaterial ID
+      const rawMaterial = mockRawMaterials.find(p => p.id === currentItem.productId); // Find in mockRawMaterials
+      if (rawMaterial) {
+        currentItem.productName = rawMaterial.name;
+        currentItem.unitCost = rawMaterial.costPrice || 0; 
+        currentItem.unitOfMeasure = rawMaterial.unitOfMeasure;
       } else {
          currentItem.productName = '';
          currentItem.unitCost = 0;
@@ -80,6 +80,8 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
+    } else if (field === 'unitCost') {
+      currentItem.unitCost = Number(value) || 0;
     }
     
     currentItem.totalCost = (currentItem.unitCost || 0) * (currentItem.quantity || 0);
@@ -110,7 +112,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
     if (!selectedSupplier || !orderDate || !status || items.some(item => !item.productId || item.quantity === undefined || item.quantity <= 0)) {
       toast({
         title: "Missing Information",
-        description: "Please select a supplier, set order date, status, and ensure all items have a product and quantity.",
+        description: "Please select a supplier, set order date, status, and ensure all items have a product/material and quantity.",
         variant: "destructive",
       });
       setIsLoading(false);
@@ -118,16 +120,16 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
     }
 
     const finalItems: PurchaseItem[] = items.map(item => {
-      const product = mockProducts.find(p => p.id === item.productId);
-      if (!product) throw new Error("Invalid product in items.");
-      const unitCost = item.unitCost || product.costPrice || 0;
+      const rawMaterial = mockRawMaterials.find(p => p.id === item.productId); // Find in mockRawMaterials
+      if (!rawMaterial) throw new Error("Invalid raw material in items.");
+      const unitCost = item.unitCost || rawMaterial.costPrice || 0;
       return {
         productId: item.productId!,
-        productName: product.name,
+        productName: rawMaterial.name,
         quantity: item.quantity!,
         unitCost: unitCost,
         totalCost: unitCost * item.quantity!,
-        unitOfMeasure: product.unitOfMeasure,
+        unitOfMeasure: rawMaterial.unitOfMeasure,
       };
     });
 
@@ -221,13 +223,13 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
 
       <Card>
         <CardHeader>
-          <CardTitle>Purchase Items</CardTitle>
+          <CardTitle>Purchase Items (Raw Materials/Store Items)</CardTitle>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[35%]">Product</TableHead>
+                <TableHead className="w-[35%]">Item</TableHead>
                 <TableHead>Quantity</TableHead>
                 <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Unit Cost (NGN)</TableHead>
@@ -240,16 +242,16 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
                 <TableRow key={index}>
                   <TableCell>
                     <Select
-                      value={item.productId}
+                      value={item.productId} // productId now refers to RawMaterial ID
                       onValueChange={(value) => handleItemChange(index, 'productId', value)}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="Select product" />
+                        <SelectValue placeholder="Select item" />
                       </SelectTrigger>
                       <SelectContent>
-                        {mockProducts.map(p => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''}) - Cost: {formatCurrency(p.costPrice || 0)}
+                        {mockRawMaterials.map(material => ( // Use mockRawMaterials
+                          <SelectItem key={material.id} value={material.id}>
+                            {material.name} ({material.unitOfMeasure}{material.unitOfMeasure === 'Litres' && material.litres ? ` - ${material.litres}L` : ''}) - Cost: {formatCurrency(material.costPrice || 0)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -265,7 +267,17 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
                     />
                   </TableCell>
                   <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(item.unitCost || 0)}</TableCell>
+                   <TableCell>
+                    <Input
+                        type="number"
+                        value={item.unitCost || 0}
+                        onChange={(e) => handleItemChange(index, 'unitCost', e.target.value)}
+                        min="0"
+                        step="0.01"
+                        className="text-right"
+                        disabled={!item.productId}
+                    />
+                  </TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalCost || 0)}</TableCell>
                   <TableCell>
                     <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1}>

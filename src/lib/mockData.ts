@@ -1,6 +1,6 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure } from '@/types';
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories } from '@/types';
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -10,26 +10,27 @@ const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.get
 const threeDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
 
 
+// Mock Data for Finished Goods (Products)
 export let mockProducts: Product[] = [
   {
     id: 'prod_1',
     name: 'Classic Vanilla Yogurt',
     description: 'Rich and creamy vanilla flavored yogurt.',
     price: 1700.00,
-    costPrice: 1000.00,
+    costPrice: 1000.00, // Example cost for finished good
     priceTiers: [
       { priceLevel: 'EX', price: 1500.00 },
       { priceLevel: 'RETAILER', price: 1600.00 },
       { priceLevel: 'DISTRI', price: 1400.00 },
     ],
     productCategory: 'Greek Yogurt',
-    alternateUnits: 'Carton (12x500g)',
+    alternateUnits: 'Carton (12 PCS)', // e.g., Carton of 12 x 500g PCS
     pcsPerUnit: 12,
-    unitOfMeasure: 'PCS', // Assuming 500g is a piece/unit
+    unitOfMeasure: 'PCS', // Assuming 500g container is a piece/unit
     sku: 'VAN001',
     stock: 150,
     lowStockThreshold: 20,
-    imageUrl: 'https://picsum.photos/seed/vanilla/200/200',
+    imageUrl: 'https://picsum.photos/seed/vanilla_yogurt/200/200',
     createdAt: twoWeeksAgo,
     updatedAt: oneWeekAgo,
   },
@@ -49,7 +50,7 @@ export let mockProducts: Product[] = [
     sku: 'STR002',
     stock: 200,
     lowStockThreshold: 30,
-    imageUrl: 'https://picsum.photos/seed/strawberry/200/200',
+    imageUrl: 'https://picsum.photos/seed/strawberry_yogurt/200/200',
     createdAt: twoWeeksAgo,
     updatedAt: today,
   },
@@ -64,13 +65,13 @@ export let mockProducts: Product[] = [
       { priceLevel: 'RETAILER', price: 1300.00 },
       { priceLevel: 'DISTRI', price: 1100.00 },
     ],
-    productCategory: 'Plain',
+    productCategory: 'Plain Yogurt',
     unitOfMeasure: 'Litres',
     litres: 1,
     sku: 'PLN003L',
     stock: 120,
     lowStockThreshold: 15,
-    imageUrl: 'https://picsum.photos/seed/plain/200/200',
+    imageUrl: 'https://picsum.photos/seed/plain_yogurt/200/200',
     createdAt: oneWeekAgo,
     updatedAt: oneWeekAgo,
   },
@@ -88,44 +89,78 @@ export let mockProducts: Product[] = [
     productCategory: 'Drinking Yogurt',
     unitOfMeasure: 'PCS', // Assuming 250ml bottle is a piece
     pcsPerUnit: 1, // Each bottle is one piece
-    alternateUnits: "Pack (24x250ml)",
+    alternateUnits: "Carton (24 PCS)", // Pack of 24 x 250ml bottles
     sku: 'BLU004S',
     stock: 300,
     lowStockThreshold: 50,
+    imageUrl: 'https://picsum.photos/seed/blueberry_drink/200/200',
     createdAt: today,
     updatedAt: today,
   },
+];
+
+// Mock Data for Raw Materials / Store Items
+export let mockRawMaterials: RawMaterial[] = [
   {
-    id: 'prod_5',
-    name: 'Raw Milk',
-    description: 'Fresh raw milk for yogurt production.',
-    price: 500.00, // This might be a purchase price, or a transfer price
-    costPrice: 450.00,
-    productCategory: 'Milk',
-    unitOfMeasure: 'Litres',
-    litres: 1,
+    id: 'raw_1',
+    name: 'Fresh Cow Milk',
+    description: 'Raw cow milk for yogurt production.',
+    category: 'Milk Inputs',
     sku: 'RAWMLK001',
+    unitOfMeasure: 'Litres',
+    litres: 1, // Indicates the base unit is 1 Litre
     stock: 1000, // Stock in Litres
+    costPrice: 450.00, // Cost per Litre
     lowStockThreshold: 200,
+    imageUrl: 'https://picsum.photos/seed/raw_milk/200/200',
     createdAt: oneWeekAgo,
     updatedAt: threeDaysAgo,
   },
   {
-    id: 'prod_6',
-    name: 'Sugar - 50kg Bag',
-    description: 'Granulated sugar for production.',
-    price: 30000.00, // Price per bag
-    costPrice: 28000.00,
-    productCategory: 'Sugar',
-    unitOfMeasure: 'Pack', // A bag is a pack
-    alternateUnits: 'KG (50kg per bag)',
+    id: 'raw_2',
+    name: 'Granulated Sugar',
+    description: 'Fine granulated sugar for sweetening.',
+    category: 'Sweeteners',
     sku: 'SUG001BG',
-    stock: 50, // Stock in bags
-    lowStockThreshold: 5,
+    unitOfMeasure: 'KG', // Base unit is KG for easier tracking
+    stock: 2500, // Total KGs in stock (e.g., 50 bags * 50kg/bag)
+    costPrice: 600.00, // Cost per KG (derived from bag price / KGs per bag)
+    lowStockThreshold: 500, // Low stock threshold in KGs
+    // alternateUnits: 'Bag (50 KG)', // Informational
+    imageUrl: 'https://picsum.photos/seed/sugar/200/200',
     createdAt: oneMonthAgo,
     updatedAt: oneWeekAgo,
-  }
+  },
+  {
+    id: 'raw_3',
+    name: 'Yogurt Culture A',
+    description: 'Standard yogurt starter culture.',
+    category: 'Cultures',
+    sku: 'CUL001A',
+    unitOfMeasure: 'Grams',
+    stock: 5000, // Stock in Grams
+    costPrice: 15.00, // Cost per Gram
+    lowStockThreshold: 500,
+    imageUrl: 'https://picsum.photos/seed/culture_a/200/200',
+    createdAt: twoWeeksAgo,
+    updatedAt: oneWeekAgo,
+  },
+  {
+    id: 'raw_4',
+    name: '500g Yogurt Cups',
+    description: 'Plastic cups for 500g yogurt packaging.',
+    category: 'Packaging',
+    sku: 'PCKG001CUP',
+    unitOfMeasure: 'PCS',
+    stock: 10000, // Number of cups
+    costPrice: 50.00, // Cost per cup
+    lowStockThreshold: 1000,
+    imageUrl: 'https://picsum.photos/seed/yogurt_cups/200/200',
+    createdAt: oneMonthAgo,
+    updatedAt: today,
+  },
 ];
+
 
 export const mockCustomers: Customer[] = [
   {
@@ -309,12 +344,13 @@ export let mockReceipts: Receipt[] = [
   }
 ];
 
+// Purchase items now refer to RawMaterial IDs and names
 const purchaseItems1: PurchaseItem[] = [
-    { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 100, unitCost: 950.00, totalCost: 95000.00, unitOfMeasure: 'PCS' },
-    { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 50, unitCost: 1150.00, totalCost: 57500.00, unitOfMeasure: 'PCS' },
+    { productId: 'raw_1', productName: 'Fresh Cow Milk', quantity: 200, unitCost: 450.00, totalCost: 90000.00, unitOfMeasure: 'Litres' },
+    { productId: 'raw_3', productName: 'Yogurt Culture A', quantity: 1000, unitCost: 15.00, totalCost: 15000.00, unitOfMeasure: 'Grams' },
 ];
 const purchaseItems2: PurchaseItem[] = [
-    { productId: 'prod_3', productName: 'Plain Natural Yogurt - 1 Litre', quantity: 80, unitCost: 750.00, totalCost: 60000.00, unitOfMeasure: 'Litres'},
+    { productId: 'raw_4', productName: '500g Yogurt Cups', quantity: 5000, unitCost: 50.00, totalCost: 250000.00, unitOfMeasure: 'PCS'},
 ];
 
 export let mockPurchaseOrders: PurchaseOrder[] = [
@@ -332,7 +368,7 @@ export let mockPurchaseOrders: PurchaseOrder[] = [
     shippingCost: 5000,
     totalCost: purchaseItems1.reduce((sum, item) => sum + item.totalCost, 0) + 5000,
     status: 'Ordered',
-    notes: 'Urgent order for restocking.',
+    notes: 'Urgent order for restocking milk and cultures.',
     createdAt: oneWeekAgo,
     updatedAt: oneWeekAgo,
   },
