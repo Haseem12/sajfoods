@@ -1,20 +1,22 @@
 
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Upload, DollarSign } from 'lucide-react';
+import { Upload } from 'lucide-react'; // Removed ArrowLeft, DollarSign as they are not used
 import { useToast } from '@/hooks/use-toast';
 import type { Product, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
-import { productCategories, unitsOfMeasure, priceLevelOptions } from '@/types'; // Using finished product categories, import priceLevelOptions
-import { mockProducts } from '@/lib/mockData';
+import { productCategories, unitsOfMeasure, priceLevelOptions } from '@/types';
+import { uploadFileToFirebase } from '@/lib/storageUtils';
+import Image from 'next/image';
+import { cn } from '@/lib/utils';
 
 interface ProductFormProps {
   product?: Product;
@@ -37,10 +39,18 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     unitOfMeasure: existingProduct?.unitOfMeasure || unitsOfMeasure[0],
     litres: existingProduct?.litres || 0,
     lowStockThreshold: existingProduct?.lowStockThreshold || 10,
-    priceTiers: existingProduct?.priceTiers || [{ priceLevel: priceLevelOptions[0], price: 0 }], // Default to first option if new
+    priceTiers: existingProduct?.priceTiers || [{ priceLevel: priceLevelOptions[0], price: 0 }],
     imageUrl: existingProduct?.imageUrl || '',
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(existingProduct?.imageUrl || null);
+
+  useEffect(() => {
+    if (existingProduct?.imageUrl && !selectedFile) {
+      setImagePreviewUrl(existingProduct.imageUrl);
+    }
+  }, [existingProduct, selectedFile]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -59,7 +69,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     const updatedPriceTiers = [...(formData.priceTiers || [])];
     if (field === 'price') {
       updatedPriceTiers[index] = { ...updatedPriceTiers[index], price: Number(value) };
-    } else { // For 'priceLevel'
+    } else { 
       updatedPriceTiers[index] = { ...updatedPriceTiers[index], [field]: value as string };
     }
     setFormData(prev => ({ ...prev, priceTiers: updatedPriceTiers }));
@@ -68,7 +78,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
   const addPriceTier = () => {
     setFormData(prev => ({
       ...prev,
-      priceTiers: [...(prev.priceTiers || []), { priceLevel: priceLevelOptions[0], price: 0 }] // Default to first option
+      priceTiers: [...(prev.priceTiers || []), { priceLevel: priceLevelOptions[0], price: 0 }]
     }));
   };
 
@@ -77,6 +87,21 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       ...prev,
       priceTiers: (prev.priceTiers || []).filter((_, i) => i !== index)
     }));
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files && event.target.files[0]) {
+      const file = event.target.files[0];
+      setSelectedFile(file);
+      setImagePreviewUrl(URL.createObjectURL(file));
+      setFormData(prev => ({ ...prev, imageUrl: '' }));
+    }
+  };
+  
+  const handleRemoveImage = () => {
+    setSelectedFile(null);
+    setImagePreviewUrl(null);
+    setFormData(prev => ({ ...prev, imageUrl: '' }));
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -93,7 +118,6 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       return;
     }
 
-    // Validate price tiers
     if (formData.priceTiers?.some(tier => !tier.priceLevel || tier.price < 0)) {
       toast({
         title: "Invalid Price Tier",
@@ -104,6 +128,22 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       return;
     }
 
+    let imageUrlToSave = formData.imageUrl || '';
+    if (selectedFile) {
+      try {
+        imageUrlToSave = await uploadFileToFirebase(selectedFile, 'product-images');
+      } catch (error) {
+        toast({
+          title: "Image Upload Failed",
+          description: "Could not upload the product image. Please try again.",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
+    } else if (!imagePreviewUrl && existingProduct?.imageUrl) {
+        imageUrlToSave = '';
+    }
 
     const newOrUpdatedProduct: Product = {
       id: existingProduct?.id || `prod_${Date.now()}`,
@@ -117,6 +157,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       stock: formData.stock!,
       unitOfMeasure: formData.unitOfMeasure!,
       priceTiers: formData.priceTiers || [],
+      imageUrl: imageUrlToSave,
     };
     
     onSave(newOrUpdatedProduct);
@@ -130,7 +171,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-6">
+    <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="grid auto-rows-max gap-4 lg:col-span-2">
         <Card>
           <CardHeader>
@@ -256,7 +297,6 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
                 <Button type="button" variant="outline" size="sm" onClick={addPriceTier}>Add Price Tier</Button>
             </CardContent>
         </Card>
-
       </div>
       
       <div className="grid auto-rows-max gap-4 lg:col-span-1">
@@ -266,12 +306,41 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
             <CardDescription>Upload images for your product.</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-2">
-              <div className="flex aspect-square w-full items-center justify-center rounded-md border border-dashed">
-                <Upload className="h-8 w-8 text-muted-foreground" />
-                <span className="sr-only">Upload</span>
+            <div className="grid gap-4">
+              <div className="relative aspect-square w-full max-w-[200px] mx-auto rounded-md border border-dashed bg-muted/20 overflow-hidden flex items-center justify-center">
+                {imagePreviewUrl ? (
+                  <Image src={imagePreviewUrl} alt="New product image preview" layout="fill" objectFit="cover" />
+                ) : (
+                  <div className="text-center p-4">
+                    <Upload className="mx-auto h-10 w-10 text-muted-foreground" />
+                    <p className="mt-2 text-sm text-muted-foreground">No Image</p>
+                  </div>
+                )}
               </div>
-              {/* Simplified image upload display */}
+              <div className="flex flex-col items-center gap-2">
+                <Label htmlFor="product-image-upload-input" className={cn(buttonVariants({ variant: "outline" }), "w-full max-w-xs cursor-pointer")}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  {imagePreviewUrl ? 'Change Image' : 'Upload Image'}
+                </Label>
+                <Input
+                  id="product-image-upload-input"
+                  type="file"
+                  className="sr-only"
+                  onChange={handleFileChange}
+                  accept="image/*"
+                />
+                {imagePreviewUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive w-full max-w-xs"
+                    onClick={handleRemoveImage}
+                  >
+                    Remove Image
+                  </Button>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>

@@ -1,10 +1,10 @@
 
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,7 +14,9 @@ import { ArrowLeft, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { RawMaterial, RawMaterialCategory, UnitOfMeasure } from '@/types';
 import { rawMaterialCategories, unitsOfMeasure } from '@/types';
-import { mockRawMaterials } from '@/lib/mockData';
+import { uploadFileToFirebase } from '@/lib/storageUtils';
+import Image from 'next/image';
+import { cn } from '@/lib/utils';
 
 interface RawMaterialFormProps {
   rawMaterial?: RawMaterial;
@@ -37,6 +39,17 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
     imageUrl: rawMaterial?.imageUrl || '',
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(rawMaterial?.imageUrl || null);
+
+
+  useEffect(() => {
+    // If editing an existing material with an image, set the preview URL
+    if (rawMaterial?.imageUrl && !selectedFile) {
+      setImagePreviewUrl(rawMaterial.imageUrl);
+    }
+  }, [rawMaterial, selectedFile]);
+
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -49,6 +62,21 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
 
   const handleSelectChange = (name: keyof RawMaterial, value: string) => {
     setFormData(prev => ({ ...prev, [name]: value as any }));
+  };
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files && event.target.files[0]) {
+      const file = event.target.files[0];
+      setSelectedFile(file);
+      setImagePreviewUrl(URL.createObjectURL(file));
+      setFormData(prev => ({ ...prev, imageUrl: '' })); // Clear existing imageUrl if a new file is chosen
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setSelectedFile(null);
+    setImagePreviewUrl(null);
+    setFormData(prev => ({ ...prev, imageUrl: '' }));
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -65,6 +93,26 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       return;
     }
 
+    let imageUrlToSave = formData.imageUrl || ''; // Use current formData.imageUrl (which might be from existing item)
+
+    if (selectedFile) { // If a new file was selected, upload it
+      try {
+        imageUrlToSave = await uploadFileToFirebase(selectedFile, 'raw-materials-images');
+      } catch (error) {
+        toast({
+          title: "Image Upload Failed",
+          description: "Could not upload the image. Please try again.",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
+    } else if (!imagePreviewUrl && rawMaterial?.imageUrl) {
+        // This means the image was removed and no new one was selected
+        imageUrlToSave = '';
+    }
+
+
     const newOrUpdatedMaterial: RawMaterial = {
       id: rawMaterial?.id || `raw_${Date.now()}`,
       createdAt: rawMaterial?.createdAt || new Date(),
@@ -76,6 +124,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       unitOfMeasure: formData.unitOfMeasure!,
       stock: formData.stock!,
       costPrice: formData.costPrice!,
+      imageUrl: imageUrlToSave,
     };
     
     onSave(newOrUpdatedMaterial);
@@ -89,7 +138,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
   };
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-6">
+    <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="grid auto-rows-max gap-4 lg:col-span-2">
         <Card>
           <CardHeader>
@@ -162,19 +211,47 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       </div>
       
       <div className="grid auto-rows-max gap-4 lg:col-span-1">
-         <Card className="overflow-hidden">
+        <Card className="overflow-hidden">
           <CardHeader>
             <CardTitle>Item Image</CardTitle>
             <CardDescription>Upload an image for the raw material.</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid gap-2">
-              {/* Basic Image Upload Placeholder */}
-              <div className="flex aspect-square w-full items-center justify-center rounded-md border border-dashed">
-                <Upload className="h-8 w-8 text-muted-foreground" />
-                <span className="sr-only">Upload</span>
+            <div className="grid gap-4">
+              <div className="relative aspect-square w-full max-w-[200px] mx-auto rounded-md border border-dashed bg-muted/20 overflow-hidden flex items-center justify-center">
+                {imagePreviewUrl ? (
+                  <Image src={imagePreviewUrl} alt="New image preview" layout="fill" objectFit="cover" />
+                ) : (
+                  <div className="text-center p-4">
+                    <Upload className="mx-auto h-10 w-10 text-muted-foreground" />
+                    <p className="mt-2 text-sm text-muted-foreground">No Image</p>
+                  </div>
+                )}
               </div>
-              {/* TODO: Implement actual image upload functionality if needed */}
+              <div className="flex flex-col items-center gap-2">
+                <Label htmlFor="raw-material-image-upload-input" className={cn(buttonVariants({ variant: "outline" }), "w-full max-w-xs cursor-pointer")}>
+                  <Upload className="mr-2 h-4 w-4" />
+                  {imagePreviewUrl ? 'Change Image' : 'Upload Image'}
+                </Label>
+                <Input
+                  id="raw-material-image-upload-input"
+                  type="file"
+                  className="sr-only"
+                  onChange={handleFileChange}
+                  accept="image/*"
+                />
+                {imagePreviewUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive w-full max-w-xs"
+                    onClick={handleRemoveImage}
+                  >
+                    Remove Image
+                  </Button>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>
