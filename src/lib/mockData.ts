@@ -1,12 +1,13 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes } from '@/types'; // Import ledgerAccountTypes
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods } from '@/types'; // Import ledgerAccountTypes
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
 const oneWeekAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
 const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
 const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.getDate());
+const threeDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
 
 
 export const mockProducts: Product[] = [
@@ -79,12 +80,9 @@ export const mockProducts: Product[] = [
   },
 ];
 
-// Mock customers now can be directly from LedgerAccounts or a simplified version
-// For simplicity, let's assume invoices will select from LedgerAccounts directly.
-// The existing mockCustomers can be kept for other potential uses or phased out for invoicing.
 export const mockCustomers: Customer[] = [
   {
-    id: 'cust_1', // This ID could map to a LedgerAccount ID if needed
+    id: 'cust_1', 
     name: 'Alice Wonderland (Retail)',
     email: 'alice@example.com',
     phone: '555-0101',
@@ -103,26 +101,27 @@ export const mockCustomers: Customer[] = [
 
 
 const saleItems1: SaleItem[] = [
-  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00 }, // Assuming RETAILER price for ledger_2
-  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00 }, // Assuming RETAILER price for ledger_2
+  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00 }, 
+  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00 }, 
 ];
 
 const saleItems2: SaleItem[] = [
-  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00 }, // Assuming DISTRI price for ledger_3
+  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00 }, 
 ];
 
-export const mockSales: Sale[] = [
+export let mockSales: Sale[] = [
   {
     id: 'sale_1',
     saleDate: oneWeekAgo,
     customer: {
-      id: 'ledger_2', // Good Foods Retail
+      id: 'ledger_2', 
       name: 'Good Foods Retail',
       priceLevel: 'RETAILER',
     },
     items: saleItems1,
     subTotal: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
-    totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0), 
+    taxAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0) * 0.075,
+    totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0) * 1.075, 
     paymentMethod: 'Card',
     status: 'Completed',
     createdAt: oneWeekAgo,
@@ -132,38 +131,43 @@ export const mockSales: Sale[] = [
     id: 'sale_2',
     saleDate: today,
     customer: {
-      id: 'ledger_3', // Regional Distributors Inc.
+      id: 'ledger_3', 
       name: 'Regional Distributors Inc.',
       priceLevel: 'DISTRI',
     },
     items: saleItems2,
     subTotal: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
-    totalAmount: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
+    discountAmount: 200.00,
+    taxAmount: (saleItems2.reduce((sum, item) => sum + item.totalPrice, 0) - 200.00) * 0.075,
+    totalAmount: (saleItems2.reduce((sum, item) => sum + item.totalPrice, 0) - 200.00) * 1.075,
     paymentMethod: 'Cash',
     status: 'Pending',
+    notes: 'Promotional discount applied.',
     createdAt: today,
     updatedAt: today,
   },
 ];
 
-export const mockInvoices: Invoice[] = [
+export let mockInvoices: Invoice[] = [
   {
     id: 'inv_1',
     saleId: 'sale_1',
     invoiceNumber: 'INV-2024-001',
     issueDate: oneWeekAgo,
     dueDate: new Date(oneWeekAgo.getTime() + 15 * 24 * 60 * 60 * 1000), 
-    customer: { // Customer details for the invoice
-      id: 'ledger_2', // Example: Alice might be linked to this ledger account
-      name: 'Good Foods Retail', // This is from ledger_2
+    customer: { 
+      id: 'ledger_2', 
+      name: 'Good Foods Retail', 
       email: 'goodfoods@example.com',
       address: '456 Retail Rd, Shopsville',
-      priceLevel: 'RETAILER', // Price level used for this invoice
+      priceLevel: 'RETAILER', 
     },
-    items: saleItems1.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='RETAILER')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})),
-    subTotal: saleItems1.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='RETAILER')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})).reduce((sum, item) => sum + item.totalPrice, 0),
-    totalAmount: saleItems1.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='RETAILER')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})).reduce((sum, item) => sum + item.totalPrice, 0),
-    status: 'Sent',
+    items: saleItems1,
+    subTotal: mockSales.find(s => s.id === 'sale_1')?.subTotal || 0,
+    discountAmount: mockSales.find(s => s.id === 'sale_1')?.discountAmount,
+    taxAmount: mockSales.find(s => s.id === 'sale_1')?.taxAmount,
+    totalAmount: mockSales.find(s => s.id === 'sale_1')?.totalAmount || 0,
+    status: 'Paid', // Since sale_1 is Completed
     companyDetails: defaultCompanyDetails,
     createdAt: oneWeekAgo,
   },
@@ -174,19 +178,19 @@ export const mockInvoices: Invoice[] = [
     issueDate: today,
     dueDate: new Date(today.getTime() + 15 * 24 * 60 * 60 * 1000),
     customer: {
-      id: 'ledger_3', // Example: Bob might be linked to this ledger account
-      name: 'Regional Distributors Inc.', // This is from ledger_3
+      id: 'ledger_3', 
+      name: 'Regional Distributors Inc.', 
       email: 'distributors@example.com',
       address: '789 Supply Ave, Distro Hub',
-      priceLevel: 'DISTRI', // Price level used for this invoice
+      priceLevel: 'DISTRI', 
     },
-    items: saleItems2.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='DISTRI')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})),
-    subTotal: saleItems2.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='DISTRI')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})).reduce((sum, item) => sum + item.totalPrice, 0),
-    discountAmount: 500.00, 
-    taxAmount: saleItems2.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='DISTRI')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})).reduce((sum, item) => sum + item.totalPrice, 0) * 0.075,
-    totalAmount: (saleItems2.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='DISTRI')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})).reduce((sum, item) => sum + item.totalPrice, 0)) - 500.00 + (saleItems2.map(item => ({...item, unitPrice: mockProducts.find(p=>p.id===item.productId)?.priceTiers?.find(t=>t.priceLevel==='DISTRI')?.price || item.unitPrice })).map(item => ({...item, totalPrice: item.unitPrice * item.quantity})).reduce((sum, item) => sum + item.totalPrice, 0) * 0.075),
-    status: 'Draft',
-    notes: 'Special discount applied.',
+    items: saleItems2,
+    subTotal: mockSales.find(s => s.id === 'sale_2')?.subTotal || 0,
+    discountAmount: mockSales.find(s => s.id === 'sale_2')?.discountAmount,
+    taxAmount: mockSales.find(s => s.id === 'sale_2')?.taxAmount,
+    totalAmount: mockSales.find(s => s.id === 'sale_2')?.totalAmount || 0,
+    status: 'Draft', // Since sale_2 is Pending
+    notes: mockSales.find(s => s.id === 'sale_2')?.notes,
     companyDetails: defaultCompanyDetails,
     createdAt: today,
   },
@@ -198,7 +202,7 @@ const createLedgerAccount = (id: string, accountCode: string, creditPeriod: numb
   return {
     id,
     accountCode,
-    priceLevel, // This is crucial for linking to Product.priceTiers
+    priceLevel, 
     zone,
     creditPeriod,
     creditLimit,
@@ -213,11 +217,11 @@ const createLedgerAccount = (id: string, accountCode: string, creditPeriod: numb
 };
 
 export let mockLedgerAccounts: LedgerAccount[] = [
-  createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo), // priceLevel: EX
-  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Premium Product', 'Commerce Bank', twoWeeksAgo, today), // priceLevel: RETAILER
-  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Standard Product', 'National Bank', oneWeekAgo, today), // priceLevel: DISTRI
-  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Sales Rep', 'Local Credit Union', today, today), // Assuming DLR maps to EX or some other defined priceLevel
-  createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Standard Product', 'State Bank of AZ', oneMonthAgo, today), // priceLevel: DISTRI
+  createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo), 
+  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Premium Product', 'Commerce Bank', twoWeeksAgo, today), 
+  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Standard Product', 'National Bank', oneWeekAgo, today), 
+  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Sales Rep', 'Local Credit Union', today, today), 
+  createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Standard Product', 'State Bank of AZ', oneMonthAgo, today),
 ];
 
 // Helper to get product price based on customer's price level
@@ -226,3 +230,32 @@ export const getProductPriceForCustomer = (product: Product, customerPriceLevel:
   return tieredPrice ? tieredPrice.price : product.price; // Fallback to default price
 };
 
+
+export let mockReceipts: Receipt[] = [
+  {
+    id: 'rcpt_1',
+    receiptNumber: 'RCPT-2024-0001',
+    receiptDate: threeDaysAgo,
+    ledgerAccountId: 'ledger_2', // Good Foods Retail
+    ledgerAccountName: 'Good Foods Retail',
+    amountReceived: 5000.00, // NGN
+    paymentMethod: 'Transfer',
+    referenceNumber: 'TRN_AB123XYZ',
+    notes: 'Part payment for INV-2024-001',
+    createdAt: threeDaysAgo,
+    updatedAt: threeDaysAgo,
+  },
+  {
+    id: 'rcpt_2',
+    receiptNumber: 'RCPT-2024-0002',
+    receiptDate: today,
+    ledgerAccountId: 'ledger_3', // Regional Distributors Inc.
+    ledgerAccountName: 'Regional Distributors Inc.',
+    amountReceived: 10000.00, // NGN
+    paymentMethod: 'Cheque',
+    referenceNumber: 'CHQ_98765',
+    notes: 'Advance payment',
+    createdAt: today,
+    updatedAt: today,
+  }
+];

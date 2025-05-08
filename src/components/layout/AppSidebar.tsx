@@ -1,5 +1,4 @@
 
-
 "use client";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -11,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser } from 'lucide-react';
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
@@ -19,6 +18,7 @@ const navItems = [
   { href: '/', label: 'Dashboard', icon: LayoutGrid },
   { href: '/sales', label: 'Sales', icon: ShoppingCart },
   { href: '/invoices', label: 'Invoices', icon: FileText },
+  { href: '/receipts', label: 'Receipts', icon: ReceiptText },
   { href: '/products', label: 'Products', icon: Package },
   { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser },
 ];

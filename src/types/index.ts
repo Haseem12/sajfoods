@@ -114,3 +114,20 @@ export interface LedgerAccount {
   updatedAt: Date;
 }
 
+export type ReceiptPaymentMethod = 'Cash' | 'Card' | 'Transfer' | 'Online' | 'Cheque';
+export const receiptPaymentMethods: ReceiptPaymentMethod[] = ['Cash', 'Card', 'Transfer', 'Online', 'Cheque'];
+
+export interface Receipt {
+  id: string;
+  receiptNumber: string;
+  receiptDate: Date;
+  ledgerAccountId: string;
+  ledgerAccountName: string; // Denormalized for easier display
+  amountReceived: number; // Amount in NGN
+  paymentMethod: ReceiptPaymentMethod;
+  referenceNumber?: string; // e.g., Cheque number, transfer ID
+  notes?: string;
+  // invoiceIds?: string[]; // Optional: For linking to specific paid invoices
+  createdAt: Date;
+  updatedAt: Date;
+}
