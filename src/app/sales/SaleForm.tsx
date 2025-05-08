@@ -9,17 +9,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-// Removed DatePicker import from here as CustomDatePicker is used.
+import { DatePickerComponent } from "@/components/ui/date-picker"; // Use shared DatePicker
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Trash2, PlusCircle, CalendarIcon } from 'lucide-react';
+import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice } from '@/types';
-import { defaultCompanyDetails } from '@/types'; // Corrected import
+import { defaultCompanyDetails } from '@/types'; 
 import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
-import { cn } from "@/lib/utils";
 
 
 interface SaleFormProps {
@@ -241,7 +238,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             </div>
             <div>
               <Label htmlFor="saleDate">Sale Date <span className="text-destructive">*</span></Label>
-              <CustomDatePicker date={saleDate} setDate={setSaleDate} />
+              <DatePickerComponent date={saleDate} setDate={setSaleDate} />
             </div>
           </div>
         </CardContent>
@@ -387,33 +384,3 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </form>
   );
 }
-
-// CustomDatePicker to avoid conflicts if DatePicker is defined elsewhere or for specific styling
-function CustomDatePicker({ date, setDate, className }: { date?: Date, setDate: (date?: Date) => void, className?: string }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant={"outline"}
-          className={cn(
-            "w-full justify-start text-left font-normal",
-            !date && "text-muted-foreground",
-            className
-          )}
-        >
-          <CalendarIcon className="mr-2 h-4 w-4" />
-          {date ? format(date, "PPP") : <span>Pick a date</span>}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0">
-        <Calendar
-          mode="single"
-          selected={date}
-          onSelect={setDate}
-          initialFocus
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-

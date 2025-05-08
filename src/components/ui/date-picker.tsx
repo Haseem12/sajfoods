@@ -14,7 +14,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
-interface DatePickerComponentProps { // Renamed interface
+export interface DatePickerComponentProps { // Renamed interface
   date: Date | undefined;
   setDate: (date: Date | undefined) => void;
   className?: string;
@@ -48,4 +48,3 @@ export function DatePickerComponent({ date, setDate, className, placeholder = "P
     </Popover>
   )
 }
-

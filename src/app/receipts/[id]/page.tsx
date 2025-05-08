@@ -6,12 +6,14 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, ClipboardList, Hash, Info } from 'lucide-react';
+import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, ClipboardList, Hash, Info, AlertCircle } from 'lucide-react';
 import type { Receipt } from '@/types';
 import { mockReceipts, mockLedgerAccounts } from '@/lib/mockData';
+import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
 import { format } from 'date-fns';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from "@/lib/utils";
 
 export default function ReceiptDetailPage() {
   const params = useParams();
@@ -19,15 +21,22 @@ export default function ReceiptDetailPage() {
   const { toast } = useToast();
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
+  const [creditLimit, setCreditLimit] = useState<number | null>(null);
 
   const receiptId = params.id as string;
 
   useEffect(() => {
     if (receiptId) {
       let foundReceipt = mockReceipts.find(r => r.id === receiptId);
-      if (foundReceipt && !foundReceipt.ledgerAccountName) {
-        const account = mockLedgerAccounts.find(acc => acc.id === foundReceipt.ledgerAccountId);
-        foundReceipt = { ...foundReceipt, ledgerAccountName: account?.name || 'Unknown Account' };
+      if (foundReceipt) {
+        if (!foundReceipt.ledgerAccountName) {
+          const account = mockLedgerAccounts.find(acc => acc.id === foundReceipt.ledgerAccountId);
+          foundReceipt = { ...foundReceipt, ledgerAccountName: account?.name || 'Unknown Account' };
+        }
+        const { balance, creditLimit: accCreditLimit } = getLedgerAccountOutstandingBalance(foundReceipt.ledgerAccountId);
+        setOutstandingBalance(balance);
+        setCreditLimit(accCreditLimit !== undefined ? accCreditLimit : null);
       }
       setReceipt(foundReceipt || null);
       setIsLoading(false);
@@ -108,7 +117,7 @@ export default function ReceiptDetailPage() {
               <CardDescription>Payment received confirmation.</CardDescription>
             </div>
             <div className="text-sm text-muted-foreground sm:text-right mt-2 sm:mt-0">
-              <p>Received: {format(new Date(receipt.createdAt), 'PPP p')}</p>
+              <p>Recorded: {format(new Date(receipt.createdAt), 'PPP p')}</p>
             </div>
           </div>
         </CardHeader>
@@ -118,14 +127,32 @@ export default function ReceiptDetailPage() {
             <InfoItem icon={CalendarDays} label="Receipt Date" value={format(new Date(receipt.receiptDate), 'PPP')} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <InfoItem icon={Banknote} label="Amount Received" value={formatCurrency(receipt.amountReceived)} className="font-semibold text-lg" />
+            <InfoItem icon={Banknote} label="Amount Received" value={formatCurrency(receipt.amountReceived)} className="font-semibold text-lg text-green-600" />
             <InfoItem icon={ClipboardList} label="Payment Method" value={receipt.paymentMethod} />
           </div>
           {receipt.referenceNumber && (
             <InfoItem icon={Hash} label="Reference #" value={receipt.referenceNumber} fullWidth />
           )}
+           {outstandingBalance !== null && (
+            <InfoItem 
+              icon={AlertCircle} 
+              label="Customer Outstanding Balance" 
+              value={formatCurrency(outstandingBalance)} 
+              className={outstandingBalance > 0 ? "text-destructive font-semibold" : "text-green-600 font-semibold"}
+              fullWidth 
+            />
+          )}
+          {creditLimit !== null && (
+             <InfoItem 
+              icon={Banknote} 
+              label="Customer Credit Limit" 
+              value={formatCurrency(creditLimit)} 
+              className="font-medium"
+              fullWidth 
+            />
+          )}
           {receipt.notes && (
-            <InfoItem icon={Info} label="Notes" value={receipt.notes} fullWidth isTextarea />
+            <InfoItem icon={Info} label="Notes for this Receipt" value={receipt.notes} fullWidth isTextarea />
           )}
         </CardContent>
         <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground">
@@ -158,3 +185,4 @@ const InfoItem: React.FC<InfoItemProps> = ({ icon: Icon, label, value, className
     </div>
   </div>
 );
+

@@ -13,8 +13,9 @@ import { useToast } from '@/hooks/use-toast';
 import type { Receipt, LedgerAccount, ReceiptPaymentMethod } from '@/types';
 import { receiptPaymentMethods } from '@/types';
 import { mockLedgerAccounts, mockReceipts } from '@/lib/mockData';
+import { DatePickerComponent } from "@/components/ui/date-picker"; // Use shared DatePicker
+import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
 import { format } from 'date-fns';
-import { CustomDatePicker } from '@/app/invoices/InvoiceForm'; // Re-use CustomDatePicker
 
 interface ReceiptFormProps {
   receipt?: Receipt; // For editing existing receipt
@@ -39,6 +40,27 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
   const [referenceNumber, setReferenceNumber] = useState(existingReceipt?.referenceNumber || '');
   const [notes, setNotes] = useState(existingReceipt?.notes || '');
   const [isLoading, setIsLoading] = useState(false);
+  const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
+  const [creditLimit, setCreditLimit] = useState<number | null>(null);
+  const [selectedAccountName, setSelectedAccountName] = useState<string | null>(null);
+
+
+  useEffect(() => {
+    if (selectedLedgerAccountId) {
+      const { balance, accountName, creditLimit: accCreditLimit } = getLedgerAccountOutstandingBalance(selectedLedgerAccountId);
+      setOutstandingBalance(balance);
+      setSelectedAccountName(accountName || null);
+      setCreditLimit(accCreditLimit !== undefined ? accCreditLimit : null);
+    } else {
+      setOutstandingBalance(null);
+      setSelectedAccountName(null);
+      setCreditLimit(null);
+    }
+  }, [selectedLedgerAccountId]);
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -116,6 +138,13 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
                   ))}
                 </SelectContent>
               </Select>
+              {selectedAccountName && outstandingBalance !== null && (
+                <div className="mt-2 text-sm text-muted-foreground">
+                  <p>Account: <span className="font-medium text-foreground">{selectedAccountName}</span></p>
+                  <p>Current Outstanding: <span className={`font-medium ${outstandingBalance > 0 ? 'text-destructive' : 'text-green-600'}`}>{formatCurrency(outstandingBalance)}</span></p>
+                  {creditLimit !== null && <p>Credit Limit: <span className="font-medium text-foreground">{formatCurrency(creditLimit)}</span></p>}
+                </div>
+              )}
             </div>
             <div>
               <Label htmlFor="receiptNumber">Receipt Number</Label>
@@ -126,7 +155,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="receiptDate">Receipt Date <span className="text-destructive">*</span></Label>
-              <CustomDatePicker date={receiptDate} setDate={setReceiptDate} />
+              <DatePickerComponent date={receiptDate} setDate={setReceiptDate} />
             </div>
             <div>
               <Label htmlFor="amountReceived">Amount Received (NGN) <span className="text-destructive">*</span></Label>
@@ -190,3 +219,4 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
     </form>
   );
 }
+
