@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -24,9 +23,10 @@ interface SaleFormProps {
   onSave: (sale: Sale) => void;
 }
 
-const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string } => ({
+const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string, availableStock?: number } => ({
   productId: '',
   quantity: 1,
+  availableStock: undefined,
 });
 
 const paymentMethods: Sale['paymentMethod'][] = ['Cash', 'Card', 'Transfer', 'Online'];
@@ -41,7 +41,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   
   const [saleDate, setSaleDate] = useState<Date | undefined>(existingSale ? new Date(existingSale.saleDate) : new Date());
   
-  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingSale?.items.map(item => ({...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure })) || [newEmptyItem()]);
+  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string; availableStock?: number }>>(
+    existingSale?.items.map(item => {
+      const product = mockProducts.find(p => p.id === item.productId);
+      return {...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure, availableStock: product?.stock };
+    }) || [newEmptyItem()]
+  );
   
   const [paymentMethod, setPaymentMethod] = useState<Sale['paymentMethod'] | undefined>(existingSale?.paymentMethod || 'Cash');
   const [status, setStatus] = useState<Sale['status']>(existingSale?.status || 'Pending');
@@ -71,7 +76,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           const product = mockProducts.find(p => p.id === item.productId);
           if (product) {
             const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
-            return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure };
+            return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure, availableStock: product.stock };
           }
         }
         return item;
@@ -79,7 +84,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
   }, []);
   
-  const handleItemChange = (index: number, field: keyof SaleItem | 'productId', value: string | number) => {
+  const handleItemChange = (index: number, field: keyof SaleItem | 'productId' | 'availableStock', value: string | number) => {
     const updatedItems = [...items];
     const currentItem = { ...updatedItems[index] };
 
@@ -89,6 +94,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       if (product) {
         currentItem.productName = product.name;
         currentItem.unitOfMeasure = product.unitOfMeasure;
+        currentItem.availableStock = product.stock; // Store available stock
         if (selectedCustomer) {
           currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
         } else {
@@ -98,6 +104,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
          currentItem.productName = '';
          currentItem.unitPrice = 0;
          currentItem.unitOfMeasure = undefined;
+         currentItem.availableStock = undefined; // Clear available stock
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
@@ -139,9 +146,34 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       return;
     }
 
+    // --- Stock Check START ---
+    for (const item of items) {
+      if (!item.productId || !item.quantity) continue;
+      const product = mockProducts.find(p => p.id === item.productId);
+      if (!product) {
+        toast({
+          title: "Product Not Found",
+          description: `Product for item "${item.productName || item.productId}" could not be found.`,
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
+      if (product.stock < item.quantity) {
+        toast({
+          title: "Insufficient Stock",
+          description: `Not enough stock for "${product.name}". Available: ${product.stock}, Requested: ${item.quantity}. Sale cannot be completed.`,
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
+    }
+    // --- Stock Check END ---
+
     const finalItems: SaleItem[] = items.map(item => {
       const product = mockProducts.find(p => p.id === item.productId);
-      if (!product) throw new Error("Invalid product in items.");
+      if (!product) throw new Error("Invalid product in items."); // Should be caught by stock check
       const unitPrice = item.unitPrice || getProductPriceForCustomer(product, selectedCustomer.priceLevel);
       return {
         productId: item.productId!,
@@ -175,6 +207,30 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
     onSave(newSale); 
 
+    // --- Stock Deduction START ---
+    for (const saleItem of newSale.items) {
+      const productIndex = mockProducts.findIndex(p => p.id === saleItem.productId);
+      if (productIndex !== -1) {
+        mockProducts[productIndex].stock -= saleItem.quantity;
+        const updatedProduct = mockProducts[productIndex];
+        
+        if (updatedProduct.stock <= 0) {
+          toast({
+            title: "Stock Alert",
+            description: `"${updatedProduct.name}" is now OUT OF STOCK.`,
+            variant: "destructive",
+          });
+        } else if (updatedProduct.stock <= (updatedProduct.lowStockThreshold || 0)) {
+           toast({
+            title: "Low Stock Alert",
+            description: `"${updatedProduct.name}" is low on stock. Current stock: ${updatedProduct.stock}. Consider reordering.`,
+            variant: "default", // Using default, could be 'warning' if theme supports
+          });
+        }
+      }
+    }
+    // --- Stock Deduction END ---
+
     const invoiceStatus = newSale.status === 'Completed' ? 'Paid' : 'Draft';
     const newInvoice: Invoice = {
       id: `inv_${Date.now()}`,
@@ -184,7 +240,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone,
+        email: selectedCustomer.phone, // Assuming phone can be used as email if email is not available
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -280,6 +336,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                         ))}
                       </SelectContent>
                     </Select>
+                    {item.productId && item.availableStock !== undefined && (
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Available Stock: {item.availableStock}
+                        </p>
+                    )}
                     {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select a customer first to enable product selection and pricing.</p>}
                   </TableCell>
                   <TableCell>
@@ -311,7 +372,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       
       <div className="grid md:grid-cols-2 gap-6">
         <Card>
-          <CardHeader><CardTitle>Payment & Status</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Payment &amp; Status</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <div>
               <Label htmlFor="paymentMethod">Payment Method <span className="text-destructive">*</span></Label>
@@ -382,9 +443,10 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           Cancel
         </Button>
         <Button type="submit" disabled={isLoading || !selectedCustomer || items.some(item => !item.productId)}>
-          {isLoading ? (existingSale ? 'Updating...' : 'Recording...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
+          {isLoading ? (existingSale ? 'Updating...' : 'Recording...') : (existingSale ? 'Save Changes' : 'Record Sale &amp; Create Invoice')}
         </Button>
       </div>
     </form>
   );
 }
+
