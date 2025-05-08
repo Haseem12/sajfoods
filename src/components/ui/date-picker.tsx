@@ -14,14 +14,14 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
-interface DatePickerProps {
+interface DatePickerComponentProps { // Renamed interface
   date: Date | undefined;
   setDate: (date: Date | undefined) => void;
   className?: string;
   placeholder?: string;
 }
 
-export function DatePicker({ date, setDate, className, placeholder = "Pick a date" }: DatePickerProps) {
+export function DatePickerComponent({ date, setDate, className, placeholder = "Pick a date" }: DatePickerComponentProps) { // Renamed component and props
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -48,3 +48,4 @@ export function DatePicker({ date, setDate, className, placeholder = "Pick a dat
     </Popover>
   )
 }
+

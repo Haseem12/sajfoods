@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react'; // Added useMemo
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card';
@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DatePicker } from '@/components/ui/date-picker'; 
+// DatePicker is now defined at the bottom of this file, so no direct import from '@/components/ui/date-picker' needed here.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -214,11 +214,11 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
           <div className="grid md:grid-cols-2 gap-6">
              <div>
               <Label htmlFor="issueDate">Issue Date <span className="text-destructive">*</span></Label>
-              <DatePicker date={issueDate} setDate={setIssueDate} />
+              <CustomDatePicker date={issueDate} setDate={setIssueDate} />
             </div>
             <div>
               <Label htmlFor="dueDate">Due Date <span className="text-destructive">*</span></Label>
-              <DatePicker date={dueDate} setDate={setDueDate} />
+              <CustomDatePicker date={dueDate} setDate={setDueDate} />
             </div>
           </div>
         </CardContent>
@@ -309,6 +309,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                 onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} 
                 className="w-32 text-right"
                 placeholder="0.00"
+                min="0"
               />
             </div>
             <div className="flex justify-between">
@@ -336,22 +337,14 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
   );
 }
 
-// Helper component for DatePicker if not already global
-// For this example, assuming a simple Input type="date" or a ShadCN DatePicker is used
-// const DatePicker = ({ date, setDate }: { date?: Date, setDate: (date?: Date) => void }) => (
-//   <Input 
-//     type="date" 
-//     value={date ? format(date, 'yyyy-MM-dd') : ''} 
-//     onChange={e => setDate(e.target.value ? new Date(e.target.value) : undefined)} 
-//   />
-// );
 // Using ShadCN DatePicker:
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { CalendarIcon } from "lucide-react"
 import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
 
-export function DatePicker({ date, setDate, className }: { date?: Date, setDate: (date?: Date) => void, className?: string }) {
+// Renamed to CustomDatePicker to avoid conflict if there's a global DatePicker component with the same name.
+export function CustomDatePicker({ date, setDate, className }: { date?: Date, setDate: (date?: Date) => void, className?: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -378,3 +371,4 @@ export function DatePicker({ date, setDate, className }: { date?: Date, setDate:
     </Popover>
   )
 }
+

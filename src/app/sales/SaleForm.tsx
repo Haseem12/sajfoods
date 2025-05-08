@@ -9,12 +9,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DatePicker } from '@/components/ui/date-picker'; 
+// Removed DatePicker import from here as CustomDatePicker is used.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle, CalendarIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Sale, SaleItem, Product, LedgerAccount } from '@/types';
-import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales } from '@/lib/mockData';
+import type { Sale, SaleItem, Product, LedgerAccount, Invoice } from '@/types';
+import { defaultCompanyDetails } from '@/types'; // Corrected import
+import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -172,13 +173,43 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       updatedAt: new Date(),
     };
 
-    onSave(newSale);
+    onSave(newSale); // This will save to mockSales or call API
+
+    // Create and save invoice
+    const invoiceStatus = newSale.status === 'Completed' ? 'Paid' : 'Draft';
+    const newInvoice: Invoice = {
+      id: `inv_${Date.now()}`,
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(3, '0')}`,
+      issueDate: newSale.saleDate,
+      dueDate: new Date(newSale.saleDate.getTime() + 15 * 24 * 60 * 60 * 1000), // Due 15 days from issue date
+      customer: {
+        id: selectedCustomer.id,
+        name: selectedCustomer.name,
+        email: selectedCustomer.phone, // Using phone as email placeholder as per InvoiceForm logic
+        address: selectedCustomer.address,
+        priceLevel: selectedCustomer.priceLevel,
+      },
+      items: newSale.items,
+      subTotal: newSale.subTotal,
+      discountAmount: newSale.discountAmount,
+      taxAmount: newSale.taxAmount,
+      totalAmount: newSale.totalAmount,
+      status: invoiceStatus,
+      notes: newSale.notes,
+      companyDetails: defaultCompanyDetails,
+      createdAt: new Date(),
+      saleId: newSale.id,
+    };
+
+    mockInvoices.push(newInvoice);
+    console.log("New invoice created (mock):", newInvoice);
     
     toast({
-      title: existingSale ? "Sale Updated" : "Sale Recorded",
-      description: `Sale transaction "${newSale.id}" has been successfully ${existingSale ? 'updated' : 'recorded'}.`,
+      title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
+      description: `Sale "${newSale.id}" ${existingSale ? 'updated' : 'recorded'}. Invoice "${newInvoice.invoiceNumber}" created.`,
     });
-    router.push('/sales'); 
+    
+    router.push(`/invoices/${newInvoice.id}`); 
     setIsLoading(false);
   };
 
@@ -330,6 +361,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} 
                 className="w-32 text-right"
                 placeholder="0.00"
+                min="0"
               />
             </div>
             <div className="flex justify-between">
@@ -384,3 +416,4 @@ function CustomDatePicker({ date, setDate, className }: { date?: Date, setDate: 
     </Popover>
   );
 }
+
