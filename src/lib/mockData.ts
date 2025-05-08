@@ -1,6 +1,6 @@
 
 import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions } from '@/types';
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -17,16 +17,16 @@ export let mockProducts: Product[] = [
     name: 'Classic Vanilla Yogurt',
     description: 'Rich and creamy vanilla flavored yogurt.',
     price: 1700.00,
-    costPrice: 1000.00, // Example cost for finished good
+    costPrice: 1000.00, 
     priceTiers: [
-      { priceLevel: 'EX', price: 1500.00 },
-      { priceLevel: 'RETAILER', price: 1600.00 },
-      { priceLevel: 'DISTRI', price: 1400.00 },
+      { priceLevel: 'B1-EX-F/DLR', price: 1500.00 },       // Mapped from old 'EX'
+      { priceLevel: 'R-RETAILER-Z1/RTL', price: 1600.00 }, // Mapped from old 'RETAILER'
+      { priceLevel: 'Z-DISTRIZ2/RTL', price: 1400.00 },    // Mapped from old 'DISTRI'
     ],
     productCategory: 'Greek Yogurt',
-    alternateUnits: 'Carton (12 PCS)', // e.g., Carton of 12 x 500g PCS
+    alternateUnits: 'Carton (12 PCS)', 
     pcsPerUnit: 12,
-    unitOfMeasure: 'PCS', // Assuming 500g container is a piece/unit
+    unitOfMeasure: 'PCS', 
     sku: 'VAN001',
     stock: 150,
     lowStockThreshold: 20,
@@ -41,9 +41,9 @@ export let mockProducts: Product[] = [
     price: 2000.00,
     costPrice: 1200.00,
     priceTiers: [
-      { priceLevel: 'EX', price: 1800.00 },
-      { priceLevel: 'RETAILER', price: 1900.00 },
-      { priceLevel: 'DISTRI', price: 1700.00 },
+      { priceLevel: 'B1-EX-F/DLR', price: 1800.00 },
+      { priceLevel: 'R-RETAILER-Z1/RTL', price: 1900.00 },
+      { priceLevel: 'Z-DISTRIZ2/RTL', price: 1700.00 },
     ],
     productCategory: 'Fruit Yogurt',
     unitOfMeasure: 'PCS',
@@ -61,9 +61,9 @@ export let mockProducts: Product[] = [
     price: 1400.00,
     costPrice: 800.00,
     priceTiers: [
-      { priceLevel: 'EX', price: 1200.00 },
-      { priceLevel: 'RETAILER', price: 1300.00 },
-      { priceLevel: 'DISTRI', price: 1100.00 },
+      { priceLevel: 'B1-EX-F/DLR', price: 1200.00 },
+      { priceLevel: 'R-RETAILER-Z1/RTL', price: 1300.00 },
+      { priceLevel: 'Z-DISTRIZ2/RTL', price: 1100.00 },
     ],
     productCategory: 'Plain Yogurt',
     unitOfMeasure: 'Litres',
@@ -82,14 +82,14 @@ export let mockProducts: Product[] = [
     price: 1100.00,
     costPrice: 650.00,
     priceTiers: [
-      { priceLevel: 'EX', price: 950.00 },
-      { priceLevel: 'RETAILER', price: 1000.00 },
-      { priceLevel: 'DISTRI', price: 900.00 },
+      { priceLevel: 'B1-EX-F/DLR', price: 950.00 },
+      { priceLevel: 'R-RETAILER-Z1/RTL', price: 1000.00 },
+      { priceLevel: 'Z-DISTRIZ2/RTL', price: 900.00 },
     ],
     productCategory: 'Drinking Yogurt',
-    unitOfMeasure: 'PCS', // Assuming 250ml bottle is a piece
-    pcsPerUnit: 1, // Each bottle is one piece
-    alternateUnits: "Carton (24 PCS)", // Pack of 24 x 250ml bottles
+    unitOfMeasure: 'PCS', 
+    pcsPerUnit: 1, 
+    alternateUnits: "Carton (24 PCS)", 
     sku: 'BLU004S',
     stock: 300,
     lowStockThreshold: 50,
@@ -108,9 +108,9 @@ export let mockRawMaterials: RawMaterial[] = [
     category: 'Milk Inputs',
     sku: 'RAWMLK001',
     unitOfMeasure: 'Litres',
-    litres: 1, // Indicates the base unit is 1 Litre
-    stock: 1000, // Stock in Litres
-    costPrice: 450.00, // Cost per Litre
+    litres: 1, 
+    stock: 1000, 
+    costPrice: 450.00, 
     lowStockThreshold: 200,
     imageUrl: 'https://picsum.photos/seed/raw_milk/200/200',
     createdAt: oneWeekAgo,
@@ -122,11 +122,10 @@ export let mockRawMaterials: RawMaterial[] = [
     description: 'Fine granulated sugar for sweetening.',
     category: 'Sweeteners',
     sku: 'SUG001BG',
-    unitOfMeasure: 'KG', // Base unit is KG for easier tracking
-    stock: 2500, // Total KGs in stock (e.g., 50 bags * 50kg/bag)
-    costPrice: 600.00, // Cost per KG (derived from bag price / KGs per bag)
-    lowStockThreshold: 500, // Low stock threshold in KGs
-    // alternateUnits: 'Bag (50 KG)', // Informational
+    unitOfMeasure: 'KG', 
+    stock: 2500, 
+    costPrice: 600.00, 
+    lowStockThreshold: 500, 
     imageUrl: 'https://picsum.photos/seed/sugar/200/200',
     createdAt: oneMonthAgo,
     updatedAt: oneWeekAgo,
@@ -138,8 +137,8 @@ export let mockRawMaterials: RawMaterial[] = [
     category: 'Cultures',
     sku: 'CUL001A',
     unitOfMeasure: 'Grams',
-    stock: 5000, // Stock in Grams
-    costPrice: 15.00, // Cost per Gram
+    stock: 5000, 
+    costPrice: 15.00, 
     lowStockThreshold: 500,
     imageUrl: 'https://picsum.photos/seed/culture_a/200/200',
     createdAt: twoWeeksAgo,
@@ -152,8 +151,8 @@ export let mockRawMaterials: RawMaterial[] = [
     category: 'Packaging',
     sku: 'PCKG001CUP',
     unitOfMeasure: 'PCS',
-    stock: 10000, // Number of cups
-    costPrice: 50.00, // Cost per cup
+    stock: 10000, 
+    costPrice: 50.00, 
     lowStockThreshold: 1000,
     imageUrl: 'https://picsum.photos/seed/yogurt_cups/200/200',
     createdAt: oneMonthAgo,
@@ -196,9 +195,9 @@ export let mockSales: Sale[] = [
     id: 'sale_1',
     saleDate: oneWeekAgo,
     customer: {
-      id: 'ledger_2',
+      id: 'ledger_2', // R-RETAILER-Z1/RTL
       name: 'Good Foods Retail',
-      priceLevel: 'RETAILER',
+      priceLevel: 'R-RETAILER-Z1/RTL',
     },
     items: saleItems1,
     subTotal: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
@@ -213,9 +212,9 @@ export let mockSales: Sale[] = [
     id: 'sale_2',
     saleDate: today,
     customer: {
-      id: 'ledger_3',
+      id: 'ledger_3', // Z-DISTRIZ2/RTL
       name: 'Regional Distributors Inc.',
-      priceLevel: 'DISTRI',
+      priceLevel: 'Z-DISTRIZ2/RTL',
     },
     items: saleItems2,
     subTotal: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
@@ -238,18 +237,18 @@ export let mockInvoices: Invoice[] = [
     issueDate: oneWeekAgo,
     dueDate: new Date(oneWeekAgo.getTime() + 15 * 24 * 60 * 60 * 1000),
     customer: {
-      id: 'ledger_2',
+      id: 'ledger_2', // R-RETAILER-Z1/RTL
       name: 'Good Foods Retail',
       email: 'goodfoods@example.com',
       address: '456 Retail Rd, Shopsville',
-      priceLevel: 'RETAILER',
+      priceLevel: 'R-RETAILER-Z1/RTL',
     },
     items: saleItems1,
     subTotal: mockSales.find(s => s.id === 'sale_1')?.subTotal || 0,
     discountAmount: mockSales.find(s => s.id === 'sale_1')?.discountAmount,
     taxAmount: mockSales.find(s => s.id === 'sale_1')?.taxAmount,
     totalAmount: mockSales.find(s => s.id === 'sale_1')?.totalAmount || 0,
-    status: 'Paid', // Since sale_1 is Completed
+    status: 'Paid', 
     companyDetails: defaultCompanyDetails,
     createdAt: oneWeekAgo,
   },
@@ -260,18 +259,18 @@ export let mockInvoices: Invoice[] = [
     issueDate: today,
     dueDate: new Date(today.getTime() + 15 * 24 * 60 * 60 * 1000),
     customer: {
-      id: 'ledger_3',
+      id: 'ledger_3', // Z-DISTRIZ2/RTL
       name: 'Regional Distributors Inc.',
       email: 'distributors@example.com',
       address: '789 Supply Ave, Distro Hub',
-      priceLevel: 'DISTRI',
+      priceLevel: 'Z-DISTRIZ2/RTL',
     },
     items: saleItems2,
     subTotal: mockSales.find(s => s.id === 'sale_2')?.subTotal || 0,
     discountAmount: mockSales.find(s => s.id === 'sale_2')?.discountAmount,
     taxAmount: mockSales.find(s => s.id === 'sale_2')?.taxAmount,
     totalAmount: mockSales.find(s => s.id === 'sale_2')?.totalAmount || 0,
-    status: 'Draft', // Since sale_2 is Pending
+    status: 'Draft', 
     notes: mockSales.find(s => s.id === 'sale_2')?.notes,
     companyDetails: defaultCompanyDetails,
     createdAt: today,
@@ -280,11 +279,11 @@ export let mockInvoices: Invoice[] = [
 
 
 const createLedgerAccount = (id: string, accountCode: string, creditPeriod: number, creditLimit: number, name: string, address: string, phone: string, accountType: LedgerAccount['accountType'], bankDetails: string, createdAt: Date, updatedAt: Date): LedgerAccount => {
-  const { priceLevel, zone } = parseAccountCodeDetails(accountCode);
+  const { priceLevel, zone } = parseAccountCodeDetails(accountCode); // priceLevel will be the accountCode itself
   return {
     id,
     accountCode,
-    priceLevel,
+    priceLevel, // This is now the full accountCode
     zone,
     creditPeriod,
     creditLimit,
@@ -299,19 +298,19 @@ const createLedgerAccount = (id: string, accountCode: string, creditPeriod: numb
 };
 
 export let mockLedgerAccounts: LedgerAccount[] = [
-  createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo),
-  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Customer', 'Commerce Bank', twoWeeksAgo, today),
-  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Customer', 'National Bank', oneWeekAgo, today),
-  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Customer', 'Local Credit Union', today, today),
-  createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Customer', 'State Bank of AZ', oneMonthAgo, today),
+  createLedgerAccount('ledger_1', priceLevelOptions[0], 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo),
+  createLedgerAccount('ledger_2', priceLevelOptions[1], 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Customer', 'Commerce Bank', twoWeeksAgo, today),
+  createLedgerAccount('ledger_3', priceLevelOptions[2], 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Customer', 'National Bank', oneWeekAgo, today),
+  createLedgerAccount('ledger_4', priceLevelOptions[3], 60, 15000000, 'Yogurt Land Dealer', '101 Dairy Dr, Zone 3 City', '555-4444', 'Customer', 'Local Credit Union', today, today),
+  createLedgerAccount('ledger_5', priceLevelOptions[4], 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Customer', 'State Bank of AZ', oneMonthAgo, today),
   createLedgerAccount('supplier_1', 'SUP-GEN-001', 0, 0, 'Dairy Farm Supplies Co.', '99 Milk Pail Rd, Farmville', '555-6666', 'Supplier', 'AgriBank', oneMonthAgo, today),
   createLedgerAccount('supplier_2', 'SUP-PACK-002', 0, 0, 'Packaging Solutions Ltd.', '88 Box Factory Ln, IndustroCity', '555-7777', 'Supplier', 'Industrial Credit', twoWeeksAgo, oneWeekAgo),
 ];
 
-// Helper to get product price based on customer's price level
-export const getProductPriceForCustomer = (product: Product, customerPriceLevel: string): number => {
-  const tieredPrice = product.priceTiers?.find(tier => tier.priceLevel === customerPriceLevel);
-  return tieredPrice ? tieredPrice.price : product.price; // Fallback to default price
+// Helper to get product price based on customer's price level (which is their account code)
+export const getProductPriceForCustomer = (product: Product, customerPriceLevelCode: string): number => {
+  const tieredPrice = product.priceTiers?.find(tier => tier.priceLevel === customerPriceLevelCode);
+  return tieredPrice ? tieredPrice.price : product.price; // Fallback to default price if specific code not found in tiers
 };
 
 

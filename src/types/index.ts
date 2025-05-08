@@ -1,22 +1,37 @@
 
 
 export interface PriceTier {
-  priceLevel: string; // e.g., 'EX', 'RETAILER', 'DISTRI'
+  priceLevel: string; // e.g., 'B1-EX-F/DLR', 'R-RETAILER-Z1/RTL'
   price: number; // Price in NGN for this tier
 }
 
-// Define specific price levels for dropdown
-export const priceLevelOptions: string[] = ['EX', 'RETAILER', 'DISTRI', 'WHOLESALE', 'STAFF', 'OTHER'];
+// Define specific price levels for dropdown using the new complex codes
+export const priceLevelOptions: string[] = [
+  'B1-EX-F/DLR', 
+  'R-RETAILER-Z1/RTL', 
+  'Z-DISTRIZ2/RTL', 
+  'B3-Z3/DLR', 
+  'AZ-Z1/DISTRI',
+  // Add any other distinct codes that represent a price level
+];
 
 
 // Categories for Finished Goods (Products)
 export type ProductCategory = 
   | 'Plain Yogurt' | 'Greek Yogurt' | 'Fruit Yogurt' 
-  | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Finished Good';
+  | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Finished Good'
+  | 'Additives' | 'Banana Flavor' | 'Chocolate Flavor' | 'Cold Room Item' | 'Culture'
+  | 'Electrical Material' | 'Emulsions' | 'Fuel' | 'Mango Flavor' | 'Mechanical Material'
+  | 'Milk Product' | 'Orange Flavor' | 'Pineapple Flavor' | 'Preservatives' | 'Strawberry Flavor'
+  | 'Sugar Product' | 'Support Material' | 'Sweetener' | 'Thickeners';
 
 export const productCategories: ProductCategory[] = [
   'Plain Yogurt', 'Greek Yogurt', 'Fruit Yogurt', 
-  'Drinking Yogurt', 'Frozen Yogurt', 'Organic Yogurt', 'Non-Dairy Yogurt', 'Other Finished Good'
+  'Drinking Yogurt', 'Frozen Yogurt', 'Organic Yogurt', 'Non-Dairy Yogurt', 'Other Finished Good',
+  'Additives', 'Banana Flavor', 'Chocolate Flavor', 'Cold Room Item', 'Culture',
+  'Electrical Material', 'Emulsions', 'Fuel', 'Mango Flavor', 'Mechanical Material',
+  'Milk Product', 'Orange Flavor', 'Pineapple Flavor', 'Preservatives', 'Strawberry Flavor',
+  'Sugar Product', 'Support Material', 'Sweetener', 'Thickeners'
 ];
 
 // Categories for Raw Materials / Inventory Items
@@ -39,7 +54,7 @@ export interface Product {
   description?: string;
   price: number; // Default/Standard Sales Price in NGN
   costPrice?: number; // Cost price in NGN (optional, might be calculated)
-  priceTiers?: PriceTier[]; // Specific prices for different customer price levels
+  priceTiers?: PriceTier[]; // Specific prices for different customer price levels (account codes)
   productCategory: ProductCategory; 
   alternateUnits?: string; // e.g., "Carton (12 PCS)"
   pcsPerUnit?: number; // e.g., 12 if alternateUnits is "Carton (12 PCS)"
@@ -96,7 +111,7 @@ export interface Sale {
   customer: {
     id: string; // LedgerAccount ID
     name: string;
-    priceLevel: string; // To determine product pricing for this sale
+    priceLevel: string; // LedgerAccount.priceLevel (which is now the account code)
   };
   items: SaleItem[];
   subTotal: number; // Amount in NGN
@@ -121,7 +136,7 @@ export interface Invoice {
     name: string;
     email?: string;
     address?: string;
-    priceLevel?: string; // Store the price level used for this invoice
+    priceLevel?: string; // Store the price level (account code) used for this invoice
   };
   items: SaleItem[];
   subTotal: number; // Amount in NGN
@@ -145,7 +160,7 @@ export const defaultCompanyDetails = {
   address: "123 Dairy Lane, Creamville, YK 54321, Nigeria",
   phone: "+234 800 123 4567",
   email: "billing@sajfoods.com.ng",
-  logoUrl: "https://picsum.photos/seed/logo_saj/150/50", // Changed seed for potentially new logo
+  logoUrl: "https://picsum.photos/seed/logo_saj/150/50", 
 };
 
 export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier' | 'Customer' | 'Bank' | 'Expense' | 'Income' | 'Asset' | 'Liability' | 'Equity';
@@ -155,9 +170,9 @@ export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sale
 
 export interface LedgerAccount {
   id: string;
-  accountCode: string;
-  priceLevel: string;
-  zone: string;
+  accountCode: string; // e.g., 'B1-EX-F/DLR'
+  priceLevel: string; // This will be the same as accountCode, representing the pricing category
+  zone: string; // e.g., 'B1', 'Z1'
   creditPeriod: number;
   creditLimit: number; // currency in NGN
   name: string;
