@@ -7,16 +7,15 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import SaleForm from '../SaleForm'; 
 import type { Sale } from '@/types';
-// mockSales import is no longer needed here as saving is handled in SaleForm with Firebase
-// import { mockSales } from '@/lib/mockData'; 
+// mockSales import is no longer needed here as saving is handled in SaleForm with mock data
 
 export default function NewSalePage() {
   
   const handleSaveNewSale = (sale: Sale, invoiceId: string) => {
-    // The actual saving to Firebase is now handled within SaleForm.
-    // This function is called by SaleForm's onSave prop after successful save.
-    console.log("New sale recorded (Firebase):", sale);
-    console.log("Associated Invoice ID (Firebase):", invoiceId);
+    // The actual saving to mock data arrays is now handled within SaleForm.
+    // This function is called by SaleForm's onSave prop after successful save to mock data.
+    console.log("New sale recorded (mock):", sale);
+    console.log("Associated Invoice ID (mock):", invoiceId);
     // Redirection is also handled in SaleForm.
   };
 
@@ -38,3 +37,4 @@ export default function NewSalePage() {
     </div>
   );
 }
+

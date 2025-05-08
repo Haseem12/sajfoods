@@ -14,16 +14,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; 
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
-// import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData'; // Will fetch from Firebase
-import { getProductPriceForCustomer } from '@/lib/mockData'; // Keep this helper
+import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { useCollectionData } from 'react-firebase-hooks/firestore';
-import { collection, doc, setDoc, writeBatch, WriteBatch, CollectionReference } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
 
@@ -54,33 +50,29 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [discountAmount, setDiscountAmount] = useState(existingSale?.discountAmount || 0);
   const TAX_RATE = 0.075; 
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoading, setIsLoading] = useState(false); // General loading for data fetching if any
+  const [isSubmitting, setIsSubmitting] = useState(false); // Specific for form submission
 
   const [activeTab, setActiveTab] = useState("customer-products");
 
-  const [productsData, productsLoading, productsError] = useCollectionData(collection(db, "products") as CollectionReference<Product>);
-  const [ledgerAccountsData, ledgerAccountsLoading, ledgerAccountsError] = useCollectionData(collection(db, "ledgerAccounts") as CollectionReference<LedgerAccount>);
-
-
   useEffect(() => {
-    if (selectedCustomerId && ledgerAccountsData) {
-      const customer = ledgerAccountsData.find(c => c.id === selectedCustomerId);
+    if (selectedCustomerId) {
+      const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId);
       setSelectedCustomer(customer || null);
     } else {
       setSelectedCustomer(null);
     }
-  }, [selectedCustomerId, ledgerAccountsData]);
+  }, [selectedCustomerId]);
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
-    if (ledgerAccountsData) {
-      const customer = ledgerAccountsData.find(c => c.id === customerId);
-      if (customer && productsData) {
+    const customer = mockLedgerAccounts.find(c => c.id === customerId);
+    if (customer) {
         setSelectedCustomer(customer);
+        // Update item prices based on new customer
         setItems(prevItems => prevItems.map(item => {
           if (item.productId) {
-            const product = productsData.find(p => p.id === item.productId);
+            const product = mockProducts.find(p => p.id === item.productId);
             if (product) {
               const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
               return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure };
@@ -88,7 +80,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           }
           return item;
         }));
-      }
     }
   };
   
@@ -98,9 +89,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
     if (field === 'productId') {
       currentItem.productId = value as string;
-      if (productsData) {
-        const product = productsData.find(p => p.id === currentItem.productId);
-        if (product) {
+      const product = mockProducts.find(p => p.id === currentItem.productId);
+      if (product) {
           currentItem.productName = product.name;
           currentItem.unitOfMeasure = product.unitOfMeasure;
           if (selectedCustomer) {
@@ -108,11 +98,10 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           } else {
              currentItem.unitPrice = product.price; 
           }
-        } else {
+      } else {
            currentItem.productName = '';
            currentItem.unitPrice = 0;
            currentItem.unitOfMeasure = undefined;
-        }
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
@@ -142,8 +131,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    setIsLoading(true);
+    setIsSubmitting(true); // Use isSubmitting for form submission
+    setIsLoading(true); // Keep general isLoading for potential future async ops if any
 
     if (!selectedCustomer || !saleDate || items.some(item => !item.productId || item.quantity === undefined || item.quantity <= 0)) {
       toast({
@@ -156,18 +145,18 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       return;
     }
 
-    const batch = writeBatch(db);
-
     const finalSaleItems: SaleItem[] = [];
     let stockUpdateError = false;
 
     for (const item of items) {
-      const product = productsData?.find(p => p.id === item.productId);
-      if (!product) {
+      const productIndex = mockProducts.findIndex(p => p.id === item.productId);
+      if (productIndex === -1) {
         toast({ title: "Error", description: `Product with ID ${item.productId} not found.`, variant: "destructive" });
         stockUpdateError = true;
         break;
       }
+      const product = mockProducts[productIndex];
+      
       if (product.stock < (item.quantity || 0) && !existingSale) { 
         toast({
           title: "Insufficient Stock",
@@ -187,9 +176,10 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         unitOfMeasure: product.unitOfMeasure,
       });
 
-      if (!existingSale) { 
-        const productRef = doc(db, "products", product.id);
-        batch.update(productRef, { stock: product.stock - (item.quantity || 0), updatedAt: new Date() });
+      // Deduct stock from mockProducts if it's a new sale
+      if (!existingSale) {
+        mockProducts[productIndex].stock -= (item.quantity || 0);
+        mockProducts[productIndex].updatedAt = new Date(); 
       }
     }
     
@@ -220,14 +210,19 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       updatedAt: new Date(),
     };
 
-    const saleRef = doc(db, "sales", newSale.id);
-    batch.set(saleRef, newSale);
+    // Add to mockSales array
+    if (existingSale) {
+      const saleIndex = mockSales.findIndex(s => s.id === existingSale.id);
+      if (saleIndex > -1) mockSales[saleIndex] = newSale;
+    } else {
+      mockSales.push(newSale);
+    }
 
-    const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}`; // Assuming invoiceId might be on existingSale for edits
+    const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const newInvoice: Invoice = {
       id: invoiceId,
       saleId: newSale.id,
-      invoiceNumber: `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`, 
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(4, '0')}`, 
       issueDate: saleDate,
       dueDate: new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), 
       customer: {
@@ -246,30 +241,26 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       notes: `Sale ID: ${newSale.id}. ${notes || ''}`,
       companyDetails: defaultCompanyDetails,
       createdAt: new Date(),
-      // updatedAt will be set if the invoice is edited later
     };
-    const invoiceRef = doc(db, "invoices", newInvoice.id);
-    batch.set(invoiceRef, newInvoice);
-
-    try {
-      await batch.commit();
-      onSave(newSale, newInvoice.id); 
-      toast({
-        title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
-        description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
-      });
-      router.push('/sales');
-    } catch (error) {
-      console.error("Error committing sale and invoice batch: ", error);
-      toast({
-        title: "Transaction Failed",
-        description: "Could not save the sale and invoice. Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSubmitting(false);
-      setIsLoading(false);
+    
+    // Add to mockInvoices array
+    if (existingSale?.invoiceId) {
+      const invoiceIndex = mockInvoices.findIndex(i => i.id === existingSale.invoiceId);
+      if (invoiceIndex > -1) mockInvoices[invoiceIndex] = newInvoice;
+      else mockInvoices.push(newInvoice); // If editing sale but invoice didn't exist, create it
+    } else {
+      mockInvoices.push(newInvoice);
     }
+    
+    onSave(newSale, newInvoice.id); 
+    toast({
+      title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
+      description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed (mock).`,
+    });
+    router.push('/sales');
+    
+    setIsSubmitting(false);
+    setIsLoading(false);
   };
 
   return (
@@ -294,16 +285,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                   onValueChange={handleCustomerChange}
                   value={selectedCustomerId}
                   required
-                  disabled={ledgerAccountsLoading}
                 >
                   <SelectTrigger id="customer">
-                    <SelectValue placeholder={ledgerAccountsLoading ? "Loading customers..." : "Select customer account"} />
+                    <SelectValue placeholder={"Select customer account"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {ledgerAccountsLoading && <SelectItem value="loading-ledger" disabled>Loading customers...</SelectItem>}
-                    {ledgerAccountsError && <SelectItem value="error-ledger" disabled>Error loading customers</SelectItem>}
-                    {!ledgerAccountsLoading && !ledgerAccountsError && ledgerAccountsData?.length === 0 && <SelectItem value="no-ledger" disabled>No customers found</SelectItem>}
-                    {ledgerAccountsData?.filter(acc =>
+                    {mockLedgerAccounts?.filter(acc =>
                       acc.accountType === 'Customer' ||
                       acc.accountType === 'Sales Rep' ||
                       acc.accountType === 'Premium Product' ||
@@ -372,16 +359,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                           <Select
                             value={item.productId}
                             onValueChange={(value) => handleItemChange(index, 'productId', value)}
-                            disabled={!selectedCustomer || productsLoading}
+                            disabled={!selectedCustomer}
                           >
                             <SelectTrigger>
-                              <SelectValue placeholder={productsLoading ? "Loading products..." : "Select product"} />
+                              <SelectValue placeholder={"Select product"} />
                             </SelectTrigger>
                             <SelectContent>
-                              {productsLoading && <SelectItem value="loading-products" disabled>Loading products...</SelectItem>}
-                              {productsError && <SelectItem value="error-products" disabled>Error loading products</SelectItem>}
-                              {!productsLoading && !productsError && productsData?.length === 0 && <SelectItem value="no-products" disabled>No products found</SelectItem>}
-                              {productsData?.map(p => (
+                              {mockProducts?.map(p => (
                                   <SelectItem key={p.id} value={p.id}>
                                     {p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''}) - Stock: {p.stock}
                                   </SelectItem>
@@ -412,7 +396,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                     ))}
                   </TableBody>
                 </Table>
-                <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={productsLoading || !selectedCustomer}>
+                <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={!selectedCustomer}>
                   <PlusCircle className="mr-2 h-4 w-4" /> Add Item
                 </Button>
               </CardContent>
@@ -480,7 +464,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading || isSubmitting}>
             Cancel
           </Button>
-          <Button form="sale-form" type="submit" disabled={isLoading || isSubmitting || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) || productsLoading || ledgerAccountsLoading }>
+          <Button form="sale-form" type="submit" disabled={isLoading || isSubmitting || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
             {isSubmitting ? (existingSale ? 'Updating Sale...' : 'Recording Sale...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
           </Button>
         </CardFooter>
