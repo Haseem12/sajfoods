@@ -6,7 +6,8 @@ export default function Logo() {
   return (
     <Link href="/" className="flex items-center gap-2 text-lg font-semibold text-primary">
       <Milk className="h-7 w-7" />
-      <span className="group-data-[collapsible=icon]:hidden">YogurtBooks</span>
+      <span className="group-data-[collapsible=icon]:hidden">SAJ Foods Database</span>
     </Link>
   );
 }
+

@@ -1,4 +1,5 @@
 
+
 export interface PriceTier {
   priceLevel: string; // e.g., 'EX', 'RETAILER', 'DISTRI'
   price: number; // Price in NGN for this tier
@@ -88,10 +89,10 @@ export interface Invoice {
 }
 
 export const defaultCompanyDetails = {
-  name: "YogurtBooks Inc.",
+  name: "SAJ Foods Inc.",
   address: "123 Dairy Lane, Creamville, YK 54321, Nigeria",
   phone: "+234 800 123 4567",
-  email: "billing@yogurtbooks.com.ng",
+  email: "billing@sajfoods.com.ng",
   logoUrl: "https://picsum.photos/seed/logo/150/50",
 };
 
@@ -167,3 +168,4 @@ export interface PurchaseOrder {
   updatedAt?: Date;
   receivedItems?: PurchaseItem[]; // To track what's been received if partial
 }
+

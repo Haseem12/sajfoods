@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -10,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Printer, Edit, ShoppingBag, CalendarDays, DollarSign, Info, Hash, Truck, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { PurchaseOrder, PurchaseItem } from '@/types';
-import { mockPurchaseOrders } from '@/lib/mockData'; 
+import { mockPurchaseOrders, defaultCompanyDetails } from '@/lib/mockData'; 
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 
@@ -187,3 +188,4 @@ export default function PurchaseOrderDetailPage() {
     </div>
   );
 }
+
