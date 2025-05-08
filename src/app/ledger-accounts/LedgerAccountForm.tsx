@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,11 +15,26 @@ import { ledgerAccountTypes } from '@/types';
 import { mockLedgerAccounts } from '@/lib/mockData'; 
 import { parseAccountCodeDetails } from '@/lib/utils'; 
 
-
 interface LedgerAccountFormProps {
   account?: LedgerAccount; 
   onSave: (account: LedgerAccount) => void;
 }
+
+const predefinedAccountCodes = [
+  'B1-EX-F/DLR',
+  'R-RETAILER-Z1/RTL',
+  'Z-DISTRIZ2/RTL',
+  'B3-Z3/DLR',
+  'AZ-Z1/DISTRI',
+  'CUST-STD-Z1/GEN', // Standard Customer Zone 1
+  'CUST-PREM-Z2/SPEC', // Premium Customer Zone 2
+  'SUP-GEN-001', // General Supplier
+  'SUP-PACK-002', // Packaging Supplier
+  'BANK-MAIN-001', // Main Bank Account
+  'EXP-OP-001', // Operational Expense
+  // Add more codes as needed or load dynamically
+];
+
 
 export default function LedgerAccountForm({ account, onSave }: LedgerAccountFormProps) {
   const router = useRouter();
@@ -47,10 +62,10 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
   }, []);
 
   useEffect(() => {
-    if (account?.accountCode) {
-      updateDerivedFields(account.accountCode);
+    if (formData.accountCode) {
+      updateDerivedFields(formData.accountCode);
     }
-  }, [account, updateDerivedFields]);
+  }, [formData.accountCode, updateDerivedFields]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -60,10 +75,11 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
     }
     
     setFormData(prev => ({ ...prev, [name]: processedValue }));
-
-    if (name === 'accountCode') {
-      updateDerivedFields(value);
-    }
+  };
+  
+  const handleAccountCodeSelectChange = (newCode: string) => {
+    setFormData(prev => ({ ...prev, accountCode: newCode }));
+    // updateDerivedFields will be called by the useEffect watching formData.accountCode
   };
 
   const handleAccountTypeChange = (value: LedgerAccountType) => {
@@ -130,7 +146,16 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
             </div>
             <div className="grid gap-3">
               <Label htmlFor="accountCode">Account Code <span className="text-destructive">*</span></Label>
-              <Input id="accountCode" name="accountCode" value={formData.accountCode} onChange={handleInputChange} required />
+              <Select name="accountCode" onValueChange={handleAccountCodeSelectChange} value={formData.accountCode} required>
+                <SelectTrigger id="accountCode" aria-label="Select account code">
+                  <SelectValue placeholder="Select account code" />
+                </SelectTrigger>
+                <SelectContent>
+                  {predefinedAccountCodes.map(code => (
+                    <SelectItem key={code} value={code}>{code}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -173,11 +198,11 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
           <div className="grid md:grid-cols-2 gap-6">
             <div className="grid gap-3">
               <Label htmlFor="creditPeriod">Credit Period (days)</Label>
-              <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod} onChange={handleInputChange} />
+              <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod || ''} onChange={handleInputChange} />
             </div>
             <div className="grid gap-3">
               <Label htmlFor="creditLimit">Credit Limit (₦)</Label>
-              <Input id="creditLimit" name="creditLimit" type="number" step="0.01" value={formData.creditLimit} onChange={handleInputChange} />
+              <Input id="creditLimit" name="creditLimit" type="number" step="0.01" value={formData.creditLimit || ''} onChange={handleInputChange} />
             </div>
           </div>
 
@@ -199,3 +224,4 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
     </form>
   );
 }
+
