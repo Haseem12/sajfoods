@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -7,7 +6,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Map, Tag, Eye, ListFilter } from 'lucide-react';
+import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Map, Tag, Eye, ListFilter, AlertCircle, TrendingUp, TrendingDown } from 'lucide-react';
 import type { LedgerAccount, Invoice, Receipt } from '@/types';
 import { mockLedgerAccounts, mockInvoices, mockReceipts } from '@/lib/mockData';
 import { format } from 'date-fns';
@@ -15,6 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from '@/hooks/use-toast';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { getLedgerAccountOutstandingBalance as fetchOutstandingBalance } from '@/lib/ledgerUtils'; // Renamed import
 
 interface AccountActivity {
   id: string;
@@ -22,7 +22,7 @@ interface AccountActivity {
   type: 'Invoice' | 'Receipt';
   documentNumber: string;
   description: string;
-  amount: number;
+  amount: number; // Positive for invoice, positive for receipt (representing inflow to customer)
   status?: string; // For invoice status
   detailsLink: string;
 }
@@ -35,6 +35,9 @@ export default function LedgerAccountDetailPage() {
   const [account, setAccount] = useState<LedgerAccount | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activities, setActivities] = useState<AccountActivity[]>([]);
+  const [outstandingBalance, setOutstandingBalance] = useState<number>(0);
+  const [totalInvoiced, setTotalInvoiced] = useState<number>(0);
+  const [totalReceived, setTotalReceived] = useState<number>(0);
 
   const accountId = params.id as string;
 
@@ -66,12 +69,22 @@ export default function LedgerAccountDetailPage() {
             type: 'Receipt' as 'Receipt',
             documentNumber: rec.receiptNumber,
             description: `Payment via ${rec.paymentMethod}`,
-            amount: rec.amountReceived,
+            amount: rec.amountReceived, // Amount paid by customer
             detailsLink: `/receipts/${rec.id}`,
           }));
         
+        const currentTotalInvoiced = relatedInvoices
+          .filter(inv => inv.status !== 'Cancelled') // Only count non-cancelled invoices towards debt
+          .reduce((sum, inv) => sum + inv.amount, 0);
+        setTotalInvoiced(currentTotalInvoiced);
+
+        const currentTotalReceived = relatedReceipts.reduce((sum, rec) => sum + rec.amount, 0);
+        setTotalReceived(currentTotalReceived);
+        
+        setOutstandingBalance(currentTotalInvoiced - currentTotalReceived);
+
         const combinedActivities = [...relatedInvoices, ...relatedReceipts];
-        combinedActivities.sort((a, b) => b.date.getTime() - a.date.getTime()); // Sort by date descending
+        combinedActivities.sort((a, b) => b.date.getTime() - a.date.getTime()); 
         setActivities(combinedActivities);
 
       } else {
@@ -98,10 +111,10 @@ export default function LedgerAccountDetailPage() {
     if (!status) return 'outline';
     switch (status) {
       case 'Paid':
-      case 'Received': // For POs or similar
+      case 'Received': 
         return 'default';
       case 'Sent':
-      case 'Ordered': // For POs
+      case 'Ordered': 
         return 'secondary';
       case 'Draft':
         return 'outline';
@@ -114,11 +127,9 @@ export default function LedgerAccountDetailPage() {
 
 
   const handleDelete = () => {
-    // In a real app, this would be an API call.
-    // For mock data, we filter out the account and update the global state (if implemented) or redirect.
     const index = mockLedgerAccounts.findIndex(acc => acc.id === accountId);
     if (index !== -1) {
-      mockLedgerAccounts.splice(index, 1); // This modifies the mock array directly
+      mockLedgerAccounts.splice(index, 1); 
     }
     toast({
       title: "Ledger Account Deleted",
@@ -126,6 +137,17 @@ export default function LedgerAccountDetailPage() {
     });
     router.push('/ledger-accounts');
   };
+
+  const creditStatus = useMemo(() => {
+    if (!account || account.creditLimit === undefined || account.creditLimit === 0) return { color: 'text-foreground', message: '' };
+    const usagePercentage = (outstandingBalance / account.creditLimit) * 100;
+    if (outstandingBalance >= account.creditLimit) {
+      return { color: 'text-destructive', message: 'Credit limit reached/exceeded!' };
+    } else if (usagePercentage >= 80) {
+      return { color: 'text-orange-500', message: 'Nearing credit limit.' };
+    }
+    return { color: outstandingBalance > 0 ? 'text-amber-600' : 'text-green-600', message: '' };
+  }, [account, outstandingBalance]);
 
 
   if (isLoading) {
@@ -146,7 +168,7 @@ export default function LedgerAccountDetailPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex items-center justify-between">
         <Link href="/ledger-accounts" passHref>
           <Button variant="outline" size="icon" className="h-8 w-8">
@@ -194,70 +216,51 @@ export default function LedgerAccountDetailPage() {
           </div>
         </CardHeader>
         <CardContent className="p-6 grid gap-6">
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="grid md:grid-cols-3 gap-6">
             <div className="space-y-3">
               <h3 className="text-lg font-semibold text-primary">Contact Information</h3>
-              <div className="flex items-start gap-3">
-                <MapPin className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="font-medium">Address</p>
-                  <p className="text-muted-foreground">{account.address || 'Not provided'}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <Phone className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="font-medium">Phone</p>
-                  <p className="text-muted-foreground">{account.phone || 'Not provided'}</p>
-                </div>
-              </div>
+              <InfoItem icon={MapPin} label="Address" value={account.address || 'Not provided'} />
+              <InfoItem icon={Phone} label="Phone" value={account.phone || 'Not provided'} />
             </div>
 
             <div className="space-y-3">
               <h3 className="text-lg font-semibold text-primary">Financial Details</h3>
-               <div className="flex items-start gap-3">
-                <Banknote className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="font-medium">Credit Limit</p>
-                  <p className="text-muted-foreground">{formatCurrency(account.creditLimit)}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <CalendarDays className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="font-medium">Credit Period</p>
-                  <p className="text-muted-foreground">{account.creditPeriod} days</p>
-                </div>
-              </div>
-               <div className="flex items-start gap-3">
-                <FileText className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="font-medium">Bank Details</p>
-                  <p className="text-muted-foreground">{account.bankDetails || 'Not specified'}</p>
-                </div>
-              </div>
+              <InfoItem icon={Banknote} label="Credit Limit" value={formatCurrency(account.creditLimit)} />
+              <InfoItem icon={CalendarDays} label="Credit Period" value={`${account.creditPeriod} days`} />
+              <InfoItem icon={FileText} label="Bank Details" value={account.bankDetails || 'Not specified'} />
+            </div>
+            
+            <div className="space-y-3">
+              <h3 className="text-lg font-semibold text-primary">Pricing & Zone</h3>
+              <InfoItem icon={Tag} label="Price Level" value={account.priceLevel} />
+              <InfoItem icon={Map} label="Zone" value={account.zone} />
             </div>
           </div>
           
-          <div className="grid md:grid-cols-2 gap-6 pt-4 border-t">
-             <div className="space-y-3">
-              <h3 className="text-lg font-semibold text-primary">Pricing & Zone</h3>
-              <div className="flex items-start gap-3">
-                <Tag className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
+          <Card className="mt-4">
+            <CardHeader>
+                <CardTitle className="text-xl">Account Summary</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <SummaryItem icon={TrendingUp} label="Total Invoiced" value={formatCurrency(totalInvoiced)} valueClassName="text-blue-600" />
+                <SummaryItem icon={TrendingDown} label="Total Received" value={formatCurrency(totalReceived)} valueClassName="text-green-600" />
                 <div>
-                  <p className="font-medium">Price Level</p>
-                  <p className="text-muted-foreground">{account.priceLevel}</p>
+                    <div className="flex items-center gap-2">
+                        <Banknote className="h-5 w-5 text-muted-foreground" />
+                        <p className="font-medium">Outstanding Balance</p>
+                    </div>
+                    <p className={cn("text-xl font-bold mt-1", creditStatus.color)}>{formatCurrency(outstandingBalance)}</p>
+                    {creditStatus.message && (
+                        <p className={cn("text-xs mt-1 flex items-center", creditStatus.color)}>
+                            <AlertCircle className="h-3.5 w-3.5 mr-1" />
+                            {creditStatus.message}
+                        </p>
+                    )}
                 </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <Map className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="font-medium">Zone</p>
-                  <p className="text-muted-foreground">{account.zone}</p>
-                </div>
-              </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
+
+
         </CardContent>
         <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground">
           <p>This information is crucial for sales and invoicing processes.</p>
@@ -268,6 +271,7 @@ export default function LedgerAccountDetailPage() {
         <CardHeader>
           <CardTitle>Account Activity</CardTitle>
           <CardDescription>Recent invoices and payments for this account.</CardDescription>
+          {/* Add filter options here if needed in the future */}
         </CardHeader>
         <CardContent>
           {activities.length > 0 ? (
@@ -286,7 +290,7 @@ export default function LedgerAccountDetailPage() {
               <TableBody>
                 {activities.map((activity) => (
                   <TableRow key={activity.id}>
-                    <TableCell>{format(activity.date, 'PP')}</TableCell>
+                    <TableCell>{format(activity.date, 'PP p')}</TableCell>
                     <TableCell>
                       <Badge variant={activity.type === 'Invoice' ? 'secondary' : 'default'}>
                         {activity.type}
@@ -294,7 +298,10 @@ export default function LedgerAccountDetailPage() {
                     </TableCell>
                     <TableCell className="font-medium">{activity.documentNumber}</TableCell>
                     <TableCell>{activity.description}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(activity.amount)}</TableCell>
+                    <TableCell className={cn("text-right font-medium", activity.type === 'Invoice' ? 'text-red-600' : 'text-green-600')}>
+                      {activity.type === 'Invoice' ? '-' : '+'}
+                      {formatCurrency(activity.amount)}
+                    </TableCell>
                     <TableCell>
                       {activity.status ? (
                         <Badge variant={getStatusBadgeVariant(activity.status)}>{activity.status}</Badge>
@@ -322,3 +329,38 @@ export default function LedgerAccountDetailPage() {
     </div>
   );
 }
+
+interface InfoItemProps {
+  icon: React.ElementType;
+  label: string;
+  value: string | number;
+  className?: string;
+  valueClassName?: string;
+}
+
+const InfoItem: React.FC<InfoItemProps> = ({ icon: Icon, label, value, className, valueClassName }) => (
+  <div className={cn("flex items-start gap-3", className)}>
+    <Icon className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
+    <div>
+      <p className="font-medium text-sm">{label}</p>
+      <p className={cn("text-muted-foreground text-sm", valueClassName)}>{value}</p>
+    </div>
+  </div>
+);
+
+interface SummaryItemProps {
+  icon: React.ElementType;
+  label: string;
+  value: string | number;
+  valueClassName?: string;
+}
+const SummaryItem: React.FC<SummaryItemProps> = ({ icon: Icon, label, value, valueClassName }) => (
+  <div>
+    <div className="flex items-center gap-2">
+        <Icon className="h-5 w-5 text-muted-foreground" />
+        <p className="font-medium text-sm">{label}</p>
+    </div>
+    <p className={cn("text-xl font-bold mt-1", valueClassName)}>{value}</p>
+  </div>
+);
+
