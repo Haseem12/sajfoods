@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Zone, Tag } from 'lucide-react';
+import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Map, Tag } from 'lucide-react';
 import type { LedgerAccount } from '@/types';
 import { mockLedgerAccounts } from '@/lib/mockData';
 import { format } from 'date-fns';
@@ -186,7 +186,7 @@ export default function LedgerAccountDetailPage() {
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <Zone className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" /> {/* Using MapPin as a generic location icon for Zone */}
+                <Map className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
                 <div>
                   <p className="font-medium">Zone</p>
                   <p className="text-muted-foreground">{account.zone}</p>
@@ -204,3 +204,4 @@ export default function LedgerAccountDetailPage() {
     </div>
   );
 }
+

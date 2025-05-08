@@ -11,7 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import type { LedgerAccount, LedgerAccountType } from '@/types';
-import { ledgerAccountTypes, mockLedgerAccounts } from '@/lib/mockData'; // Import mockLedgerAccounts for adding/updating
+import { ledgerAccountTypes } from '@/types'; // Import ledgerAccountTypes from types
+import { mockLedgerAccounts } from '@/lib/mockData'; // Import mockLedgerAccounts for adding/updating
 import { parseAccountCodeDetails } from '@/lib/utils'; // Import the parsing utility
 
 
