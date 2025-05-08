@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -16,6 +17,7 @@ import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } f
 import { defaultCompanyDetails } from '@/types'; 
 import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 
 interface SaleFormProps {
@@ -240,7 +242,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, // Assuming phone can be used as email if email is not available
+        email: selectedCustomer.phone, 
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -270,180 +272,191 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
-      <Card>
-        <CardHeader>
-          <CardTitle>{existingSale ? 'Edit Sale' : 'Record New Sale'}</CardTitle>
-          <CardDescription>
-            {existingSale ? `Editing sale ${existingSale.id}` : 'Fill in the details for the new sales transaction.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <Label htmlFor="customer">Customer (Ledger Account) <span className="text-destructive">*</span></Label>
-              <Select onValueChange={handleCustomerChange} value={selectedCustomerId} required>
-                <SelectTrigger id="customer">
-                  <SelectValue placeholder="Select customer account" />
-                </SelectTrigger>
-                <SelectContent>
-                  {mockLedgerAccounts.filter(acc => acc.accountType === 'Customer' || acc.accountType === 'Sales Rep' || acc.accountType === 'Premium Product' || acc.accountType === 'Standard Product').map(acc => (
-                    <SelectItem key={acc.id} value={acc.id}>
-                      {acc.name} ({acc.accountCode}) - Price Level: {acc.priceLevel}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="saleDate">Sale Date <span className="text-destructive">*</span></Label>
-              <DatePickerComponent date={saleDate} setDate={setSaleDate} />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="details" className="w-full">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="details">Sale Details</TabsTrigger>
+          <TabsTrigger value="items">Items</TabsTrigger>
+          <TabsTrigger value="summary">Summary & Payment</TabsTrigger>
+        </TabsList>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Sale Items</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[40%]">Product</TableHead>
-                <TableHead>Quantity</TableHead>
-                <TableHead>Unit</TableHead>
-                <TableHead className="text-right">Unit Price (NGN)</TableHead>
-                <TableHead className="text-right">Total (NGN)</TableHead>
-                <TableHead>Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item, index) => (
-                <TableRow key={index}>
-                  <TableCell>
-                    <Select
-                      value={item.productId}
-                      onValueChange={(value) => handleItemChange(index, 'productId', value)}
-                      disabled={!selectedCustomer}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select product" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {mockProducts.map(p => (
-                          <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''})</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {item.productId && item.availableStock !== undefined && (
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Available Stock: {item.availableStock}
-                        </p>
-                    )}
-                    {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select a customer first to enable product selection and pricing.</p>}
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      value={item.quantity}
-                      onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
-                      min="1"
-                      disabled={!item.productId}
-                    />
-                  </TableCell>
-                  <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
-                  <TableCell>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4">
-            <PlusCircle className="mr-2 h-4 w-4" /> Add Item
-          </Button>
-        </CardContent>
-      </Card>
-      
-      <div className="grid md:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader><CardTitle>Payment &amp; Status</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="paymentMethod">Payment Method <span className="text-destructive">*</span></Label>
-              <Select onValueChange={(value: Sale['paymentMethod']) => setPaymentMethod(value)} value={paymentMethod} required>
-                <SelectTrigger id="paymentMethod">
-                  <SelectValue placeholder="Select payment method" />
-                </SelectTrigger>
-                <SelectContent>
-                  {paymentMethods.map(method => (
-                    <SelectItem key={method} value={method}>{method}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="status">Status <span className="text-destructive">*</span></Label>
-              <Select onValueChange={(value: Sale['status']) => setStatus(value)} value={status} required>
-                <SelectTrigger id="status">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {saleStatuses.map(s => (
-                    <SelectItem key={s} value={s}>{s}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-             <div>
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea id="notes" placeholder="Optional notes for the sale..." value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </div>
-          </CardContent>
-        </Card>
+        <TabsContent value="details">
+          <Card>
+            <CardHeader>
+              <CardTitle>{existingSale ? 'Edit Sale Details' : 'New Sale Details'}</CardTitle>
+              <CardDescription>
+                {existingSale ? `Editing details for sale ${existingSale.id}` : 'Customer, date, payment, status, and notes.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <Label htmlFor="customer">Customer (Ledger Account) <span className="text-destructive">*</span></Label>
+                  <Select onValueChange={handleCustomerChange} value={selectedCustomerId} required>
+                    <SelectTrigger id="customer">
+                      <SelectValue placeholder="Select customer account" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {mockLedgerAccounts.filter(acc => acc.accountType === 'Customer' || acc.accountType === 'Sales Rep' || acc.accountType === 'Premium Product' || acc.accountType === 'Standard Product').map(acc => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          {acc.name} ({acc.accountCode}) - Price Level: {acc.priceLevel}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="saleDate">Sale Date <span className="text-destructive">*</span></Label>
+                  <DatePickerComponent date={saleDate} setDate={setSaleDate} />
+                </div>
+              </div>
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <Label htmlFor="paymentMethod">Payment Method <span className="text-destructive">*</span></Label>
+                  <Select onValueChange={(value: Sale['paymentMethod']) => setPaymentMethod(value)} value={paymentMethod} required>
+                    <SelectTrigger id="paymentMethod">
+                      <SelectValue placeholder="Select payment method" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {paymentMethods.map(method => (
+                        <SelectItem key={method} value={method}>{method}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="status">Status <span className="text-destructive">*</span></Label>
+                  <Select onValueChange={(value: Sale['status']) => setStatus(value)} value={status} required>
+                    <SelectTrigger id="status">
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {saleStatuses.map(s => (
+                        <SelectItem key={s} value={s}>{s}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="notes">Notes</Label>
+                <Textarea id="notes" placeholder="Optional notes for the sale..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-        <Card>
-          <CardHeader><CardTitle>Summary</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            <div className="flex justify-between">
-              <Label>Subtotal:</Label>
-              <span>{formatCurrency(subTotal)}</span>
-            </div>
-             <div className="flex justify-between items-center">
-              <Label htmlFor="discountAmount">Discount (NGN):</Label>
-              <Input 
-                id="discountAmount"
-                type="number" 
-                value={discountAmount} 
-                onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} 
-                className="w-32 text-right"
-                placeholder="0.00"
-                min="0"
-              />
-            </div>
-            <div className="flex justify-between">
-              <Label>Tax ({ (TAX_RATE * 100).toFixed(1) }%):</Label>
-              <span>{formatCurrency(taxAmount)}</span>
-            </div>
-            <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2">
-              <Label>Total Amount:</Label>
-              <span>{formatCurrency(totalAmount)}</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        <TabsContent value="items">
+          <Card>
+            <CardHeader>
+              <CardTitle>Sale Items</CardTitle>
+              <CardDescription>Add or edit products for this sale.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[40%]">Product</TableHead>
+                    <TableHead>Quantity</TableHead>
+                    <TableHead>Unit</TableHead>
+                    <TableHead className="text-right">Unit Price (NGN)</TableHead>
+                    <TableHead className="text-right">Total (NGN)</TableHead>
+                    <TableHead>Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item, index) => (
+                    <TableRow key={index}>
+                      <TableCell>
+                        <Select
+                          value={item.productId}
+                          onValueChange={(value) => handleItemChange(index, 'productId', value)}
+                          disabled={!selectedCustomer}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select product" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {mockProducts.map(p => (
+                              <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''})</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {item.productId && item.availableStock !== undefined && (
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Available Stock: {item.availableStock}
+                            </p>
+                        )}
+                        {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select a customer first to enable product selection and pricing.</p>}
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="number"
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
+                          min="1"
+                          disabled={!item.productId}
+                        />
+                      </TableCell>
+                      <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
+                      <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
+                      <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
+                      <TableCell>
+                        <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4">
+                <PlusCircle className="mr-2 h-4 w-4" /> Add Item
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+        
+        <TabsContent value="summary">
+           <Card>
+            <CardHeader><CardTitle>Sale Summary</CardTitle>
+            <CardDescription>Review the subtotal, discount, tax, and total amount.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <div className="flex justify-between">
+                <Label>Subtotal:</Label>
+                <span>{formatCurrency(subTotal)}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <Label htmlFor="discountAmount">Discount (NGN):</Label>
+                <Input 
+                  id="discountAmount"
+                  type="number" 
+                  value={discountAmount} 
+                  onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} 
+                  className="w-32 text-right"
+                  placeholder="0.00"
+                  min="0"
+                />
+              </div>
+              <div className="flex justify-between">
+                <Label>Tax ({ (TAX_RATE * 100).toFixed(1) }%):</Label>
+                <span>{formatCurrency(taxAmount)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2">
+                <Label>Total Amount:</Label>
+                <span>{formatCurrency(totalAmount)}</span>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       <div className="flex items-center justify-end gap-2 mt-8">
         <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading}>
           Cancel
         </Button>
         <Button type="submit" disabled={isLoading || !selectedCustomer || items.some(item => !item.productId)}>
-          {isLoading ? (existingSale ? 'Updating...' : 'Recording...') : (existingSale ? 'Save Changes' : 'Record Sale &amp; Create Invoice')}
+          {isLoading ? (existingSale ? 'Updating...' : 'Recording...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
         </Button>
       </div>
     </form>
