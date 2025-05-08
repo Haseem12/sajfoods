@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -10,10 +11,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; // Added Search, Info
+import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; 
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice } from '@/types';
-import { mockProducts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
+import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -57,24 +58,24 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const [activeTab, setActiveTab] = useState("customer-products");
 
-  // Fetch ledger accounts from Firebase
-  const [ledgerAccountsData, ledgerLoading, ledgerError] = useCollectionData(collection(db, "ledgerAccounts"));
   // Fetch products from Firebase
   const [productsData, productsLoading, productsError] = useCollectionData(collection(db, "products"));
 
 
   useEffect(() => {
-    if (selectedCustomerId && ledgerAccountsData) {
-      const customer = ledgerAccountsData.find(c => c.id === selectedCustomerId) as LedgerAccount | undefined;
+    if (selectedCustomerId) {
+      // Use mockLedgerAccounts directly for now as per revert request
+      const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId) as LedgerAccount | undefined;
       setSelectedCustomer(customer || null);
     } else {
       setSelectedCustomer(null);
     }
-  }, [selectedCustomerId, ledgerAccountsData]);
+  }, [selectedCustomerId]);
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
-    const customer = ledgerAccountsData?.find(c => c.id === customerId) as LedgerAccount | undefined;
+    // Use mockLedgerAccounts directly
+    const customer = mockLedgerAccounts.find(c => c.id === customerId) as LedgerAccount | undefined;
     if (customer) {
       setSelectedCustomer(customer);
       // Recalculate prices for existing items if customer changes
@@ -232,7 +233,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, // Assuming phone might be used as email sometimes
+        email: selectedCustomer.phone, 
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -241,7 +242,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       discountAmount: discountAmount || 0,
       taxAmount,
       totalAmount,
-      status: 'Sent', // Or 'Paid' if paymentMethod indicates immediate payment
+      status: 'Sent', 
       notes: `Sale ID: ${newSale.id}. ${notes || ''}`,
       companyDetails: defaultCompanyDetails,
       createdAt: new Date(),
@@ -279,7 +280,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             {existingSale ? `Editing sale ${existingSale.id}` : 'Fill in the details for the new sale.'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="pt-0"> {/* Removed space-y-6 for Tabs integration */}
+        <CardContent className="pt-0"> 
           <TabsList className="grid w-full grid-cols-2 mb-4">
               <TabsTrigger value="customer-products">Customer & Products</TabsTrigger>
               <TabsTrigger value="payment-summary">Payment & Summary</TabsTrigger>
@@ -298,10 +299,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                     <SelectValue placeholder="Select customer account" />
                   </SelectTrigger>
                   <SelectContent>
-                    {ledgerLoading && <SelectItem value="loading" disabled>Loading customers...</SelectItem>}
-                    {ledgerError && <SelectItem value="error" disabled>Error loading customers</SelectItem>}
-                    {!ledgerLoading && !ledgerError && ledgerAccountsData?.length === 0 && <SelectItem value="no-customers" disabled>No customers found</SelectItem>}
-                    {ledgerAccountsData?.filter(acc =>
+                    {/* Reverted to use mockLedgerAccounts directly */}
+                    {mockLedgerAccounts.filter(acc =>
                       acc.accountType === 'Customer' ||
                       acc.accountType === 'Sales Rep' ||
                       acc.accountType === 'Premium Product' ||
@@ -348,7 +347,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
               </div>
             </div>
             {/* Sale Items Section */}
-            <Card> {/* Wrapped items in a Card for better structure within tab */}
+            <Card> 
               <CardHeader>
                 <CardTitle>Sale Items</CardTitle>
               </CardHeader>
@@ -487,3 +486,4 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </Tabs>
   );
 }
+
