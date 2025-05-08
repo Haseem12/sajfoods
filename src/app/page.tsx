@@ -2,7 +2,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { DollarSign, ShoppingCart, FileText, Package, Users, TrendingUp, Activity } from "lucide-react";
+import { DollarSign, ShoppingCart, FileText, Package, Users, TrendingUp, Activity, BookUser } from "lucide-react";
 
 export default function DashboardPage() {
   // These would typically come from data fetching
@@ -87,9 +87,14 @@ export default function DashboardPage() {
                 <Package className="mr-2 h-4 w-4" /> Add Product
               </Button>
             </Link>
-            <Link href="/customers/new" passHref>
+            <Link href="/ledger-accounts/new" passHref>
                <Button className="w-full">
-                <Users className="mr-2 h-4 w-4" /> Add Customer
+                <Users className="mr-2 h-4 w-4" /> Add Ledger Account
+              </Button>
+            </Link>
+            <Link href="/ledger-accounts" passHref>
+              <Button className="w-full col-span-2 sm:col-span-1"> {/* Adjust col-span for responsiveness */}
+                <BookUser className="mr-2 h-4 w-4" /> Manage Accounts
               </Button>
             </Link>
           </CardContent>
