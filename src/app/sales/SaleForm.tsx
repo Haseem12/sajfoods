@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -15,7 +14,7 @@ import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
 import { defaultCompanyDetails } from '@/types'; 
-import { mockProducts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData'; // Removed defaultCompanyDetails import from here
+import { getProductPriceForCustomer } from '@/lib/mockData'; // Removed mock imports, defaultCompanyDetails moved to @/types
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCollectionData } from 'react-firebase-hooks/firestore';
@@ -41,8 +40,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const router = useRouter();
   const { toast } = useToast();
 
-  const [ledgerAccountsData, ledgerLoading, ledgerError] = useCollectionData(collection(db, "ledgerAccounts"));
-  const [productsData, productsLoading, productsError] = useCollectionData(collection(db, "products"));
+  const [ledgerAccountsData, ledgerLoading, ledgerError] = useCollectionData<LedgerAccount>(
+    collection(db, "ledgerAccounts")
+  );
+  const [productsData, productsLoading, productsError] = useCollectionData<Product>(
+    collection(db, "products")
+  );
 
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | undefined>(existingSale?.customer.id);
@@ -68,7 +71,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   useEffect(() => {
     if (selectedCustomerId && ledgerAccountsData) {
-      const customer = ledgerAccountsData.find(c => c.id === selectedCustomerId) as LedgerAccount | undefined;
+      const customer = ledgerAccountsData.find(c => c.id === selectedCustomerId); // No need to cast if ledgerAccountsData is typed
       setSelectedCustomer(customer || null);
     } else {
       setSelectedCustomer(null);
@@ -78,12 +81,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const handleCustomerChange = useCallback((customerId: string) => {
     setSelectedCustomerId(customerId);
     if (ledgerAccountsData && productsData) {
-      const customer = ledgerAccountsData.find(c => c.id === customerId) as LedgerAccount | undefined;
+      const customer = ledgerAccountsData.find(c => c.id === customerId); // No need to cast
       if (customer) {
         setSelectedCustomer(customer);
         setItems(prevItems => prevItems.map(item => {
           if (item.productId) {
-            const product = productsData.find(p => p.id === item.productId) as Product | undefined;
+            const product = productsData.find(p => p.id === item.productId); // No need to cast
             if (product) {
               const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
               return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure, availableStock: product.stock };
@@ -101,7 +104,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
     if (field === 'productId' && productsData) {
       currentItem.productId = value as string;
-      const product = productsData.find(p => p.id === currentItem.productId) as Product | undefined;
+      const product = productsData.find(p => p.id === currentItem.productId); // No need to cast
       if (product) {
         currentItem.productName = product.name;
         currentItem.unitOfMeasure = product.unitOfMeasure;
@@ -147,8 +150,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     e.preventDefault();
     setIsLoading(true);
 
-    if (!productsData) {
-        toast({ title: "Error", description: "Products data not loaded yet. Please try again shortly.", variant: "destructive"});
+    if (!productsData || !ledgerAccountsData) { // Added check for ledgerAccountsData
+        toast({ title: "Error", description: "Data not loaded yet. Please try again shortly.", variant: "destructive"});
         setIsLoading(false);
         return;
     }
@@ -165,7 +168,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
     for (const item of items) {
       if (!item.productId || !item.quantity) continue;
-      const product = productsData.find(p => p.id === item.productId) as Product | undefined;
+      const product = productsData.find(p => p.id === item.productId); // No need to cast
       if (!product) {
         toast({ title: "Product Not Found", description: `Product for item "${item.productName || item.productId}" could not be found.`, variant: "destructive"});
         setIsLoading(false);
@@ -179,7 +182,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
 
     const finalItems: SaleItem[] = items.map(item => {
-      const product = productsData.find(p => p.id === item.productId) as Product;
+      const product = productsData.find(p => p.id === item.productId) as Product; // Assert product exists after checks
       const unitPrice = item.unitPrice || getProductPriceForCustomer(product, selectedCustomer.priceLevel);
       return {
         productId: item.productId!,
@@ -216,14 +219,14 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     const invoiceStatus = newSale.status === 'Completed' ? 'Paid' : 'Draft';
     const newInvoice: Invoice = {
       id: invoiceId,
-      invoiceNumber: `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`,
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`, // Randomize to avoid clashes with mockData
       issueDate: newSale.saleDate,
       dueDate: new Date(newSale.saleDate.getTime() + 15 * 24 * 60 * 60 * 1000), 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, 
-        address: selectedCustomer.address,
+        email: selectedCustomer.phone || '', // Ensure email is string
+        address: selectedCustomer.address || '', // Ensure address is string
         priceLevel: selectedCustomer.priceLevel,
       },
       items: newSale.items,
@@ -248,12 +251,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
       for (const saleItem of newSale.items) {
         const productRef = doc(db, "products", saleItem.productId);
-        const product = productsData.find(p => p.id === saleItem.productId) as Product;
+        const product = productsData.find(p => p.id === saleItem.productId) as Product; // Assert product exists
         batch.update(productRef, { stock: product.stock - saleItem.quantity, updatedAt: new Date() });
       }
       
       await batch.commit();
-      onSave(newSale, newInvoice.id); // Pass invoiceId back
+      onSave(newSale, newInvoice.id); 
 
       toast({
         title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
@@ -274,7 +277,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     return <div className="flex items-center justify-center h-full"><p>Loading data...</p></div>;
   }
   if (ledgerError || productsError) {
-    return <div className="flex items-center justify-center h-full"><p className="text-destructive">Error loading data: {ledgerError?.message || productsError?.message}</p></div>;
+    return <div className="flex flex-col items-center justify-center h-full"><p className="text-destructive">Error loading data: {ledgerError?.message || productsError?.message}</p><Button onClick={() => window.location.reload()}>Try Again</Button></div>;
   }
 
   return (
@@ -469,3 +472,4 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </form>
   );
 }
+
