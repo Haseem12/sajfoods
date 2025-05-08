@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Send, Printer } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Send, Printer, Edit } from 'lucide-react';
 import type { Invoice } from '@/types';
 import { mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
@@ -34,13 +34,13 @@ export default function InvoicesPage() {
   };
   
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
   const getStatusBadgeVariant = (status: Invoice['status']): "default" | "secondary" | "destructive" | "outline" => {
     switch (status) {
-      case 'Paid': return 'default'; // Berry Red (primary) for Paid
-      case 'Sent': return 'secondary'; // Light Green for Sent
+      case 'Paid': return 'default'; 
+      case 'Sent': return 'secondary'; 
       case 'Draft': return 'outline';
       case 'Overdue': return 'destructive';
       case 'Cancelled': return 'destructive';
@@ -121,7 +121,7 @@ export default function InvoicesPage() {
                            <DropdownMenuItem><Eye className="mr-2 h-4 w-4" /> View Invoice</DropdownMenuItem>
                         </Link>
                         <Link href={`/invoices/${invoice.id}/edit`} passHref>
-                           <DropdownMenuItem>Edit Invoice</DropdownMenuItem>
+                           <DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit Invoice</DropdownMenuItem>
                         </Link>
                         <DropdownMenuItem><Send className="mr-2 h-4 w-4" /> Send Invoice</DropdownMenuItem>
                         <DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Invoice</DropdownMenuItem>

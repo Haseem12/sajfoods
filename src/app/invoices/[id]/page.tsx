@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Printer, Send, Download, Edit } from 'lucide-react';
 import type { Invoice, SaleItem } from '@/types';
-import { mockInvoices, mockSales } from '@/lib/mockData'; // Assuming sales data might be needed if invoice comes from sale
+import { mockInvoices } from '@/lib/mockData'; 
 import { format } from 'date-fns';
 import Image from 'next/image';
 
@@ -37,7 +37,7 @@ export default function InvoiceDetailPage() {
   }, [invoiceId]);
   
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
   const getStatusBadgeVariant = (status: Invoice['status']): "default" | "secondary" | "destructive" | "outline" => {
@@ -84,7 +84,7 @@ export default function InvoiceDetailPage() {
             <div>
               {invoice.companyDetails.logoUrl && (
                  <Image 
-                    src={invoice.companyDetails.logoUrl} 
+                    src={invoice.companyDetails.logoUrl.startsWith('https://picsum.photos') ? invoice.companyDetails.logoUrl : "https://picsum.photos/100/40"}
                     alt={`${invoice.companyDetails.name} logo`} 
                     width={100} 
                     height={40} 
@@ -145,13 +145,13 @@ export default function InvoiceDetailPage() {
                 <span>Subtotal:</span>
                 <span>{formatCurrency(invoice.subTotal)}</span>
               </div>
-              {invoice.discountAmount && (
+              {invoice.discountAmount && invoice.discountAmount > 0 && (
                 <div className="flex justify-between">
                   <span>Discount:</span>
                   <span className="text-destructive">-{formatCurrency(invoice.discountAmount)}</span>
                 </div>
               )}
-              {invoice.taxAmount && (
+              {invoice.taxAmount && invoice.taxAmount > 0 && (
                 <div className="flex justify-between">
                   <span>Tax:</span>
                   <span>{formatCurrency(invoice.taxAmount)}</span>
@@ -173,7 +173,7 @@ export default function InvoiceDetailPage() {
 
         </CardContent>
         <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground">
-          <p>Thank you for your business! Payments can be made via [Payment Methods].</p>
+          <p>Thank you for your business! Payments can be made via bank transfer or other approved methods.</p>
           <p>If you have any questions concerning this invoice, please contact {invoice.companyDetails.name} at {invoice.companyDetails.email || invoice.companyDetails.phone}.</p>
         </CardFooter>
       </Card>

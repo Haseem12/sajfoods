@@ -37,7 +37,7 @@ export default function LedgerAccountsPage() {
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
   const handleDelete = (accountId: string) => {
@@ -45,9 +45,10 @@ export default function LedgerAccountsPage() {
     // For mock data, we filter out the account.
     // Note: This change is not persistent across page reloads for mock data.
     setLedgerAccounts(prevAccounts => prevAccounts.filter(acc => acc.id !== accountId));
+    const accountName = ledgerAccounts.find(acc => acc.id === accountId)?.name || `ID ${accountId}`;
     toast({
       title: "Ledger Account Deleted",
-      description: `Account ID ${accountId} has been removed.`,
+      description: `Account "${accountName}" has been removed.`,
     });
   };
   

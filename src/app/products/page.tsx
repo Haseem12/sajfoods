@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MoreHorizontal, PlusCircle, Search, FileDown } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Search, FileDown, Edit } from 'lucide-react';
 import type { Product } from '@/types';
 import { mockProducts } from '@/lib/mockData';
 import Image from 'next/image';
@@ -33,7 +33,7 @@ export default function ProductsPage() {
   };
   
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
   return (
@@ -121,7 +121,7 @@ export default function ProductsPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
                         <Link href={`/products/${product.id}/edit`} passHref>
-                           <DropdownMenuItem>Edit</DropdownMenuItem>
+                           <DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
                         </Link>
                         <DropdownMenuItem>View Details</DropdownMenuItem>
                         <DropdownMenuSeparator />

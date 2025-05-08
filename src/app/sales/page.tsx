@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, PlusCircle, Search, FileDown, Eye } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Edit } from 'lucide-react';
 import type { Sale } from '@/types';
 import { mockSales } from '@/lib/mockData';
 import { format } from 'date-fns';
@@ -34,13 +34,13 @@ export default function SalesPage() {
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
   const getStatusBadgeVariant = (status: Sale['status']): "default" | "secondary" | "destructive" | "outline" => {
     switch (status) {
-      case 'Completed': return 'default'; // Using primary color (Berry Red) for completed
-      case 'Pending': return 'secondary'; // Using secondary color (Light Green) for pending
+      case 'Completed': return 'default'; 
+      case 'Pending': return 'secondary'; 
       case 'Cancelled': return 'destructive';
       default: return 'outline';
     }
@@ -119,10 +119,9 @@ export default function SalesPage() {
                             <Eye className="mr-2 h-4 w-4" /> View Details
                           </DropdownMenuItem>
                         </Link>
-                        {/* Add Edit functionality if sales can be edited */}
-                        {/* <Link href={`/sales/${sale.id}/edit`} passHref>
-                           <DropdownMenuItem>Edit</DropdownMenuItem>
-                        </Link> */}
+                         <Link href={`/sales/${sale.id}/edit`} passHref>
+                           <DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit Sale</DropdownMenuItem>
+                        </Link> 
                         <DropdownMenuSeparator />
                         <DropdownMenuItem className="text-destructive">Cancel Sale</DropdownMenuItem>
                       </DropdownMenuContent>

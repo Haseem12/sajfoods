@@ -7,10 +7,14 @@ import { DollarSign, ShoppingCart, FileText, Package, Users, TrendingUp, Activit
 export default function DashboardPage() {
   // These would typically come from data fetching
   const summaryStats = {
-    totalRevenue: 12530.75,
+    totalRevenue: 12530075.50, // Adjusted for Naira scale
     totalSales: 152,
     pendingInvoices: 12,
     lowStockItems: 3,
+  };
+  
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
   return (
@@ -21,10 +25,11 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+            {/* Using DollarSign icon as a generic currency symbol, as Lucide might not have a specific Naira icon */}
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">${summaryStats.totalRevenue.toLocaleString()}</div>
+            <div className="text-2xl font-bold">{formatCurrency(summaryStats.totalRevenue)}</div>
             <p className="text-xs text-muted-foreground">+20.1% from last month</p>
           </CardContent>
         </Card>
@@ -105,7 +110,7 @@ export default function DashboardPage() {
                     <p className="text-sm text-muted-foreground">Customer: John Doe</p>
                   </div>
                 </div>
-                <span className="text-sm font-semibold">$45.99</span>
+                <span className="text-sm font-semibold">{formatCurrency(45990.00)}</span>
               </li>
               <li className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -115,7 +120,7 @@ export default function DashboardPage() {
                     <p className="text-sm text-muted-foreground">Status: Sent</p>
                   </div>
                 </div>
-                <span className="text-sm font-semibold">$102.50</span>
+                <span className="text-sm font-semibold">{formatCurrency(102500.00)}</span>
               </li>
               <li className="flex items-center justify-between">
                 <div className="flex items-center gap-2">

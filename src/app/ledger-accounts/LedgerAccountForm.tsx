@@ -11,13 +11,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import type { LedgerAccount, LedgerAccountType } from '@/types';
-import { ledgerAccountTypes } from '@/types'; // Import ledgerAccountTypes from types
-import { mockLedgerAccounts } from '@/lib/mockData'; // Import mockLedgerAccounts for adding/updating
-import { parseAccountCodeDetails } from '@/lib/utils'; // Import the parsing utility
+import { ledgerAccountTypes } from '@/types'; 
+import { mockLedgerAccounts } from '@/lib/mockData'; 
+import { parseAccountCodeDetails } from '@/lib/utils'; 
 
 
 interface LedgerAccountFormProps {
-  account?: LedgerAccount; // For editing existing account
+  account?: LedgerAccount; 
   onSave: (account: LedgerAccount) => void;
 }
 
@@ -87,7 +87,7 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
     const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
 
     const newOrUpdatedAccount: LedgerAccount = {
-      id: account?.id || `ledger_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`, // Generate new ID if creating
+      id: account?.id || `ledger_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`, 
       ...formData,
       name: formData.name!,
       accountCode: formData.accountCode!,
@@ -103,13 +103,13 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
       updatedAt: new Date(),
     };
 
-    onSave(newOrUpdatedAccount); // Call the onSave prop which handles mockData update
+    onSave(newOrUpdatedAccount); 
     
     toast({
       title: account ? "Account Updated" : "Account Created",
       description: `Ledger account "${newOrUpdatedAccount.name}" has been successfully ${account ? 'updated' : 'created'}.`,
     });
-    router.push('/ledger-accounts'); // Navigate back to the list page
+    router.push('/ledger-accounts'); 
     setIsLoading(false);
   };
 
@@ -176,7 +176,7 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
               <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod} onChange={handleInputChange} />
             </div>
             <div className="grid gap-3">
-              <Label htmlFor="creditLimit">Credit Limit ($)</Label>
+              <Label htmlFor="creditLimit">Credit Limit (₦)</Label>
               <Input id="creditLimit" name="creditLimit" type="number" step="0.01" value={formData.creditLimit} onChange={handleInputChange} />
             </div>
           </div>
