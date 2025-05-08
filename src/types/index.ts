@@ -1,9 +1,15 @@
 
+export interface PriceTier {
+  priceLevel: string; // e.g., 'EX', 'RETAILER', 'DISTRI'
+  price: number; // Price in NGN for this tier
+}
+
 export interface Product {
   id: string;
   name: string;
   description: string;
-  price: number; // Price in NGN
+  price: number; // Default/Standard Price in NGN
+  priceTiers?: PriceTier[]; // Specific prices for different customer price levels
   category: string;
   sku: string;
   stock: number; 
@@ -52,10 +58,11 @@ export interface Invoice {
   issueDate: Date;
   dueDate: Date;
   customer: { 
-    id: string;
+    id: string; // This should ideally be LedgerAccount ID
     name: string;
     email?: string;
     address?: string;
+    priceLevel?: string; // Store the price level used for this invoice
   };
   items: SaleItem[];
   subTotal: number; // Amount in NGN
