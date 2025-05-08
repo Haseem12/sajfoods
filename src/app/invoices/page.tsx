@@ -9,19 +9,37 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Send, Printer, Edit } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Edit, Send, Printer, Trash2 } from 'lucide-react';
 import type { Invoice } from '@/types';
 import { mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
+import { useToast } from '@/hooks/use-toast';
+import { doc, deleteDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { useCollectionData } from 'react-firebase-hooks/firestore';
+import { collection } from 'firebase/firestore';
+
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const { toast } = useToast();
+
+  const [invoicesData, loading, error] = useCollectionData(collection(db, "invoices"));
 
   useEffect(() => {
-    // Simulate fetching data
-    setInvoices(mockInvoices);
-  }, []);
+    if (invoicesData) {
+      // Ensure all invoices have a customer name, even if fetched from Firebase where it might be just an ID
+      const populatedInvoices = invoicesData.map(inv => ({
+        ...inv,
+        customer: {
+          ...inv.customer,
+          name: inv.customer.name || 'Unknown Customer' // Fallback for safety
+        }
+      }));
+      setInvoices(populatedInvoices as Invoice[]);
+    }
+  }, [invoicesData]);
 
   const filteredInvoices = invoices.filter(invoice =>
     invoice.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -47,6 +65,35 @@ export default function InvoicesPage() {
       default: return 'outline';
     }
   };
+
+  const handleDeleteInvoice = async (invoiceId: string) => {
+    const invoiceToDelete = invoices.find(inv => inv.id === invoiceId);
+    try {
+      await deleteDoc(doc(db, "invoices", invoiceId));
+      toast({
+        title: "Invoice Deleted",
+        description: `Invoice "${invoiceToDelete?.invoiceNumber}" has been successfully deleted.`,
+      });
+      // The useCollectionData hook will automatically update the local state
+    } catch (error) {
+      console.error("Error deleting invoice: ", error);
+      toast({
+        title: "Error Deleting Invoice",
+        description: "There was an issue deleting the invoice. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+
+  if (loading) {
+    return <div className="flex items-center justify-center h-full"><p>Loading invoices...</p></div>;
+  }
+
+  if (error) {
+    return <div className="flex flex-col items-center justify-center h-full"><p className="text-destructive">Error loading invoices: {error.message}</p><Button onClick={() => window.location.reload()}>Try Again</Button></div>;
+  }
+
 
   return (
     <div className="flex flex-col h-full">
@@ -126,7 +173,12 @@ export default function InvoicesPage() {
                         <DropdownMenuItem><Send className="mr-2 h-4 w-4" /> Send Invoice</DropdownMenuItem>
                         <DropdownMenuItem><Printer className="mr-2 h-4 w-4" /> Print Invoice</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive">Delete Invoice</DropdownMenuItem>
+                        <DropdownMenuItem 
+                          className="text-destructive"
+                          onClick={() => handleDeleteInvoice(invoice.id)}
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" /> Delete Invoice
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

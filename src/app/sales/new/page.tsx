@@ -5,19 +5,19 @@ import React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import SaleForm from '../SaleForm'; // Import the new SaleForm
+import SaleForm from '../SaleForm'; 
 import type { Sale } from '@/types';
-import { mockSales } from '@/lib/mockData'; // Import for potentially saving
+// mockSales import is no longer needed here as saving is handled in SaleForm with Firebase
+// import { mockSales } from '@/lib/mockData'; 
 
 export default function NewSalePage() {
   
-  const handleSaveNewSale = (sale: Sale) => {
-    // This is where you'd typically make an API call.
-    // For mock data, we'll add to the array.
-    // Note: This change is not persistent across page reloads for mock data.
-    mockSales.push(sale);
-    console.log("New sale added (mock):", sale);
-    // The SaleForm will handle toast and redirection.
+  const handleSaveNewSale = (sale: Sale, invoiceId: string) => {
+    // The actual saving to Firebase is now handled within SaleForm.
+    // This function is called by SaleForm's onSave prop after successful save.
+    console.log("New sale recorded (Firebase):", sale);
+    console.log("Associated Invoice ID (Firebase):", invoiceId);
+    // Redirection is also handled in SaleForm.
   };
 
   return (

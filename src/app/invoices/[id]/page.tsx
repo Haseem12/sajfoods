@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -9,30 +9,19 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Printer, Send, Download, Edit, Box, User } from 'lucide-react';
-import type { Invoice, SaleItem } from '@/types';
-import { mockInvoices } from '@/lib/mockData'; 
+import type { Invoice } from '@/types';
 import { format } from 'date-fns';
 import Image from 'next/image';
+import { useDocumentData } from 'react-firebase-hooks/firestore';
+import { doc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const [invoice, setInvoice] = useState<Invoice | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
   const invoiceId = params.id as string;
 
-  useEffect(() => {
-    if (invoiceId) {
-      const foundInvoice = mockInvoices.find(inv => inv.id === invoiceId);
-      if (foundInvoice) {
-        setInvoice(foundInvoice);
-      } else {
-        console.error("Invoice not found");
-      }
-      setIsLoading(false);
-    }
-  }, [invoiceId]);
+  const [invoice, loading, error] = useDocumentData(invoiceId ? doc(db, "invoices", invoiceId) : null);
   
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
@@ -49,13 +38,28 @@ export default function InvoiceDetailPage() {
     }
   };
 
-  if (isLoading) {
+  if (loading) {
     return <div className="flex items-center justify-center h-full"><p>Loading invoice details...</p></div>;
   }
 
-  if (!invoice) {
-    return <div className="flex items-center justify-center h-full"><p>Invoice not found.</p></div>;
+  if (error) {
+    return <div className="flex items-center justify-center h-full"><p className="text-destructive">Error loading invoice: {error.message}</p></div>;
   }
+
+  if (!invoice) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full">
+        <p className="mb-4">Invoice not found.</p>
+        <Link href="/invoices" passHref>
+          <Button variant="outline">
+            <ArrowLeft className="mr-2 h-4 w-4" /> Go Back to Invoices
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const typedInvoice = invoice as Invoice; // Cast to Invoice type after confirming it exists
 
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
@@ -67,7 +71,7 @@ export default function InvoiceDetailPage() {
           </Button>
         </Link>
         <div className="flex gap-2">
-          <Link href={`/invoices/${invoice.id}/edit`} passHref>
+          <Link href={`/invoices/${typedInvoice.id}/edit`} passHref>
             <Button variant="outline"><Edit className="mr-2 h-4 w-4" /> Edit</Button>
           </Link>
           <Button variant="outline"><Printer className="mr-2 h-4 w-4" /> Print</Button>
@@ -80,24 +84,24 @@ export default function InvoiceDetailPage() {
         <CardHeader className="bg-muted/50 p-6">
           <div className="flex justify-between items-start">
             <div>
-              {invoice.companyDetails.logoUrl && (
+              {typedInvoice.companyDetails.logoUrl && (
                  <Image 
-                    src={invoice.companyDetails.logoUrl.startsWith('https://picsum.photos') ? invoice.companyDetails.logoUrl : "https://picsum.photos/100/40"}
-                    alt={`${invoice.companyDetails.name} logo`} 
+                    src={typedInvoice.companyDetails.logoUrl.startsWith('https://picsum.photos') ? typedInvoice.companyDetails.logoUrl : "https://picsum.photos/100/40"}
+                    alt={`${typedInvoice.companyDetails.name} logo`} 
                     width={100} 
                     height={40} 
                     className="mb-4 h-auto"
                     data-ai-hint="company logo" 
                   />
               )}
-              <h1 className="text-2xl font-bold">Invoice {invoice.invoiceNumber}</h1>
-              <Badge variant={getStatusBadgeVariant(invoice.status)} className="mt-1">{invoice.status}</Badge>
+              <h1 className="text-2xl font-bold">Invoice {typedInvoice.invoiceNumber}</h1>
+              <Badge variant={getStatusBadgeVariant(typedInvoice.status)} className="mt-1">{typedInvoice.status}</Badge>
             </div>
             <div className="text-right">
-              <p className="font-semibold">{invoice.companyDetails.name}</p>
-              <p className="text-sm text-muted-foreground">{invoice.companyDetails.address}</p>
-              {invoice.companyDetails.phone && <p className="text-sm text-muted-foreground">Phone: {invoice.companyDetails.phone}</p>}
-              {invoice.companyDetails.email && <p className="text-sm text-muted-foreground">Email: {invoice.companyDetails.email}</p>}
+              <p className="font-semibold">{typedInvoice.companyDetails.name}</p>
+              <p className="text-sm text-muted-foreground">{typedInvoice.companyDetails.address}</p>
+              {typedInvoice.companyDetails.phone && <p className="text-sm text-muted-foreground">Phone: {typedInvoice.companyDetails.phone}</p>}
+              {typedInvoice.companyDetails.email && <p className="text-sm text-muted-foreground">Email: {typedInvoice.companyDetails.email}</p>}
             </div>
           </div>
         </CardHeader>
@@ -105,18 +109,18 @@ export default function InvoiceDetailPage() {
           <div className="grid md:grid-cols-2 gap-6 mb-8">
             <div>
               <h3 className="text-lg font-semibold mb-2">Bill To:</h3>
-              <Link href={`/ledger-accounts/${invoice.customer.id}`} passHref>
+              <Link href={`/ledger-accounts/${typedInvoice.customer.id}`} passHref>
                 <Button variant="link" className="p-0 h-auto text-base font-medium text-primary hover:underline">
-                  <User className="mr-2 h-4 w-4" />{invoice.customer.name}
+                  <User className="mr-2 h-4 w-4" />{typedInvoice.customer.name}
                 </Button>
               </Link>
-              {invoice.customer.address && <p className="text-sm text-muted-foreground mt-1">{invoice.customer.address}</p>}
-              {invoice.customer.email && <p className="text-sm text-muted-foreground">{invoice.customer.email}</p>}
+              {typedInvoice.customer.address && <p className="text-sm text-muted-foreground mt-1">{typedInvoice.customer.address}</p>}
+              {typedInvoice.customer.email && <p className="text-sm text-muted-foreground">{typedInvoice.customer.email}</p>}
             </div>
             <div className="text-right md:text-left">
-              <p><span className="font-semibold">Invoice Date:</span> {format(new Date(invoice.issueDate), 'PPP')}</p>
-              <p><span className="font-semibold">Due Date:</span> {format(new Date(invoice.dueDate), 'PPP')}</p>
-              {invoice.saleId && <p><span className="font-semibold">Sale ID:</span> {invoice.saleId}</p>}
+              <p><span className="font-semibold">Invoice Date:</span> {format(new Date(typedInvoice.issueDate), 'PPP')}</p>
+              <p><span className="font-semibold">Due Date:</span> {format(new Date(typedInvoice.dueDate), 'PPP')}</p>
+              {typedInvoice.saleId && <p><span className="font-semibold">Sale ID:</span> {typedInvoice.saleId}</p>}
             </div>
           </div>
 
@@ -131,7 +135,7 @@ export default function InvoiceDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {invoice.items.map((item, index) => (
+              {typedInvoice.items.map((item, index) => (
                 <TableRow key={`${item.productId}-${index}`}>
                   <TableCell>{item.productName}</TableCell>
                   <TableCell className="text-center">{item.quantity}</TableCell>
@@ -147,41 +151,40 @@ export default function InvoiceDetailPage() {
             <div className="w-full max-w-xs space-y-2">
               <div className="flex justify-between">
                 <span>Subtotal:</span>
-                <span>{formatCurrency(invoice.subTotal)}</span>
+                <span>{formatCurrency(typedInvoice.subTotal)}</span>
               </div>
-              {invoice.discountAmount && invoice.discountAmount > 0 && (
+              {typedInvoice.discountAmount && typedInvoice.discountAmount > 0 && (
                 <div className="flex justify-between">
                   <span>Discount:</span>
-                  <span className="text-destructive">-{formatCurrency(invoice.discountAmount)}</span>
+                  <span className="text-destructive">-{formatCurrency(typedInvoice.discountAmount)}</span>
                 </div>
               )}
-              {invoice.taxAmount && invoice.taxAmount > 0 && (
+              {typedInvoice.taxAmount && typedInvoice.taxAmount > 0 && (
                 <div className="flex justify-between">
                   <span>Tax:</span>
-                  <span>{formatCurrency(invoice.taxAmount)}</span>
+                  <span>{formatCurrency(typedInvoice.taxAmount)}</span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2">
                 <span>Total Amount Due:</span>
-                <span>{formatCurrency(invoice.totalAmount)}</span>
+                <span>{formatCurrency(typedInvoice.totalAmount)}</span>
               </div>
             </div>
           </div>
           
-          {invoice.notes && (
+          {typedInvoice.notes && (
             <div className="mt-8 border-t pt-4">
               <h4 className="font-semibold mb-1">Notes:</h4>
-              <p className="text-sm text-muted-foreground">{invoice.notes}</p>
+              <p className="text-sm text-muted-foreground">{typedInvoice.notes}</p>
             </div>
           )}
 
         </CardContent>
         <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground">
           <p>Thank you for your business! Payments can be made via bank transfer or other approved methods.</p>
-          <p>If you have any questions concerning this invoice, please contact {invoice.companyDetails.name} at {invoice.companyDetails.email || invoice.companyDetails.phone}.</p>
+          <p>If you have any questions concerning this invoice, please contact {typedInvoice.companyDetails.name} at {typedInvoice.companyDetails.email || typedInvoice.companyDetails.phone}.</p>
         </CardFooter>
       </Card>
     </div>
   );
 }
-
