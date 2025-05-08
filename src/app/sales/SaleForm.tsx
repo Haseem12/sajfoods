@@ -9,18 +9,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DatePickerComponent } from "@/components/ui/date-picker"; // Use shared DatePicker
+import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Sale, SaleItem, Product, LedgerAccount, Invoice } from '@/types';
+import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
 import { defaultCompanyDetails } from '@/types'; 
 import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
 
 
 interface SaleFormProps {
-  sale?: Sale; // For editing existing sale
+  sale?: Sale; 
   onSave: (sale: Sale) => void;
 }
 
@@ -41,14 +41,14 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   
   const [saleDate, setSaleDate] = useState<Date | undefined>(existingSale ? new Date(existingSale.saleDate) : new Date());
   
-  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingSale?.items.map(item => ({...item, productId: item.productId})) || [newEmptyItem()]);
+  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingSale?.items.map(item => ({...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure })) || [newEmptyItem()]);
   
   const [paymentMethod, setPaymentMethod] = useState<Sale['paymentMethod'] | undefined>(existingSale?.paymentMethod || 'Cash');
   const [status, setStatus] = useState<Sale['status']>(existingSale?.status || 'Pending');
   const [notes, setNotes] = useState(existingSale?.notes || '');
   const [discountAmount, setDiscountAmount] = useState(existingSale?.discountAmount || 0);
   
-  const TAX_RATE = 0.075; // Example VAT rate, can be made configurable
+  const TAX_RATE = 0.075; 
 
   const [isLoading, setIsLoading] = useState(false);
 
@@ -71,7 +71,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           const product = mockProducts.find(p => p.id === item.productId);
           if (product) {
             const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
-            return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1) };
+            return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure };
           }
         }
         return item;
@@ -86,16 +86,18 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     if (field === 'productId') {
       currentItem.productId = value as string;
       const product = mockProducts.find(p => p.id === currentItem.productId);
-      if (product && selectedCustomer) {
+      if (product) {
         currentItem.productName = product.name;
-        currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
-      } else if (product) {
-        // Fallback if customer not selected, though ideally UI would prevent this
-        currentItem.productName = product.name;
-        currentItem.unitPrice = product.price; 
+        currentItem.unitOfMeasure = product.unitOfMeasure;
+        if (selectedCustomer) {
+          currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
+        } else {
+          currentItem.unitPrice = product.price; 
+        }
       } else {
          currentItem.productName = '';
          currentItem.unitPrice = 0;
+         currentItem.unitOfMeasure = undefined;
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
@@ -147,6 +149,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         quantity: item.quantity!,
         unitPrice: unitPrice,
         totalPrice: unitPrice * item.quantity!,
+        unitOfMeasure: product.unitOfMeasure,
       };
     });
 
@@ -170,19 +173,18 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       updatedAt: new Date(),
     };
 
-    onSave(newSale); // This will save to mockSales or call API
+    onSave(newSale); 
 
-    // Create and save invoice
     const invoiceStatus = newSale.status === 'Completed' ? 'Paid' : 'Draft';
     const newInvoice: Invoice = {
       id: `inv_${Date.now()}`,
       invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(3, '0')}`,
       issueDate: newSale.saleDate,
-      dueDate: new Date(newSale.saleDate.getTime() + 15 * 24 * 60 * 60 * 1000), // Due 15 days from issue date
+      dueDate: new Date(newSale.saleDate.getTime() + 15 * 24 * 60 * 60 * 1000), 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, // Using phone as email placeholder as per InvoiceForm logic
+        email: selectedCustomer.phone,
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -228,7 +230,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                   <SelectValue placeholder="Select customer account" />
                 </SelectTrigger>
                 <SelectContent>
-                  {mockLedgerAccounts.map(acc => (
+                  {mockLedgerAccounts.filter(acc => acc.accountType === 'Customer' || acc.accountType === 'Sales Rep' || acc.accountType === 'Premium Product' || acc.accountType === 'Standard Product').map(acc => (
                     <SelectItem key={acc.id} value={acc.id}>
                       {acc.name} ({acc.accountCode}) - Price Level: {acc.priceLevel}
                     </SelectItem>
@@ -254,6 +256,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
               <TableRow>
                 <TableHead className="w-[40%]">Product</TableHead>
                 <TableHead>Quantity</TableHead>
+                <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Unit Price (NGN)</TableHead>
                 <TableHead className="text-right">Total (NGN)</TableHead>
                 <TableHead>Action</TableHead>
@@ -273,7 +276,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                       </SelectTrigger>
                       <SelectContent>
                         {mockProducts.map(p => (
-                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                          <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''})</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -288,6 +291,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                       disabled={!item.productId}
                     />
                   </TableCell>
+                  <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
                   <TableCell>
@@ -378,7 +382,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           Cancel
         </Button>
         <Button type="submit" disabled={isLoading || !selectedCustomer || items.some(item => !item.productId)}>
-          {isLoading ? (existingSale ? 'Updating...' : 'Recording...') : (existingSale ? 'Save Changes' : 'Record Sale')}
+          {isLoading ? (existingSale ? 'Updating...' : 'Recording...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
         </Button>
       </div>
     </form>

@@ -12,18 +12,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowLeft, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Product } from '@/types';
+import type { Product, ProductCategory, UnitOfMeasure } from '@/types';
+import { productCategories, unitsOfMeasure } from '@/types';
+import { mockProducts } from '@/lib/mockData';
 
-// Mock categories for the select dropdown
-const productCategories = [
-  "Greek Yogurt",
-  "Fruit Yogurt",
-  "Plain Yogurt",
-  "Drinking Yogurt",
-  "Frozen Yogurt",
-  "Organic Yogurt",
-  "Non-Dairy Yogurt",
-];
 
 export default function NewProductPage() {
   const router = useRouter();
@@ -32,30 +24,39 @@ export default function NewProductPage() {
     name: '',
     description: '',
     price: 0,
-    category: '',
+    costPrice: 0,
+    productCategory: productCategories[0], // Default to first category
     sku: '',
     stock: 0,
+    alternateUnits: '',
+    pcsPerUnit: 0,
+    unitOfMeasure: unitsOfMeasure[0], // Default to first unit
+    litres: 0,
+    lowStockThreshold: 10,
   });
   const [isLoading, setIsLoading] = useState(false);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    setProductData(prev => ({ ...prev, [name]: name === 'price' || name === 'stock' ? parseFloat(value) || 0 : value }));
+    const numericFields = ['price', 'costPrice', 'stock', 'pcsPerUnit', 'litres', 'lowStockThreshold'];
+    setProductData(prev => ({ 
+      ...prev, 
+      [name]: numericFields.includes(name) ? parseFloat(value) || 0 : value 
+    }));
   };
 
-  const handleCategoryChange = (value: string) => {
-    setProductData(prev => ({ ...prev, category: value }));
+  const handleSelectChange = (name: keyof Product, value: string) => {
+    setProductData(prev => ({ ...prev, [name]: value as any }));
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
 
-    // Basic validation
-    if (!productData.name || !productData.price || !productData.category || !productData.sku || productData.stock === undefined) {
+    if (!productData.name || !productData.price || !productData.productCategory || !productData.sku || productData.stock === undefined || !productData.unitOfMeasure) {
       toast({
         title: "Missing Information",
-        description: "Please fill in all required fields.",
+        description: "Please fill in all required fields (Name, Price, Category, SKU, Stock, Unit of Measure).",
         variant: "destructive",
       });
       setIsLoading(false);
@@ -63,13 +64,25 @@ export default function NewProductPage() {
     }
 
     // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    console.log("New product data:", productData);
-    // In a real app, you would add this to your data store (e.g., mockProducts or an API)
+    const newProduct: Product = {
+      id: `prod_${Date.now()}`,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...productData,
+      name: productData.name!,
+      price: productData.price!,
+      productCategory: productData.productCategory!,
+      sku: productData.sku!,
+      stock: productData.stock!,
+      unitOfMeasure: productData.unitOfMeasure!,
+    };
+    
+    mockProducts.push(newProduct); // Add to mock data array
+    console.log("New product data:", newProduct);
     
     toast({
       title: "Product Created",
-      description: `"${productData.name}" has been successfully added.`,
+      description: `"${newProduct.name}" has been successfully added.`,
     });
     router.push('/products');
     setIsLoading(false);
@@ -94,80 +107,81 @@ export default function NewProductPage() {
           <Card>
             <CardHeader>
               <CardTitle>Product Details</CardTitle>
-              <CardDescription>Fill in the information for the new yogurt product.</CardDescription>
+              <CardDescription>Fill in the information for the new product.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-6">
               <div className="grid gap-3">
-                <Label htmlFor="name">Name</Label>
-                <Input
-                  id="name"
-                  name="name"
-                  type="text"
-                  className="w-full"
-                  value={productData.name}
-                  onChange={handleInputChange}
-                  required
-                />
+                <Label htmlFor="name">Name <span className="text-destructive">*</span></Label>
+                <Input id="name" name="name" type="text" value={productData.name} onChange={handleInputChange} required />
               </div>
               <div className="grid gap-3">
                 <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description"
-                  name="description"
-                  value={productData.description}
-                  onChange={handleInputChange}
-                  className="min-h-32"
-                />
+                <Textarea id="description" name="description" value={productData.description} onChange={handleInputChange} className="min-h-32" />
               </div>
+              
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="grid gap-3">
-                  <Label htmlFor="sku">SKU (Stock Keeping Unit)</Label>
-                  <Input
-                    id="sku"
-                    name="sku"
-                    type="text"
-                    value={productData.sku}
-                    onChange={handleInputChange}
-                    required
-                  />
+                  <Label htmlFor="sku">SKU (Stock Keeping Unit) <span className="text-destructive">*</span></Label>
+                  <Input id="sku" name="sku" type="text" value={productData.sku} onChange={handleInputChange} required />
                 </div>
-                 <div className="grid gap-3">
-                  <Label htmlFor="category">Category</Label>
-                  <Select name="category" onValueChange={handleCategoryChange} value={productData.category} required>
-                    <SelectTrigger id="category" aria-label="Select category">
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
+                <div className="grid gap-3">
+                  <Label htmlFor="productCategory">Category (Under) <span className="text-destructive">*</span></Label>
+                  <Select name="productCategory" onValueChange={(value) => handleSelectChange('productCategory', value)} value={productData.productCategory} required>
+                    <SelectTrigger id="productCategory"><SelectValue placeholder="Select category" /></SelectTrigger>
                     <SelectContent>
-                      {productCategories.map(cat => (
-                        <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                      ))}
+                      {productCategories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="grid gap-3">
-                  <Label htmlFor="price">Price</Label>
-                  <Input
-                    id="price"
-                    name="price"
-                    type="number"
-                    step="0.01"
-                    value={productData.price}
-                    onChange={handleInputChange}
-                    required
-                  />
+                  <Label htmlFor="price">Sales Price (NGN) <span className="text-destructive">*</span></Label>
+                  <Input id="price" name="price" type="number" step="0.01" value={productData.price} onChange={handleInputChange} required />
                 </div>
                 <div className="grid gap-3">
-                  <Label htmlFor="stock">Stock Quantity</Label>
-                  <Input
-                    id="stock"
-                    name="stock"
-                    type="number"
-                    value={productData.stock}
-                    onChange={handleInputChange}
-                    required
-                  />
+                  <Label htmlFor="costPrice">Cost Price (NGN)</Label>
+                  <Input id="costPrice" name="costPrice" type="number" step="0.01" value={productData.costPrice} onChange={handleInputChange} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid gap-3">
+                  <Label htmlFor="unitOfMeasure">Unit of Measure <span className="text-destructive">*</span></Label>
+                  <Select name="unitOfMeasure" onValueChange={(value) => handleSelectChange('unitOfMeasure', value as UnitOfMeasure)} value={productData.unitOfMeasure} required>
+                    <SelectTrigger id="unitOfMeasure"><SelectValue placeholder="Select unit" /></SelectTrigger>
+                    <SelectContent>
+                      {unitsOfMeasure.map(unit => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {productData.unitOfMeasure === 'Litres' && (
+                  <div className="grid gap-3">
+                    <Label htmlFor="litres">Litres</Label>
+                    <Input id="litres" name="litres" type="number" step="0.01" value={productData.litres} onChange={handleInputChange} />
+                  </div>
+                )}
+                <div className="grid gap-3">
+                  <Label htmlFor="pcsPerUnit">PCS per Unit</Label>
+                  <Input id="pcsPerUnit" name="pcsPerUnit" type="number" value={productData.pcsPerUnit} onChange={handleInputChange} />
+                </div>
+                
+              </div>
+               <div className="grid gap-3">
+                  <Label htmlFor="alternateUnits">Alternate Units (e.g., Carton, Pack of 6)</Label>
+                  <Input id="alternateUnits" name="alternateUnits" type="text" value={productData.alternateUnits} onChange={handleInputChange} />
+                </div>
+
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid gap-3">
+                  <Label htmlFor="stock">Stock Quantity <span className="text-destructive">*</span></Label>
+                  <Input id="stock" name="stock" type="number" value={productData.stock} onChange={handleInputChange} required />
+                </div>
+                <div className="grid gap-3">
+                  <Label htmlFor="lowStockThreshold">Low Stock Threshold</Label>
+                  <Input id="lowStockThreshold" name="lowStockThreshold" type="number" value={productData.lowStockThreshold} onChange={handleInputChange} />
                 </div>
               </div>
             </CardContent>
@@ -182,23 +196,19 @@ export default function NewProductPage() {
             </CardHeader>
             <CardContent>
               <div className="grid gap-2">
-                {/* Placeholder for image upload UI */}
                 <div className="flex aspect-square w-full items-center justify-center rounded-md border border-dashed">
                   <Upload className="h-8 w-8 text-muted-foreground" />
                   <span className="sr-only">Upload</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <Button variant="outline" size="icon" className="aspect-square w-full">
-                    <Upload className="h-4 w-4 text-muted-foreground" />
-                    <span className="sr-only">Upload image</span>
+                    <Upload className="h-4 w-4 text-muted-foreground" /> <span className="sr-only">Upload image</span>
                   </Button>
                    <Button variant="outline" size="icon" className="aspect-square w-full">
-                    <Upload className="h-4 w-4 text-muted-foreground" />
-                    <span className="sr-only">Upload image</span>
+                    <Upload className="h-4 w-4 text-muted-foreground" /> <span className="sr-only">Upload image</span>
                   </Button>
                    <Button variant="outline" size="icon" className="aspect-square w-full">
-                    <Upload className="h-4 w-4 text-muted-foreground" />
-                    <span className="sr-only">Upload image</span>
+                    <Upload className="h-4 w-4 text-muted-foreground" /> <span className="sr-only">Upload image</span>
                   </Button>
                 </div>
               </div>

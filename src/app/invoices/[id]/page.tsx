@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Send, Download, Edit } from 'lucide-react';
+import { ArrowLeft, Printer, Send, Download, Edit, Box } from 'lucide-react';
 import type { Invoice, SaleItem } from '@/types';
 import { mockInvoices } from '@/lib/mockData'; 
 import { format } from 'date-fns';
@@ -24,12 +24,10 @@ export default function InvoiceDetailPage() {
 
   useEffect(() => {
     if (invoiceId) {
-      // Simulate fetching invoice data
       const foundInvoice = mockInvoices.find(inv => inv.id === invoiceId);
       if (foundInvoice) {
         setInvoice(foundInvoice);
       } else {
-        // Handle not found, maybe redirect or show error
         console.error("Invoice not found");
       }
       setIsLoading(false);
@@ -123,6 +121,7 @@ export default function InvoiceDetailPage() {
               <TableRow>
                 <TableHead>Item</TableHead>
                 <TableHead className="text-center">Quantity</TableHead>
+                <TableHead className="text-center">Unit</TableHead>
                 <TableHead className="text-right">Unit Price</TableHead>
                 <TableHead className="text-right">Total</TableHead>
               </TableRow>
@@ -132,6 +131,7 @@ export default function InvoiceDetailPage() {
                 <TableRow key={`${item.productId}-${index}`}>
                   <TableCell>{item.productName}</TableCell>
                   <TableCell className="text-center">{item.quantity}</TableCell>
+                  <TableCell className="text-center">{item.unitOfMeasure || 'PCS'}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.unitPrice)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalPrice)}</TableCell>
                 </TableRow>

@@ -25,7 +25,7 @@ export default function ProductsPage() {
   const filteredProducts = products.filter(product =>
     product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     product.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    product.category.toLowerCase().includes(searchTerm.toLowerCase())
+    product.productCategory.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -57,13 +57,13 @@ export default function ProductsPage() {
       <Card className="flex-grow">
         <CardHeader>
           <CardTitle>Product Catalog</CardTitle>
-          <CardDescription>Manage your yogurt products and their details.</CardDescription>
+          <CardDescription>Manage your products and their details.</CardDescription>
           <div className="relative mt-2">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               type="search"
               placeholder="Search products by name, SKU, or category..."
-              className="pl-8 w-full md:w-1/3"
+              className="pl-8 w-full md:w-1/2 lg:w-1/3"
               value={searchTerm}
               onChange={handleSearchChange}
             />
@@ -73,14 +73,16 @@ export default function ProductsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="hidden w-[100px] sm:table-cell">
+                <TableHead className="hidden w-[80px] sm:table-cell">
                   Image
                 </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>SKU</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead className="hidden md:table-cell">Stock</TableHead>
-                <TableHead>Price</TableHead>
+                <TableHead>Category (Under)</TableHead>
+                <TableHead>Unit of Measure</TableHead>
+                <TableHead className="hidden md:table-cell text-right">Stock</TableHead>
+                <TableHead className="text-right">Price (NGN)</TableHead>
+                <TableHead className="text-right">Cost (NGN)</TableHead>
                 <TableHead>
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -94,22 +96,24 @@ export default function ProductsPage() {
                        <Image
                         alt={product.name}
                         className="aspect-square rounded-md object-cover"
-                        data-ai-hint="yogurt product"
-                        height="64"
+                        data-ai-hint="product image"
+                        height="48"
                         src={product.imageUrl}
-                        width="64"
+                        width="48"
                       />
                     ) : (
-                      <div className="aspect-square rounded-md bg-muted flex items-center justify-center text-xs text-muted-foreground">
-                        No Image
+                      <div className="aspect-square rounded-md bg-muted flex items-center justify-center text-xs text-muted-foreground h-12 w-12">
+                        No Img
                       </div>
                     )}
                   </TableCell>
                   <TableCell className="font-medium">{product.name}</TableCell>
                   <TableCell>{product.sku}</TableCell>
-                  <TableCell>{product.category}</TableCell>
-                  <TableCell className="hidden md:table-cell">{product.stock}</TableCell>
-                  <TableCell>{formatCurrency(product.price)}</TableCell>
+                  <TableCell>{product.productCategory}</TableCell>
+                  <TableCell>{product.unitOfMeasure} {product.unitOfMeasure === 'Litres' && product.litres ? `(${product.litres}L)` : ''}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right">{product.stock}</TableCell>
+                  <TableCell className="text-right">{formatCurrency(product.price)}</TableCell>
+                  <TableCell className="text-right">{formatCurrency(product.costPrice || 0)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -123,7 +127,7 @@ export default function ProductsPage() {
                         <Link href={`/products/${product.id}/edit`} passHref>
                            <DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
                         </Link>
-                        <DropdownMenuItem>View Details</DropdownMenuItem>
+                        {/* <DropdownMenuItem>View Details</DropdownMenuItem> */}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
                       </DropdownMenuContent>

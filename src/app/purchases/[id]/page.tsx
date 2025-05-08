@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -9,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Edit, ShoppingBag, CalendarDays, DollarSign, Info, Hash, Truck, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Printer, Edit, ShoppingBag, CalendarDays, DollarSign, Info, Hash, Truck, AlertCircle, CheckCircle2, Box } from 'lucide-react';
 import type { PurchaseOrder, PurchaseItem } from '@/types';
 import { mockPurchaseOrders, defaultCompanyDetails } from '@/lib/mockData'; 
 import { format } from 'date-fns';
@@ -37,28 +36,24 @@ export default function PurchaseOrderDetailPage() {
 
   const getStatusBadgeVariant = (status: PurchaseOrder['status']): "default" | "secondary" | "destructive" | "outline" => {
     switch (status) {
-      case 'Received': return 'default'; // Green
-      case 'Ordered': return 'secondary'; // Blue-ish
-      case 'Draft': return 'outline'; // Grey
-      case 'Partially Received': return 'outline'; // Yellow-ish/Orange
-      case 'Cancelled': return 'destructive'; // Red
+      case 'Received': return 'default'; 
+      case 'Ordered': return 'secondary'; 
+      case 'Draft': return 'outline'; 
+      case 'Partially Received': return 'outline'; 
+      case 'Cancelled': return 'destructive'; 
       default: return 'outline';
     }
   };
 
-  // Placeholder for receiving items - to be implemented fully later
   const handleReceiveItems = () => {
     if (!purchaseOrder) return;
-    // Logic for marking PO as received, updating stock etc.
-    // For now, just update status and show toast
     const updatedPO = { ...purchaseOrder, status: 'Received' as PurchaseOrder['status'], updatedAt: new Date() };
     const index = mockPurchaseOrders.findIndex(p => p.id === poId);
     if (index !== -1) {
       mockPurchaseOrders[index] = updatedPO;
     }
     setPurchaseOrder(updatedPO);
-    // toast({ title: "Items Received", description: `Purchase Order ${purchaseOrder.poNumber} marked as received.` });
-    router.refresh(); // To reflect changes if using server-side data fetching in future
+    router.refresh(); 
   };
 
 
@@ -117,7 +112,6 @@ export default function PurchaseOrderDetailPage() {
             <div>
               <h3 className="text-lg font-semibold mb-2 text-primary">Supplier Details:</h3>
               <p className="font-medium">{purchaseOrder.supplier.name}</p>
-              {/* Add more supplier details here if available from LedgerAccount */}
             </div>
             <div className="text-right md:text-left">
               <p><span className="font-semibold">Order Date:</span> {format(new Date(purchaseOrder.orderDate), 'PPP')}</p>
@@ -132,6 +126,7 @@ export default function PurchaseOrderDetailPage() {
               <TableRow>
                 <TableHead>Item</TableHead>
                 <TableHead className="text-center">Quantity</TableHead>
+                <TableHead className="text-center">Unit</TableHead>
                 <TableHead className="text-right">Unit Cost</TableHead>
                 <TableHead className="text-right">Total Cost</TableHead>
               </TableRow>
@@ -141,6 +136,7 @@ export default function PurchaseOrderDetailPage() {
                 <TableRow key={`${item.productId}-${index}`}>
                   <TableCell>{item.productName}</TableCell>
                   <TableCell className="text-center">{item.quantity}</TableCell>
+                  <TableCell className="text-center">{item.unitOfMeasure}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.unitCost)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalCost)}</TableCell>
                 </TableRow>
@@ -188,4 +184,3 @@ export default function PurchaseOrderDetailPage() {
     </div>
   );
 }
-

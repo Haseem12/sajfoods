@@ -5,6 +5,24 @@ export interface PriceTier {
   price: number; // Price in NGN for this tier
 }
 
+export type ProductCategory = 
+  | 'Plain' | 'Additives' | 'Banana' | 'Chocolate' | 'Cold Room' | 'Culture' 
+  | 'Electrical' | 'Emulsions' | 'Fuel' | 'Mango' | 'Mechanical' | 'Milk' 
+  | 'Orange' | 'Pineapple' | 'Preservatives' | 'Strawberry' | 'Sugar' 
+  | 'Support Material' | 'Sweetener' | 'Thickeners' | 'Greek Yogurt' | 'Fruit Yogurt' 
+  | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Raw Material' | 'Finished Good';
+
+export const productCategories: ProductCategory[] = [
+  'Plain', 'Additives', 'Banana', 'Chocolate', 'Cold Room', 'Culture', 
+  'Electrical', 'Emulsions', 'Fuel', 'Mango', 'Mechanical', 'Milk', 
+  'Orange', 'Pineapple', 'Preservatives', 'Strawberry', 'Sugar', 
+  'Support Material', 'Sweetener', 'Thickeners', 'Greek Yogurt', 'Fruit Yogurt', 
+  'Drinking Yogurt', 'Frozen Yogurt', 'Organic Yogurt', 'Non-Dairy Yogurt', 'Other Raw Material', 'Finished Good'
+];
+
+export type UnitOfMeasure = 'PCS' | 'Litres' | 'KG' | 'Grams' | 'Pack' | 'Sachet' | 'Unit' | 'Other';
+export const unitsOfMeasure: UnitOfMeasure[] = ['PCS', 'Litres', 'KG', 'Grams', 'Pack', 'Sachet', 'Unit', 'Other'];
+
 export interface Product {
   id: string;
   name: string;
@@ -12,7 +30,11 @@ export interface Product {
   price: number; // Default/Standard Price in NGN
   costPrice?: number; // Cost price in NGN
   priceTiers?: PriceTier[]; // Specific prices for different customer price levels
-  category: string;
+  productCategory: ProductCategory; // Changed from category to productCategory
+  alternateUnits?: string;
+  pcsPerUnit?: number;
+  unitOfMeasure: UnitOfMeasure;
+  litres?: number; // Only applicable if unitOfMeasure is 'Litres'
   sku: string;
   stock: number;
   lowStockThreshold?: number; // Optional: for low stock warnings
@@ -36,6 +58,7 @@ export interface SaleItem {
   quantity: number;
   unitPrice: number; // Price in NGN
   totalPrice: number; // Price in NGN
+  unitOfMeasure?: UnitOfMeasure; // Added for context
 }
 
 export interface Sale {
@@ -96,9 +119,9 @@ export const defaultCompanyDetails = {
   logoUrl: "https://picsum.photos/seed/logo/150/50",
 };
 
-export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier';
+export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier' | 'Customer';
 
-export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product', 'Supplier'];
+export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product', 'Supplier', 'Customer'];
 
 
 export interface LedgerAccount {
@@ -142,6 +165,7 @@ export interface PurchaseItem {
   quantity: number;
   unitCost: number; // Cost in NGN
   totalCost: number; // Cost in NGN
+  unitOfMeasure?: UnitOfMeasure; // Added for context
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Ordered' | 'Partially Received' | 'Received' | 'Cancelled';

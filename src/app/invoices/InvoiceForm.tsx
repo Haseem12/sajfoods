@@ -9,17 +9,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DatePickerComponent } from "@/components/ui/date-picker"; // Use shared DatePicker
+import { DatePickerComponent } from "@/components/ui/date-picker"; 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Invoice, SaleItem, Product, LedgerAccount } from '@/types';
+import type { Invoice, SaleItem, Product, LedgerAccount, UnitOfMeasure } from '@/types';
 import { defaultCompanyDetails } from '@/types';
 import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockInvoices } from '@/lib/mockData';
 import { format } from 'date-fns';
 
 interface InvoiceFormProps {
-  invoice?: Invoice; // For editing existing invoice
+  invoice?: Invoice; 
   onSave: (invoice: Invoice) => void;
 }
 
@@ -40,11 +40,10 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
   const [issueDate, setIssueDate] = useState<Date | undefined>(existingInvoice ? new Date(existingInvoice.issueDate) : new Date());
   const [dueDate, setDueDate] = useState<Date | undefined>(existingInvoice ? new Date(existingInvoice.dueDate) : new Date(new Date().setDate(new Date().getDate() + 15)));
   
-  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingInvoice?.items.map(item => ({...item, productId: item.productId})) || [newEmptyItem()]);
+  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingInvoice?.items.map(item => ({...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure})) || [newEmptyItem()]);
   
   const [notes, setNotes] = useState(existingInvoice?.notes || '');
   const [discountAmount, setDiscountAmount] = useState(existingInvoice?.discountAmount || 0);
-  // Tax rate (e.g., 7.5% VAT) - can be made configurable
   const TAX_RATE = 0.075; 
 
 
@@ -61,18 +60,20 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
-    // When customer changes, re-evaluate item prices
-    setItems(prevItems => prevItems.map(item => {
-      if (item.productId) {
-        const product = mockProducts.find(p => p.id === item.productId);
-        const customer = mockLedgerAccounts.find(c => c.id === customerId);
-        if (product && customer) {
-          const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
-          return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1) };
+    const customer = mockLedgerAccounts.find(c => c.id === customerId);
+    if (customer) {
+      setSelectedCustomer(customer);
+      setItems(prevItems => prevItems.map(item => {
+        if (item.productId) {
+          const product = mockProducts.find(p => p.id === item.productId);
+          if (product) {
+            const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
+            return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure };
+          }
         }
-      }
-      return item;
-    }));
+        return item;
+      }));
+    }
   };
   
   const handleItemChange = (index: number, field: keyof SaleItem | 'productId', value: string | number) => {
@@ -82,15 +83,18 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
     if (field === 'productId') {
       currentItem.productId = value as string;
       const product = mockProducts.find(p => p.id === currentItem.productId);
-      if (product && selectedCustomer) {
+      if (product) {
         currentItem.productName = product.name;
-        currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
-      } else if (product) {
-        currentItem.productName = product.name;
-        currentItem.unitPrice = product.price; // Default price if no customer selected or no price level
+        currentItem.unitOfMeasure = product.unitOfMeasure;
+        if (selectedCustomer) {
+          currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
+        } else {
+           currentItem.unitPrice = product.price;
+        }
       } else {
          currentItem.productName = '';
          currentItem.unitPrice = 0;
+         currentItem.unitOfMeasure = undefined;
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
@@ -134,7 +138,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
 
     const finalItems: SaleItem[] = items.map(item => {
       const product = mockProducts.find(p => p.id === item.productId);
-      if (!product) throw new Error("Invalid product in items."); // Should not happen if validation is correct
+      if (!product) throw new Error("Invalid product in items."); 
       const unitPrice = item.unitPrice || getProductPriceForCustomer(product, selectedCustomer.priceLevel);
       return {
         productId: item.productId!,
@@ -142,6 +146,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         quantity: item.quantity!,
         unitPrice: unitPrice,
         totalPrice: unitPrice * item.quantity!,
+        unitOfMeasure: product.unitOfMeasure,
       };
     });
 
@@ -153,7 +158,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, // Assuming LedgerAccount phone might be used as contact
+        email: selectedCustomer.phone, 
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -197,7 +202,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                   <SelectValue placeholder="Select customer account" />
                 </SelectTrigger>
                 <SelectContent>
-                  {mockLedgerAccounts.map(acc => (
+                  {mockLedgerAccounts.filter(acc => acc.accountType === 'Customer' || acc.accountType === 'Sales Rep' || acc.accountType === 'Premium Product' || acc.accountType === 'Standard Product').map(acc => (
                     <SelectItem key={acc.id} value={acc.id}>
                       {acc.name} ({acc.accountCode}) - Price Level: {acc.priceLevel}
                     </SelectItem>
@@ -232,8 +237,9 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[40%]">Product</TableHead>
+                <TableHead className="w-[35%]">Product</TableHead>
                 <TableHead>Quantity</TableHead>
+                <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Unit Price (NGN)</TableHead>
                 <TableHead className="text-right">Total (NGN)</TableHead>
                 <TableHead>Action</TableHead>
@@ -253,7 +259,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                       </SelectTrigger>
                       <SelectContent>
                         {mockProducts.map(p => (
-                          <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                          <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''})</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -268,6 +274,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                       disabled={!item.productId}
                     />
                   </TableCell>
+                   <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
                   <TableCell>

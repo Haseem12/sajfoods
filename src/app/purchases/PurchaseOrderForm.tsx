@@ -13,7 +13,7 @@ import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { PurchaseOrder, PurchaseItem, Product, LedgerAccount } from '@/types';
+import type { PurchaseOrder, PurchaseItem, Product, LedgerAccount, UnitOfMeasure } from '@/types';
 import { purchaseOrderStatuses } from '@/types';
 import { mockProducts, mockLedgerAccounts, mockPurchaseOrders } from '@/lib/mockData';
 
@@ -41,7 +41,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
   );
   
   const [items, setItems] = useState<Array<Partial<PurchaseItem> & { productId: string }>>(
-    existingPO?.items.map(item => ({ ...item, productId: item.productId })) || [newEmptyPurchaseItem()]
+    existingPO?.items.map(item => ({ ...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure })) || [newEmptyPurchaseItem()]
   );
   
   const [status, setStatus] = useState<PurchaseOrder['status']>(existingPO?.status || 'Draft');
@@ -71,10 +71,12 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
       const product = mockProducts.find(p => p.id === currentItem.productId);
       if (product) {
         currentItem.productName = product.name;
-        currentItem.unitCost = product.costPrice || 0; // Use cost price
+        currentItem.unitCost = product.costPrice || 0; 
+        currentItem.unitOfMeasure = product.unitOfMeasure;
       } else {
          currentItem.productName = '';
          currentItem.unitCost = 0;
+         currentItem.unitOfMeasure = undefined;
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
@@ -125,6 +127,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
         quantity: item.quantity!,
         unitCost: unitCost,
         totalCost: unitCost * item.quantity!,
+        unitOfMeasure: product.unitOfMeasure,
       };
     });
 
@@ -224,8 +227,9 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[40%]">Product</TableHead>
+                <TableHead className="w-[35%]">Product</TableHead>
                 <TableHead>Quantity</TableHead>
+                <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Unit Cost (NGN)</TableHead>
                 <TableHead className="text-right">Total Cost (NGN)</TableHead>
                 <TableHead>Action</TableHead>
@@ -244,7 +248,9 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
                       </SelectTrigger>
                       <SelectContent>
                         {mockProducts.map(p => (
-                          <SelectItem key={p.id} value={p.id}>{p.name} (Cost: {formatCurrency(p.costPrice || 0)})</SelectItem>
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''}) - Cost: {formatCurrency(p.costPrice || 0)}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -258,6 +264,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO, onSave }:
                       disabled={!item.productId}
                     />
                   </TableCell>
+                  <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.unitCost || 0)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalCost || 0)}</TableCell>
                   <TableCell>

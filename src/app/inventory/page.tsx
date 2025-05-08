@@ -17,8 +17,6 @@ export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>(mockProducts);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // This would typically come from a more sophisticated stock calculation
-  // involving purchases and sales. For now, it's based on mockData.
   useEffect(() => {
     setProducts(mockProducts);
   }, []);
@@ -27,7 +25,7 @@ export default function InventoryPage() {
     products.filter(product =>
       product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       product.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.category.toLowerCase().includes(searchTerm.toLowerCase())
+      product.productCategory.toLowerCase().includes(searchTerm.toLowerCase())
     ), [products, searchTerm]);
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -39,7 +37,7 @@ export default function InventoryPage() {
   };
 
   const getStockStatus = (product: Product): { text: string; variant: "default" | "destructive" | "secondary"; icon: React.ElementType } => {
-    const threshold = product.lowStockThreshold || 10; // Default low stock threshold if not set
+    const threshold = product.lowStockThreshold || 10; 
     if (product.stock <= 0) {
       return { text: 'Out of Stock', variant: 'destructive', icon: AlertTriangle };
     }
@@ -54,11 +52,6 @@ export default function InventoryPage() {
       <header className="flex items-center justify-between pb-4 mb-4 border-b">
         <h1 className="text-2xl font-semibold">Inventory Management</h1>
         <div className="flex items-center gap-2">
-          {/* Link to a future "Adjust Stock" or "Receive Stock" page */}
-          {/* <Button variant="outline">
-            <PackagePlus className="mr-2 h-4 w-4" />
-            Adjust Stock
-          </Button> */}
            <Link href="/products/new">
             <Button>
               <PackagePlus className="mr-2 h-4 w-4" />
@@ -91,6 +84,7 @@ export default function InventoryPage() {
                 <TableHead>Name</TableHead>
                 <TableHead>SKU</TableHead>
                 <TableHead>Category</TableHead>
+                <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Current Stock</TableHead>
                 <TableHead className="text-right">Cost Price (NGN)</TableHead>
                 <TableHead className="text-right">Sales Price (NGN)</TableHead>
@@ -107,7 +101,7 @@ export default function InventoryPage() {
                          <Image
                           alt={product.name}
                           className="aspect-square rounded-md object-cover"
-                          data-ai-hint="yogurt product"
+                          data-ai-hint="product image"
                           height="48"
                           src={product.imageUrl}
                           width="48"
@@ -120,7 +114,8 @@ export default function InventoryPage() {
                     </TableCell>
                     <TableCell className="font-medium">{product.name}</TableCell>
                     <TableCell>{product.sku}</TableCell>
-                    <TableCell>{product.category}</TableCell>
+                    <TableCell>{product.productCategory}</TableCell>
+                    <TableCell>{product.unitOfMeasure} {product.unitOfMeasure === 'Litres' && product.litres ? `(${product.litres}L)` : ''}</TableCell>
                     <TableCell className="text-right">{product.stock}</TableCell>
                     <TableCell className="text-right">{formatCurrency(product.costPrice || 0)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(product.price)}</TableCell>

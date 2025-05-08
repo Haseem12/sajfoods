@@ -1,6 +1,6 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses } from '@/types'; // Import ledgerAccountTypes
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure } from '@/types';
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -15,14 +15,17 @@ export let mockProducts: Product[] = [
     id: 'prod_1',
     name: 'Classic Vanilla Yogurt',
     description: 'Rich and creamy vanilla flavored yogurt.',
-    price: 1700.00, // Default/Standard price
+    price: 1700.00,
     costPrice: 1000.00,
     priceTiers: [
       { priceLevel: 'EX', price: 1500.00 },
       { priceLevel: 'RETAILER', price: 1600.00 },
       { priceLevel: 'DISTRI', price: 1400.00 },
     ],
-    category: 'Greek Yogurt',
+    productCategory: 'Greek Yogurt',
+    alternateUnits: 'Carton (12x500g)',
+    pcsPerUnit: 12,
+    unitOfMeasure: 'PCS', // Assuming 500g is a piece/unit
     sku: 'VAN001',
     stock: 150,
     lowStockThreshold: 20,
@@ -34,14 +37,15 @@ export let mockProducts: Product[] = [
     id: 'prod_2',
     name: 'Strawberry Bliss Yogurt',
     description: 'Sweet strawberries blended into smooth yogurt.',
-    price: 2000.00, // Default/Standard price
+    price: 2000.00,
     costPrice: 1200.00,
     priceTiers: [
       { priceLevel: 'EX', price: 1800.00 },
       { priceLevel: 'RETAILER', price: 1900.00 },
       { priceLevel: 'DISTRI', price: 1700.00 },
     ],
-    category: 'Fruit Yogurt',
+    productCategory: 'Fruit Yogurt',
+    unitOfMeasure: 'PCS',
     sku: 'STR002',
     stock: 200,
     lowStockThreshold: 30,
@@ -51,17 +55,19 @@ export let mockProducts: Product[] = [
   },
   {
     id: 'prod_3',
-    name: 'Plain Natural Yogurt',
+    name: 'Plain Natural Yogurt - 1 Litre',
     description: 'Unsweetened, natural yogurt, perfect for toppings.',
-    price: 1400.00, // Default/Standard price
+    price: 1400.00,
     costPrice: 800.00,
     priceTiers: [
       { priceLevel: 'EX', price: 1200.00 },
       { priceLevel: 'RETAILER', price: 1300.00 },
       { priceLevel: 'DISTRI', price: 1100.00 },
     ],
-    category: 'Plain Yogurt',
-    sku: 'PLN003',
+    productCategory: 'Plain',
+    unitOfMeasure: 'Litres',
+    litres: 1,
+    sku: 'PLN003L',
     stock: 120,
     lowStockThreshold: 15,
     imageUrl: 'https://picsum.photos/seed/plain/200/200',
@@ -70,22 +76,55 @@ export let mockProducts: Product[] = [
   },
   {
     id: 'prod_4',
-    name: 'Blueberry Burst Drinking Yogurt',
+    name: 'Blueberry Burst Drinking Yogurt - 250ml',
     description: 'Refreshing blueberry flavored drinking yogurt.',
-    price: 1100.00, // Default/Standard price
+    price: 1100.00,
     costPrice: 650.00,
     priceTiers: [
       { priceLevel: 'EX', price: 950.00 },
       { priceLevel: 'RETAILER', price: 1000.00 },
       { priceLevel: 'DISTRI', price: 900.00 },
     ],
-    category: 'Drinking Yogurt',
-    sku: 'BLU004',
+    productCategory: 'Drinking Yogurt',
+    unitOfMeasure: 'PCS', // Assuming 250ml bottle is a piece
+    pcsPerUnit: 1, // Each bottle is one piece
+    alternateUnits: "Pack (24x250ml)",
+    sku: 'BLU004S',
     stock: 300,
     lowStockThreshold: 50,
     createdAt: today,
     updatedAt: today,
   },
+  {
+    id: 'prod_5',
+    name: 'Raw Milk',
+    description: 'Fresh raw milk for yogurt production.',
+    price: 500.00, // This might be a purchase price, or a transfer price
+    costPrice: 450.00,
+    productCategory: 'Milk',
+    unitOfMeasure: 'Litres',
+    litres: 1,
+    sku: 'RAWMLK001',
+    stock: 1000, // Stock in Litres
+    lowStockThreshold: 200,
+    createdAt: oneWeekAgo,
+    updatedAt: threeDaysAgo,
+  },
+  {
+    id: 'prod_6',
+    name: 'Sugar - 50kg Bag',
+    description: 'Granulated sugar for production.',
+    price: 30000.00, // Price per bag
+    costPrice: 28000.00,
+    productCategory: 'Sugar',
+    unitOfMeasure: 'Pack', // A bag is a pack
+    alternateUnits: 'KG (50kg per bag)',
+    sku: 'SUG001BG',
+    stock: 50, // Stock in bags
+    lowStockThreshold: 5,
+    createdAt: oneMonthAgo,
+    updatedAt: oneWeekAgo,
+  }
 ];
 
 export const mockCustomers: Customer[] = [
@@ -109,12 +148,12 @@ export const mockCustomers: Customer[] = [
 
 
 const saleItems1: SaleItem[] = [
-  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00 },
-  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00 },
+  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00, unitOfMeasure: 'PCS' },
+  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00, unitOfMeasure: 'PCS' },
 ];
 
 const saleItems2: SaleItem[] = [
-  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00 },
+  { productId: 'prod_3', productName: 'Plain Natural Yogurt - 1 Litre', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00, unitOfMeasure: 'Litres' },
 ];
 
 export let mockSales: Sale[] = [
@@ -226,10 +265,10 @@ const createLedgerAccount = (id: string, accountCode: string, creditPeriod: numb
 
 export let mockLedgerAccounts: LedgerAccount[] = [
   createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo),
-  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Premium Product', 'Commerce Bank', twoWeeksAgo, today),
-  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Standard Product', 'National Bank', oneWeekAgo, today),
-  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Sales Rep', 'Local Credit Union', today, today),
-  createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Standard Product', 'State Bank of AZ', oneMonthAgo, today),
+  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Customer', 'Commerce Bank', twoWeeksAgo, today),
+  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Customer', 'National Bank', oneWeekAgo, today),
+  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Customer', 'Local Credit Union', today, today),
+  createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Customer', 'State Bank of AZ', oneMonthAgo, today),
   createLedgerAccount('supplier_1', 'SUP-GEN-001', 0, 0, 'Dairy Farm Supplies Co.', '99 Milk Pail Rd, Farmville', '555-6666', 'Supplier', 'AgriBank', oneMonthAgo, today),
   createLedgerAccount('supplier_2', 'SUP-PACK-002', 0, 0, 'Packaging Solutions Ltd.', '88 Box Factory Ln, IndustroCity', '555-7777', 'Supplier', 'Industrial Credit', twoWeeksAgo, oneWeekAgo),
 ];
@@ -271,11 +310,11 @@ export let mockReceipts: Receipt[] = [
 ];
 
 const purchaseItems1: PurchaseItem[] = [
-    { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 100, unitCost: 950.00, totalCost: 95000.00 },
-    { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 50, unitCost: 1150.00, totalCost: 57500.00 },
+    { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 100, unitCost: 950.00, totalCost: 95000.00, unitOfMeasure: 'PCS' },
+    { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 50, unitCost: 1150.00, totalCost: 57500.00, unitOfMeasure: 'PCS' },
 ];
 const purchaseItems2: PurchaseItem[] = [
-    { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 80, unitCost: 750.00, totalCost: 60000.00 },
+    { productId: 'prod_3', productName: 'Plain Natural Yogurt - 1 Litre', quantity: 80, unitCost: 750.00, totalCost: 60000.00, unitOfMeasure: 'Litres'},
 ];
 
 export let mockPurchaseOrders: PurchaseOrder[] = [
