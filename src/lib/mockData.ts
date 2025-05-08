@@ -1,6 +1,6 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods } from '@/types'; // Import ledgerAccountTypes
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses } from '@/types'; // Import ledgerAccountTypes
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -10,12 +10,13 @@ const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.get
 const threeDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
 
 
-export const mockProducts: Product[] = [
+export let mockProducts: Product[] = [
   {
     id: 'prod_1',
     name: 'Classic Vanilla Yogurt',
     description: 'Rich and creamy vanilla flavored yogurt.',
     price: 1700.00, // Default/Standard price
+    costPrice: 1000.00,
     priceTiers: [
       { priceLevel: 'EX', price: 1500.00 },
       { priceLevel: 'RETAILER', price: 1600.00 },
@@ -24,6 +25,7 @@ export const mockProducts: Product[] = [
     category: 'Greek Yogurt',
     sku: 'VAN001',
     stock: 150,
+    lowStockThreshold: 20,
     imageUrl: 'https://picsum.photos/seed/vanilla/200/200',
     createdAt: twoWeeksAgo,
     updatedAt: oneWeekAgo,
@@ -33,6 +35,7 @@ export const mockProducts: Product[] = [
     name: 'Strawberry Bliss Yogurt',
     description: 'Sweet strawberries blended into smooth yogurt.',
     price: 2000.00, // Default/Standard price
+    costPrice: 1200.00,
     priceTiers: [
       { priceLevel: 'EX', price: 1800.00 },
       { priceLevel: 'RETAILER', price: 1900.00 },
@@ -41,6 +44,7 @@ export const mockProducts: Product[] = [
     category: 'Fruit Yogurt',
     sku: 'STR002',
     stock: 200,
+    lowStockThreshold: 30,
     imageUrl: 'https://picsum.photos/seed/strawberry/200/200',
     createdAt: twoWeeksAgo,
     updatedAt: today,
@@ -50,6 +54,7 @@ export const mockProducts: Product[] = [
     name: 'Plain Natural Yogurt',
     description: 'Unsweetened, natural yogurt, perfect for toppings.',
     price: 1400.00, // Default/Standard price
+    costPrice: 800.00,
     priceTiers: [
       { priceLevel: 'EX', price: 1200.00 },
       { priceLevel: 'RETAILER', price: 1300.00 },
@@ -58,6 +63,7 @@ export const mockProducts: Product[] = [
     category: 'Plain Yogurt',
     sku: 'PLN003',
     stock: 120,
+    lowStockThreshold: 15,
     imageUrl: 'https://picsum.photos/seed/plain/200/200',
     createdAt: oneWeekAgo,
     updatedAt: oneWeekAgo,
@@ -67,6 +73,7 @@ export const mockProducts: Product[] = [
     name: 'Blueberry Burst Drinking Yogurt',
     description: 'Refreshing blueberry flavored drinking yogurt.',
     price: 1100.00, // Default/Standard price
+    costPrice: 650.00,
     priceTiers: [
       { priceLevel: 'EX', price: 950.00 },
       { priceLevel: 'RETAILER', price: 1000.00 },
@@ -75,6 +82,7 @@ export const mockProducts: Product[] = [
     category: 'Drinking Yogurt',
     sku: 'BLU004',
     stock: 300,
+    lowStockThreshold: 50,
     createdAt: today,
     updatedAt: today,
   },
@@ -82,7 +90,7 @@ export const mockProducts: Product[] = [
 
 export const mockCustomers: Customer[] = [
   {
-    id: 'cust_1', 
+    id: 'cust_1',
     name: 'Alice Wonderland (Retail)',
     email: 'alice@example.com',
     phone: '555-0101',
@@ -101,12 +109,12 @@ export const mockCustomers: Customer[] = [
 
 
 const saleItems1: SaleItem[] = [
-  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00 }, 
-  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00 }, 
+  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00 },
+  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00 },
 ];
 
 const saleItems2: SaleItem[] = [
-  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00 }, 
+  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00 },
 ];
 
 export let mockSales: Sale[] = [
@@ -114,14 +122,14 @@ export let mockSales: Sale[] = [
     id: 'sale_1',
     saleDate: oneWeekAgo,
     customer: {
-      id: 'ledger_2', 
+      id: 'ledger_2',
       name: 'Good Foods Retail',
       priceLevel: 'RETAILER',
     },
     items: saleItems1,
     subTotal: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
     taxAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0) * 0.075,
-    totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0) * 1.075, 
+    totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0) * 1.075,
     paymentMethod: 'Card',
     status: 'Completed',
     createdAt: oneWeekAgo,
@@ -131,7 +139,7 @@ export let mockSales: Sale[] = [
     id: 'sale_2',
     saleDate: today,
     customer: {
-      id: 'ledger_3', 
+      id: 'ledger_3',
       name: 'Regional Distributors Inc.',
       priceLevel: 'DISTRI',
     },
@@ -154,13 +162,13 @@ export let mockInvoices: Invoice[] = [
     saleId: 'sale_1',
     invoiceNumber: 'INV-2024-001',
     issueDate: oneWeekAgo,
-    dueDate: new Date(oneWeekAgo.getTime() + 15 * 24 * 60 * 60 * 1000), 
-    customer: { 
-      id: 'ledger_2', 
-      name: 'Good Foods Retail', 
+    dueDate: new Date(oneWeekAgo.getTime() + 15 * 24 * 60 * 60 * 1000),
+    customer: {
+      id: 'ledger_2',
+      name: 'Good Foods Retail',
       email: 'goodfoods@example.com',
       address: '456 Retail Rd, Shopsville',
-      priceLevel: 'RETAILER', 
+      priceLevel: 'RETAILER',
     },
     items: saleItems1,
     subTotal: mockSales.find(s => s.id === 'sale_1')?.subTotal || 0,
@@ -178,11 +186,11 @@ export let mockInvoices: Invoice[] = [
     issueDate: today,
     dueDate: new Date(today.getTime() + 15 * 24 * 60 * 60 * 1000),
     customer: {
-      id: 'ledger_3', 
-      name: 'Regional Distributors Inc.', 
+      id: 'ledger_3',
+      name: 'Regional Distributors Inc.',
       email: 'distributors@example.com',
       address: '789 Supply Ave, Distro Hub',
-      priceLevel: 'DISTRI', 
+      priceLevel: 'DISTRI',
     },
     items: saleItems2,
     subTotal: mockSales.find(s => s.id === 'sale_2')?.subTotal || 0,
@@ -202,7 +210,7 @@ const createLedgerAccount = (id: string, accountCode: string, creditPeriod: numb
   return {
     id,
     accountCode,
-    priceLevel, 
+    priceLevel,
     zone,
     creditPeriod,
     creditLimit,
@@ -217,11 +225,13 @@ const createLedgerAccount = (id: string, accountCode: string, creditPeriod: numb
 };
 
 export let mockLedgerAccounts: LedgerAccount[] = [
-  createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo), 
-  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Premium Product', 'Commerce Bank', twoWeeksAgo, today), 
-  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Standard Product', 'National Bank', oneWeekAgo, today), 
-  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Sales Rep', 'Local Credit Union', today, today), 
+  createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo),
+  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Premium Product', 'Commerce Bank', twoWeeksAgo, today),
+  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Standard Product', 'National Bank', oneWeekAgo, today),
+  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000000, 'Yogurt Land Dealer (EX)', '101 Dairy Dr, Zone 3 City', '555-4444', 'Sales Rep', 'Local Credit Union', today, today),
   createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Standard Product', 'State Bank of AZ', oneMonthAgo, today),
+  createLedgerAccount('supplier_1', 'SUP-GEN-001', 0, 0, 'Dairy Farm Supplies Co.', '99 Milk Pail Rd, Farmville', '555-6666', 'Supplier', 'AgriBank', oneMonthAgo, today),
+  createLedgerAccount('supplier_2', 'SUP-PACK-002', 0, 0, 'Packaging Solutions Ltd.', '88 Box Factory Ln, IndustroCity', '555-7777', 'Supplier', 'Industrial Credit', twoWeeksAgo, oneWeekAgo),
 ];
 
 // Helper to get product price based on customer's price level
@@ -258,4 +268,48 @@ export let mockReceipts: Receipt[] = [
     createdAt: today,
     updatedAt: today,
   }
+];
+
+const purchaseItems1: PurchaseItem[] = [
+    { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 100, unitCost: 950.00, totalCost: 95000.00 },
+    { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 50, unitCost: 1150.00, totalCost: 57500.00 },
+];
+const purchaseItems2: PurchaseItem[] = [
+    { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 80, unitCost: 750.00, totalCost: 60000.00 },
+];
+
+export let mockPurchaseOrders: PurchaseOrder[] = [
+  {
+    id: 'po_1',
+    poNumber: `PO-${new Date().getFullYear()}-001`,
+    orderDate: oneWeekAgo,
+    expectedDeliveryDate: today,
+    supplier: {
+      id: 'supplier_1',
+      name: 'Dairy Farm Supplies Co.'
+    },
+    items: purchaseItems1,
+    subTotal: purchaseItems1.reduce((sum, item) => sum + item.totalCost, 0),
+    shippingCost: 5000,
+    totalCost: purchaseItems1.reduce((sum, item) => sum + item.totalCost, 0) + 5000,
+    status: 'Ordered',
+    notes: 'Urgent order for restocking.',
+    createdAt: oneWeekAgo,
+    updatedAt: oneWeekAgo,
+  },
+  {
+    id: 'po_2',
+    poNumber: `PO-${new Date().getFullYear()}-002`,
+    orderDate: threeDaysAgo,
+    supplier: {
+      id: 'supplier_2',
+      name: 'Packaging Solutions Ltd.'
+    },
+    items: purchaseItems2,
+    subTotal: purchaseItems2.reduce((sum, item) => sum + item.totalCost, 0),
+    totalCost: purchaseItems2.reduce((sum, item) => sum + item.totalCost, 0),
+    status: 'Draft',
+    createdAt: threeDaysAgo,
+    updatedAt: threeDaysAgo,
+  },
 ];

@@ -9,10 +9,12 @@ export interface Product {
   name: string;
   description: string;
   price: number; // Default/Standard Price in NGN
+  costPrice?: number; // Cost price in NGN
   priceTiers?: PriceTier[]; // Specific prices for different customer price levels
   category: string;
   sku: string;
-  stock: number; 
+  stock: number;
+  lowStockThreshold?: number; // Optional: for low stock warnings
   imageUrl?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -49,7 +51,7 @@ export interface Sale {
   taxAmount?: number; // Optional tax amount in NGN
   totalAmount: number; // Amount in NGN
   paymentMethod: 'Cash' | 'Card' | 'Transfer' | 'Online';
-  status: 'Pending' | 'Completed' | 'Cancelled'; 
+  status: 'Pending' | 'Completed' | 'Cancelled';
   notes?: string;
   createdAt: Date;
   updatedAt?: Date;
@@ -57,11 +59,11 @@ export interface Sale {
 
 export interface Invoice {
   id: string;
-  saleId?: string; 
+  saleId?: string;
   invoiceNumber: string;
   issueDate: Date;
   dueDate: Date;
-  customer: { 
+  customer: {
     id: string; // This should ideally be LedgerAccount ID
     name: string;
     email?: string;
@@ -80,7 +82,7 @@ export interface Invoice {
     address: string;
     phone?: string;
     email?: string;
-    logoUrl?: string; 
+    logoUrl?: string;
   };
   createdAt: Date;
 }
@@ -90,26 +92,26 @@ export const defaultCompanyDetails = {
   address: "123 Dairy Lane, Creamville, YK 54321, Nigeria",
   phone: "+234 800 123 4567",
   email: "billing@yogurtbooks.com.ng",
-  logoUrl: "https://picsum.photos/seed/logo/150/50", 
+  logoUrl: "https://picsum.photos/seed/logo/150/50",
 };
 
-export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product';
+export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier';
 
-export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product'];
+export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product', 'Supplier'];
 
 
 export interface LedgerAccount {
   id: string;
-  accountCode: string; 
-  priceLevel: string; 
-  zone: string; 
-  creditPeriod: number; 
+  accountCode: string;
+  priceLevel: string;
+  zone: string;
+  creditPeriod: number;
   creditLimit: number; // currency in NGN
-  name: string; 
+  name: string;
   address: string;
   phone: string;
   accountType: LedgerAccountType;
-  bankDetails: string; 
+  bankDetails: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -130,4 +132,38 @@ export interface Receipt {
   // invoiceIds?: string[]; // Optional: For linking to specific paid invoices
   createdAt: Date;
   updatedAt: Date;
+}
+
+// Purchasing related types
+export interface PurchaseItem {
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitCost: number; // Cost in NGN
+  totalCost: number; // Cost in NGN
+}
+
+export type PurchaseOrderStatus = 'Draft' | 'Ordered' | 'Partially Received' | 'Received' | 'Cancelled';
+export const purchaseOrderStatuses: PurchaseOrderStatus[] = ['Draft', 'Ordered', 'Partially Received', 'Received', 'Cancelled'];
+
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  orderDate: Date;
+  expectedDeliveryDate?: Date;
+  supplier: { // Could be a simplified Supplier reference or full LedgerAccount if using that
+    id: string; // LedgerAccount ID of supplier type
+    name: string;
+  };
+  items: PurchaseItem[];
+  subTotal: number; // Cost in NGN
+  shippingCost?: number;
+  otherCharges?: number;
+  totalCost: number; // Cost in NGN
+  status: PurchaseOrderStatus;
+  notes?: string;
+  createdAt: Date;
+  updatedAt?: Date;
+  receivedItems?: PurchaseItem[]; // To track what's been received if partial
 }

@@ -4,7 +4,7 @@
 import type { Invoice, Receipt, LedgerAccount } from '@/types';
 import { mockInvoices, mockReceipts, mockLedgerAccounts } from './mockData';
 
-export function getLedgerAccountOutstandingBalance(ledgerAccountId: string): { balance: number; accountName: string | undefined; creditLimit: number | undefined } {
+export async function getLedgerAccountOutstandingBalance(ledgerAccountId: string): Promise<{ balance: number; accountName: string | undefined; creditLimit: number | undefined }> {
   const account = mockLedgerAccounts.find(acc => acc.id === ledgerAccountId);
 
   const totalInvoiced = mockInvoices
@@ -19,6 +19,7 @@ export function getLedgerAccountOutstandingBalance(ledgerAccountId: string): { b
   return { balance, accountName: account?.name, creditLimit: account?.creditLimit };
 }
 
-export function getLedgerAccountDetails(ledgerAccountId: string): LedgerAccount | undefined {
+export async function getLedgerAccountDetails(ledgerAccountId: string): Promise<LedgerAccount | undefined> {
   return mockLedgerAccounts.find(acc => acc.id === ledgerAccountId);
 }
+

@@ -10,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText } from 'lucide-react';
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
@@ -19,7 +19,9 @@ const navItems = [
   { href: '/sales', label: 'Sales', icon: ShoppingCart },
   { href: '/invoices', label: 'Invoices', icon: FileText },
   { href: '/receipts', label: 'Receipts', icon: ReceiptText },
+  { href: '/purchases', label: 'Purchases', icon: ClipboardList },
   { href: '/products', label: 'Products', icon: Package },
+  { href: '/inventory', label: 'Inventory', icon: Warehouse },
   { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser },
 ];
 
