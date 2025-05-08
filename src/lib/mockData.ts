@@ -103,38 +103,46 @@ export const mockCustomers: Customer[] = [
 
 
 const saleItems1: SaleItem[] = [
-  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1500.00, totalPrice: 3000.00 },
-  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1800.00, totalPrice: 1800.00 },
+  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 1600.00, totalPrice: 3200.00 }, // Assuming RETAILER price for ledger_2
+  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 1900.00, totalPrice: 1900.00 }, // Assuming RETAILER price for ledger_2
 ];
 
 const saleItems2: SaleItem[] = [
-  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1200.00, totalPrice: 6000.00 },
+  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 1100.00, totalPrice: 5500.00 }, // Assuming DISTRI price for ledger_3
 ];
 
 export const mockSales: Sale[] = [
   {
     id: 'sale_1',
     saleDate: oneWeekAgo,
-    customerId: 'cust_1', // Should map to a LedgerAccount ID or be handled
-    customerName: 'Alice Wonderland (Retail)',
+    customer: {
+      id: 'ledger_2', // Good Foods Retail
+      name: 'Good Foods Retail',
+      priceLevel: 'RETAILER',
+    },
     items: saleItems1,
     subTotal: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
     totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0), 
     paymentMethod: 'Card',
     status: 'Completed',
     createdAt: oneWeekAgo,
+    updatedAt: oneWeekAgo,
   },
   {
     id: 'sale_2',
     saleDate: today,
-    customerId: 'cust_2',
-    customerName: 'Bob The Builder (Distributor)',
+    customer: {
+      id: 'ledger_3', // Regional Distributors Inc.
+      name: 'Regional Distributors Inc.',
+      priceLevel: 'DISTRI',
+    },
     items: saleItems2,
     subTotal: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
     totalAmount: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
     paymentMethod: 'Cash',
     status: 'Pending',
     createdAt: today,
+    updatedAt: today,
   },
 ];
 
@@ -217,3 +225,4 @@ export const getProductPriceForCustomer = (product: Product, customerPriceLevel:
   const tieredPrice = product.priceTiers?.find(tier => tier.priceLevel === customerPriceLevel);
   return tieredPrice ? tieredPrice.price : product.price; // Fallback to default price
 };
+

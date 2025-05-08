@@ -38,17 +38,21 @@ export interface SaleItem {
 export interface Sale {
   id: string;
   saleDate: Date;
-  customerId: string;
-  customerName: string;
+  customer: {
+    id: string; // LedgerAccount ID
+    name: string;
+    priceLevel: string; // To determine product pricing for this sale
+  };
   items: SaleItem[];
   subTotal: number; // Amount in NGN
-  discount?: number; // Optional discount amount in NGN
-  tax?: number; // Optional tax amount in NGN
+  discountAmount?: number; // Optional discount amount in NGN
+  taxAmount?: number; // Optional tax amount in NGN
   totalAmount: number; // Amount in NGN
   paymentMethod: 'Cash' | 'Card' | 'Transfer' | 'Online';
   status: 'Pending' | 'Completed' | 'Cancelled'; 
   notes?: string;
   createdAt: Date;
+  updatedAt?: Date;
 }
 
 export interface Invoice {
@@ -109,3 +113,4 @@ export interface LedgerAccount {
   createdAt: Date;
   updatedAt: Date;
 }
+

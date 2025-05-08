@@ -25,7 +25,7 @@ export default function SalesPage() {
 
   const filteredSales = sales.filter(sale =>
     sale.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    sale.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    sale.customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     sale.status.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
@@ -98,7 +98,7 @@ export default function SalesPage() {
               {filteredSales.map((sale) => (
                 <TableRow key={sale.id}>
                   <TableCell className="font-medium">{sale.id}</TableCell>
-                  <TableCell>{sale.customerName}</TableCell>
+                  <TableCell>{sale.customer.name}</TableCell>
                   <TableCell>{format(new Date(sale.saleDate), 'PP')}</TableCell>
                   <TableCell>
                     <Badge variant={getStatusBadgeVariant(sale.status)}>{sale.status}</Badge>
@@ -141,3 +141,4 @@ export default function SalesPage() {
     </div>
   );
 }
+
