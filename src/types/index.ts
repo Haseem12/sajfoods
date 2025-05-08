@@ -107,6 +107,7 @@ export interface SaleItem {
 
 export interface Sale {
   id: string;
+  invoiceId?: string; // Optional: link to the generated invoice
   saleDate: Date;
   customer: {
     id: string; // LedgerAccount ID
@@ -153,6 +154,7 @@ export interface Invoice {
     logoUrl?: string;
   };
   createdAt: Date;
+  updatedAt?: Date;
 }
 
 export const defaultCompanyDetails = {
@@ -236,4 +238,5 @@ export interface PurchaseOrder {
   updatedAt?: Date;
   receivedItems?: PurchaseItem[]; // To track what's been received if partial
 }
+
 
