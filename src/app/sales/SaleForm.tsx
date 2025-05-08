@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; 
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
-import { mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices, mockProducts } from '@/lib/mockData'; // Import mockProducts
+import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData'; 
 import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -322,8 +322,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 {selectedCustomerId && selectedCustomer && (
                   <div className="mt-2 text-sm text-muted-foreground p-2 border rounded-md bg-muted/50">
                     <p className="font-medium">Selected: {selectedCustomer.name}</p>
-                    <p>Price Level: <Badge variant="secondary">{selectedCustomer.priceLevel}</Badge></p>
-                    <p>Zone: <Badge variant="outline">{selectedCustomer.zone}</Badge></p>
+                    <div>Price Level: <Badge variant="secondary" className="ml-1">{selectedCustomer.priceLevel}</Badge></div>
+                    <div>Zone: <Badge variant="outline" className="ml-1">{selectedCustomer.zone}</Badge></div>
                   </div>
                 )}
               </div>
@@ -500,4 +500,3 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </Tabs>
   );
 }
-
