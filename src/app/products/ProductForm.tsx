@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ArrowLeft, Upload, DollarSign } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Product, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
-import { productCategories, unitsOfMeasure } from '@/types'; // Using finished product categories
+import { productCategories, unitsOfMeasure, priceLevelOptions } from '@/types'; // Using finished product categories, import priceLevelOptions
 import { mockProducts } from '@/lib/mockData';
 
 interface ProductFormProps {
@@ -37,7 +37,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     unitOfMeasure: existingProduct?.unitOfMeasure || unitsOfMeasure[0],
     litres: existingProduct?.litres || 0,
     lowStockThreshold: existingProduct?.lowStockThreshold || 10,
-    priceTiers: existingProduct?.priceTiers || [],
+    priceTiers: existingProduct?.priceTiers || [{ priceLevel: priceLevelOptions[0], price: 0 }], // Default to first option if new
     imageUrl: existingProduct?.imageUrl || '',
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -59,7 +59,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     const updatedPriceTiers = [...(formData.priceTiers || [])];
     if (field === 'price') {
       updatedPriceTiers[index] = { ...updatedPriceTiers[index], price: Number(value) };
-    } else {
+    } else { // For 'priceLevel'
       updatedPriceTiers[index] = { ...updatedPriceTiers[index], [field]: value as string };
     }
     setFormData(prev => ({ ...prev, priceTiers: updatedPriceTiers }));
@@ -68,7 +68,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
   const addPriceTier = () => {
     setFormData(prev => ({
       ...prev,
-      priceTiers: [...(prev.priceTiers || []), { priceLevel: '', price: 0 }]
+      priceTiers: [...(prev.priceTiers || []), { priceLevel: priceLevelOptions[0], price: 0 }] // Default to first option
     }));
   };
 
@@ -93,6 +93,18 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       return;
     }
 
+    // Validate price tiers
+    if (formData.priceTiers?.some(tier => !tier.priceLevel || tier.price < 0)) {
+      toast({
+        title: "Invalid Price Tier",
+        description: "Please ensure all price tiers have a selected level and a valid price.",
+        variant: "destructive",
+      });
+      setIsLoading(false);
+      return;
+    }
+
+
     const newOrUpdatedProduct: Product = {
       id: existingProduct?.id || `prod_${Date.now()}`,
       createdAt: existingProduct?.createdAt || new Date(),
@@ -104,6 +116,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       sku: formData.sku!,
       stock: formData.stock!,
       unitOfMeasure: formData.unitOfMeasure!,
+      priceTiers: formData.priceTiers || [],
     };
     
     onSave(newOrUpdatedProduct);
@@ -212,12 +225,19 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
                     <div key={index} className="grid grid-cols-3 gap-4 mb-4 items-end">
                         <div>
                             <Label htmlFor={`priceLevel-${index}`}>Price Level</Label>
-                            <Input 
-                                id={`priceLevel-${index}`} 
-                                value={tier.priceLevel} 
-                                onChange={(e) => handlePriceTierChange(index, 'priceLevel', e.target.value)}
-                                placeholder="e.g. EX, RETAILER"
-                            />
+                            <Select
+                                value={tier.priceLevel}
+                                onValueChange={(value) => handlePriceTierChange(index, 'priceLevel', value)}
+                            >
+                                <SelectTrigger id={`priceLevel-${index}`}>
+                                    <SelectValue placeholder="Select price level" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {priceLevelOptions.map(level => (
+                                        <SelectItem key={level} value={level}>{level}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div>
                             <Label htmlFor={`tierPrice-${index}`}>Price (NGN)</Label>
@@ -227,6 +247,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
                                 step="0.01" 
                                 value={tier.price} 
                                 onChange={(e) => handlePriceTierChange(index, 'price', e.target.value)}
+                                min="0"
                             />
                         </div>
                         <Button type="button" variant="ghost" size="sm" onClick={() => removePriceTier(index)} className="text-destructive self-end mb-1">Remove</Button>

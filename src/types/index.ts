@@ -5,6 +5,10 @@ export interface PriceTier {
   price: number; // Price in NGN for this tier
 }
 
+// Define specific price levels for dropdown
+export const priceLevelOptions: string[] = ['EX', 'RETAILER', 'DISTRI', 'WHOLESALE', 'STAFF', 'OTHER'];
+
+
 // Categories for Finished Goods (Products)
 export type ProductCategory = 
   | 'Plain Yogurt' | 'Greek Yogurt' | 'Fruit Yogurt' 
@@ -137,11 +141,11 @@ export interface Invoice {
 }
 
 export const defaultCompanyDetails = {
-  name: "SAJ Foods Inc.",
+  name: "SAJ Foods Database",
   address: "123 Dairy Lane, Creamville, YK 54321, Nigeria",
   phone: "+234 800 123 4567",
   email: "billing@sajfoods.com.ng",
-  logoUrl: "https://picsum.photos/seed/logo/150/50",
+  logoUrl: "https://picsum.photos/seed/logo_saj/150/50", // Changed seed for potentially new logo
 };
 
 export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier' | 'Customer' | 'Bank' | 'Expense' | 'Income' | 'Asset' | 'Liability' | 'Equity';
@@ -217,3 +221,4 @@ export interface PurchaseOrder {
   updatedAt?: Date;
   receivedItems?: PurchaseItem[]; // To track what's been received if partial
 }
+
