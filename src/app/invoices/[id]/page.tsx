@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Send, Download, Edit, Box } from 'lucide-react';
+import { ArrowLeft, Printer, Send, Download, Edit, Box, User } from 'lucide-react';
 import type { Invoice, SaleItem } from '@/types';
 import { mockInvoices } from '@/lib/mockData'; 
 import { format } from 'date-fns';
@@ -105,8 +105,12 @@ export default function InvoiceDetailPage() {
           <div className="grid md:grid-cols-2 gap-6 mb-8">
             <div>
               <h3 className="text-lg font-semibold mb-2">Bill To:</h3>
-              <p className="font-medium">{invoice.customer.name}</p>
-              {invoice.customer.address && <p className="text-sm text-muted-foreground">{invoice.customer.address}</p>}
+              <Link href={`/ledger-accounts/${invoice.customer.id}`} passHref>
+                <Button variant="link" className="p-0 h-auto text-base font-medium text-primary hover:underline">
+                  <User className="mr-2 h-4 w-4" />{invoice.customer.name}
+                </Button>
+              </Link>
+              {invoice.customer.address && <p className="text-sm text-muted-foreground mt-1">{invoice.customer.address}</p>}
               {invoice.customer.email && <p className="text-sm text-muted-foreground">{invoice.customer.email}</p>}
             </div>
             <div className="text-right md:text-left">
@@ -180,3 +184,4 @@ export default function InvoiceDetailPage() {
     </div>
   );
 }
+

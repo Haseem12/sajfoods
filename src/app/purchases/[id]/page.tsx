@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Edit, ShoppingBag, CalendarDays, DollarSign, Info, Hash, Truck, AlertCircle, CheckCircle2, Box } from 'lucide-react';
+import { ArrowLeft, Printer, Edit, ShoppingBag, CalendarDays, DollarSign, Info, Hash, Truck, AlertCircle, CheckCircle2, Box, User } from 'lucide-react';
 import type { PurchaseOrder, PurchaseItem } from '@/types';
 import { mockPurchaseOrders, defaultCompanyDetails } from '@/lib/mockData'; 
 import { format } from 'date-fns';
@@ -111,7 +111,11 @@ export default function PurchaseOrderDetailPage() {
           <div className="grid md:grid-cols-2 gap-6 mb-8">
             <div>
               <h3 className="text-lg font-semibold mb-2 text-primary">Supplier Details:</h3>
-              <p className="font-medium">{purchaseOrder.supplier.name}</p>
+              <Link href={`/ledger-accounts/${purchaseOrder.supplier.id}`} passHref>
+                <Button variant="link" className="p-0 h-auto text-base font-medium text-primary hover:underline">
+                 <User className="mr-2 h-4 w-4" /> {purchaseOrder.supplier.name}
+                </Button>
+              </Link>
             </div>
             <div className="text-right md:text-left">
               <p><span className="font-semibold">Order Date:</span> {format(new Date(purchaseOrder.orderDate), 'PPP')}</p>
@@ -184,3 +188,4 @@ export default function PurchaseOrderDetailPage() {
     </div>
   );
 }
+
