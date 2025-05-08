@@ -1,4 +1,5 @@
 
+
 export interface Product {
   id: string;
   name: string;
@@ -81,3 +82,24 @@ export const defaultCompanyDetails = {
   email: "billing@yogurtbooks.com",
   logoUrl: "/placeholder-logo.svg", // Placeholder, you might use next/image
 };
+
+export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product';
+
+export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sales Rep', 'Standard Product'];
+
+
+export interface LedgerAccount {
+  id: string;
+  accountCode: string; // e.g. B1-EX-F/DLR
+  priceLevel: string; // Derived, e.g. EX
+  zone: string; // Derived, e.g. B1
+  creditPeriod: number; // in days
+  creditLimit: number; // currency
+  name: string; // Customer or Sales Rep name
+  address: string;
+  phone: string;
+  accountType: LedgerAccountType;
+  bankDetails: string; // Could be 'Bank A', 'Bank B', or a custom typed name
+  createdAt: Date;
+  updatedAt: Date;
+}

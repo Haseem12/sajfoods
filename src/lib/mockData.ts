@@ -1,10 +1,14 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem } from '@/types';
+
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount } from '@/types';
 import { defaultCompanyDetails } from '@/types';
+import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
 const oneWeekAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
 const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
+const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.getDate());
+
 
 export const mockProducts: Product[] = [
   {
@@ -138,4 +142,32 @@ export const mockInvoices: Invoice[] = [
     companyDetails: defaultCompanyDetails,
     createdAt: oneWeekAgo,
   },
+];
+
+
+const createLedgerAccount = (id: string, accountCode: string, creditPeriod: number, creditLimit: number, name: string, address: string, phone: string, accountType: LedgerAccount['accountType'], bankDetails: string, createdAt: Date, updatedAt: Date): LedgerAccount => {
+  const { priceLevel, zone } = parseAccountCodeDetails(accountCode);
+  return {
+    id,
+    accountCode,
+    priceLevel,
+    zone,
+    creditPeriod,
+    creditLimit,
+    name,
+    address,
+    phone,
+    accountType,
+    bankDetails,
+    createdAt,
+    updatedAt,
+  };
+};
+
+export let mockLedgerAccounts: LedgerAccount[] = [
+  createLedgerAccount('ledger_1', 'B1-EX-F/DLR', 30, 10000, 'John Doe (Sales Rep)', '123 Sales St, Market City', '555-1111', 'Sales Rep', 'Main Street Bank', oneMonthAgo, oneWeekAgo),
+  createLedgerAccount('ledger_2', 'R-RETAILER-Z1/RTL', 15, 5000, 'Good Foods Retail', '456 Retail Rd, Shopsville', '555-2222', 'Premium Product', 'Commerce Bank', twoWeeksAgo, today),
+  createLedgerAccount('ledger_3', 'Z-DISTRIZ2/RTL', 45, 25000, 'Regional Distributors Inc.', '789 Supply Ave, Distro Hub', '555-3333', 'Standard Product', 'National Bank', oneWeekAgo, today),
+  createLedgerAccount('ledger_4', 'B3-Z3/DLR', 60, 15000, 'Yogurt Land Dealer', '101 Dairy Dr, Zone 3 City', '555-4444', 'Sales Rep', 'Local Credit Union', today, today),
+  createLedgerAccount('ledger_5', 'AZ-Z1/DISTRI', 30, 20000, 'Arizona Best Distribution', '202 Desert Way, AZ Town', '555-5555', 'Standard Product', 'State Bank of AZ', oneMonthAgo, today),
 ];

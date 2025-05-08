@@ -1,0 +1,200 @@
+
+"use client";
+
+import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import type { LedgerAccount, LedgerAccountType } from '@/types';
+import { ledgerAccountTypes, mockLedgerAccounts } from '@/lib/mockData'; // Import mockLedgerAccounts for adding/updating
+import { parseAccountCodeDetails } from '@/lib/utils'; // Import the parsing utility
+
+
+interface LedgerAccountFormProps {
+  account?: LedgerAccount; // For editing existing account
+  onSave: (account: LedgerAccount) => void;
+}
+
+export default function LedgerAccountForm({ account, onSave }: LedgerAccountFormProps) {
+  const router = useRouter();
+  const { toast } = useToast();
+  
+  const [formData, setFormData] = useState<Partial<LedgerAccount>>({
+    name: account?.name || '',
+    accountCode: account?.accountCode || '',
+    creditPeriod: account?.creditPeriod || 0,
+    creditLimit: account?.creditLimit || 0,
+    address: account?.address || '',
+    phone: account?.phone || '',
+    accountType: account?.accountType || ledgerAccountTypes[0],
+    bankDetails: account?.bankDetails || '',
+  });
+
+  const [derivedPriceLevel, setDerivedPriceLevel] = useState(account?.priceLevel || 'N/A');
+  const [derivedZone, setDerivedZone] = useState(account?.zone || 'N/A');
+  const [isLoading, setIsLoading] = useState(false);
+
+  const updateDerivedFields = useCallback((code: string) => {
+    const { priceLevel, zone } = parseAccountCodeDetails(code);
+    setDerivedPriceLevel(priceLevel);
+    setDerivedZone(zone);
+  }, []);
+
+  useEffect(() => {
+    if (account?.accountCode) {
+      updateDerivedFields(account.accountCode);
+    }
+  }, [account, updateDerivedFields]);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    let processedValue: string | number = value;
+    if (name === 'creditPeriod' || name === 'creditLimit') {
+      processedValue = parseFloat(value) || 0;
+    }
+    
+    setFormData(prev => ({ ...prev, [name]: processedValue }));
+
+    if (name === 'accountCode') {
+      updateDerivedFields(value);
+    }
+  };
+
+  const handleAccountTypeChange = (value: LedgerAccountType) => {
+    setFormData(prev => ({ ...prev, accountType: value }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsLoading(true);
+
+    if (!formData.name || !formData.accountCode || !formData.accountType) {
+      toast({
+        title: "Missing Information",
+        description: "Please fill in Name, Account Code, and Account Type.",
+        variant: "destructive",
+      });
+      setIsLoading(false);
+      return;
+    }
+    
+    const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
+
+    const newOrUpdatedAccount: LedgerAccount = {
+      id: account?.id || `ledger_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`, // Generate new ID if creating
+      ...formData,
+      name: formData.name!,
+      accountCode: formData.accountCode!,
+      priceLevel,
+      zone,
+      creditPeriod: formData.creditPeriod || 0,
+      creditLimit: formData.creditLimit || 0,
+      address: formData.address || '',
+      phone: formData.phone || '',
+      accountType: formData.accountType!,
+      bankDetails: formData.bankDetails || '',
+      createdAt: account?.createdAt || new Date(),
+      updatedAt: new Date(),
+    };
+
+    onSave(newOrUpdatedAccount); // Call the onSave prop which handles mockData update
+    
+    toast({
+      title: account ? "Account Updated" : "Account Created",
+      description: `Ledger account "${newOrUpdatedAccount.name}" has been successfully ${account ? 'updated' : 'created'}.`,
+    });
+    router.push('/ledger-accounts'); // Navigate back to the list page
+    setIsLoading(false);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Account Information</CardTitle>
+          <CardDescription>
+            {account ? 'Edit the details of this ledger account.' : 'Enter the details for the new ledger account.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-6">
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid gap-3">
+              <Label htmlFor="name">Name <span className="text-destructive">*</span></Label>
+              <Input id="name" name="name" value={formData.name} onChange={handleInputChange} required />
+            </div>
+            <div className="grid gap-3">
+              <Label htmlFor="accountCode">Account Code <span className="text-destructive">*</span></Label>
+              <Input id="accountCode" name="accountCode" value={formData.accountCode} onChange={handleInputChange} required />
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid gap-3">
+              <Label>Derived Price Level</Label>
+              <Input value={derivedPriceLevel} readOnly disabled className="bg-muted/50" />
+            </div>
+            <div className="grid gap-3">
+              <Label>Derived Zone</Label>
+              <Input value={derivedZone} readOnly disabled className="bg-muted/50" />
+            </div>
+          </div>
+          
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid gap-3">
+              <Label htmlFor="accountType">Account Type <span className="text-destructive">*</span></Label>
+              <Select name="accountType" onValueChange={handleAccountTypeChange} value={formData.accountType} required>
+                <SelectTrigger id="accountType" aria-label="Select account type">
+                  <SelectValue placeholder="Select account type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ledgerAccountTypes.map(type => (
+                    <SelectItem key={type} value={type}>{type}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+             <div className="grid gap-3">
+              <Label htmlFor="phone">Phone</Label>
+              <Input id="phone" name="phone" type="tel" value={formData.phone} onChange={handleInputChange} />
+            </div>
+          </div>
+
+          <div className="grid gap-3">
+            <Label htmlFor="address">Address</Label>
+            <Textarea id="address" name="address" value={formData.address} onChange={handleInputChange} className="min-h-24" />
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid gap-3">
+              <Label htmlFor="creditPeriod">Credit Period (days)</Label>
+              <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod} onChange={handleInputChange} />
+            </div>
+            <div className="grid gap-3">
+              <Label htmlFor="creditLimit">Credit Limit ($)</Label>
+              <Input id="creditLimit" name="creditLimit" type="number" step="0.01" value={formData.creditLimit} onChange={handleInputChange} />
+            </div>
+          </div>
+
+          <div className="grid gap-3">
+            <Label htmlFor="bankDetails">Bank Details</Label>
+            <Input id="bankDetails" name="bankDetails" placeholder="e.g., Main Street Bank, Chase, or Type bank name" value={formData.bankDetails} onChange={handleInputChange} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex items-center justify-end gap-2">
+        <Button type="button" variant="outline" onClick={() => router.push('/ledger-accounts')} disabled={isLoading}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={isLoading}>
+          {isLoading ? (account ? 'Updating...' : 'Creating...') : (account ? 'Save Changes' : 'Create Account')}
+        </Button>
+      </div>
+    </form>
+  );
+}
