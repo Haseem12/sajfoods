@@ -1,0 +1,141 @@
+
+import type { Product, Customer, Sale, Invoice, SaleItem } from '@/types';
+import { defaultCompanyDetails } from '@/types';
+
+const today = new Date();
+const oneWeekAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7);
+const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
+
+export const mockProducts: Product[] = [
+  {
+    id: 'prod_1',
+    name: 'Classic Vanilla Yogurt',
+    description: 'Rich and creamy vanilla flavored yogurt.',
+    price: 2.99,
+    category: 'Greek Yogurt',
+    sku: 'VAN001',
+    stock: 150,
+    imageUrl: 'https://picsum.photos/seed/vanilla/200/200',
+    createdAt: twoWeeksAgo,
+    updatedAt: oneWeekAgo,
+  },
+  {
+    id: 'prod_2',
+    name: 'Strawberry Bliss Yogurt',
+    description: 'Sweet strawberries blended into smooth yogurt.',
+    price: 3.49,
+    category: 'Fruit Yogurt',
+    sku: 'STR002',
+    stock: 200,
+    imageUrl: 'https://picsum.photos/seed/strawberry/200/200',
+    createdAt: twoWeeksAgo,
+    updatedAt: today,
+  },
+  {
+    id: 'prod_3',
+    name: 'Plain Natural Yogurt',
+    description: 'Unsweetened, natural yogurt, perfect for toppings.',
+    price: 2.49,
+    category: 'Plain Yogurt',
+    sku: 'PLN003',
+    stock: 120,
+    imageUrl: 'https://picsum.photos/seed/plain/200/200',
+    createdAt: oneWeekAgo,
+    updatedAt: oneWeekAgo,
+  },
+  {
+    id: 'prod_4',
+    name: 'Blueberry Burst Drinking Yogurt',
+    description: 'Refreshing blueberry flavored drinking yogurt.',
+    price: 1.99,
+    category: 'Drinking Yogurt',
+    sku: 'BLU004',
+    stock: 300,
+    createdAt: today,
+    updatedAt: today,
+  },
+];
+
+export const mockCustomers: Customer[] = [
+  {
+    id: 'cust_1',
+    name: 'Alice Wonderland',
+    email: 'alice@example.com',
+    phone: '555-0101',
+    address: '123 Rabbit Hole Lane',
+    createdAt: twoWeeksAgo,
+  },
+  {
+    id: 'cust_2',
+    name: 'Bob The Builder',
+    email: 'bob@example.com',
+    phone: '555-0102',
+    address: '456 Fixit Ave',
+    createdAt: oneWeekAgo,
+  },
+  {
+    id: 'cust_3',
+    name: 'Charlie Brown',
+    email: 'charlie@example.com',
+    phone: '555-0103',
+    createdAt: today,
+  },
+];
+
+const saleItems1: SaleItem[] = [
+  { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 2, unitPrice: 2.99, totalPrice: 5.98 },
+  { productId: 'prod_2', productName: 'Strawberry Bliss Yogurt', quantity: 1, unitPrice: 3.49, totalPrice: 3.49 },
+];
+
+const saleItems2: SaleItem[] = [
+  { productId: 'prod_3', productName: 'Plain Natural Yogurt', quantity: 5, unitPrice: 2.49, totalPrice: 12.45 },
+];
+
+export const mockSales: Sale[] = [
+  {
+    id: 'sale_1',
+    saleDate: oneWeekAgo,
+    customerId: 'cust_1',
+    customerName: 'Alice Wonderland',
+    items: saleItems1,
+    subTotal: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
+    totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0), // Assuming no tax/discount for simplicity
+    paymentMethod: 'Card',
+    status: 'Completed',
+    createdAt: oneWeekAgo,
+  },
+  {
+    id: 'sale_2',
+    saleDate: today,
+    customerId: 'cust_2',
+    customerName: 'Bob The Builder',
+    items: saleItems2,
+    subTotal: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
+    totalAmount: saleItems2.reduce((sum, item) => sum + item.totalPrice, 0),
+    paymentMethod: 'Cash',
+    status: 'Pending',
+    createdAt: today,
+  },
+];
+
+export const mockInvoices: Invoice[] = [
+  {
+    id: 'inv_1',
+    saleId: 'sale_1',
+    invoiceNumber: 'INV-2024-001',
+    issueDate: oneWeekAgo,
+    dueDate: new Date(oneWeekAgo.getTime() + 15 * 24 * 60 * 60 * 1000), // Due in 15 days
+    customer: {
+      id: mockCustomers[0].id,
+      name: mockCustomers[0].name,
+      email: mockCustomers[0].email,
+      address: mockCustomers[0].address,
+    },
+    items: saleItems1,
+    subTotal: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
+    totalAmount: saleItems1.reduce((sum, item) => sum + item.totalPrice, 0),
+    status: 'Sent',
+    companyDetails: defaultCompanyDetails,
+    createdAt: oneWeekAgo,
+  },
+];

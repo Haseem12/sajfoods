@@ -1,0 +1,54 @@
+
+"use client";
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Sidebar,
+  SidebarHeader,
+  SidebarContent,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarMenuButton,
+} from '@/components/ui/sidebar';
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import Logo from './Logo';
+
+const navItems = [
+  { href: '/', label: 'Dashboard', icon: LayoutGrid },
+  { href: '/sales', label: 'Sales', icon: ShoppingCart },
+  { href: '/invoices', label: 'Invoices', icon: FileText },
+  { href: '/products', label: 'Products', icon: Package },
+];
+
+export default function AppSidebar() {
+  const pathname = usePathname();
+
+  return (
+    <Sidebar collapsible="icon" side="left" className="border-r">
+      <SidebarHeader className="p-4">
+        <Logo />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarMenu>
+          {navItems.map((item) => (
+            <SidebarMenuItem key={item.href}>
+              <Link href={item.href} passHref legacyBehavior>
+                <SidebarMenuButton
+                  asChild
+                  isActive={pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))}
+                  tooltip={item.label}
+                >
+                  <a>
+                    <item.icon />
+                    <span>{item.label}</span>
+                  </a>
+                </SidebarMenuButton>
+              </Link>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
