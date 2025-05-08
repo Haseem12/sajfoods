@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -13,13 +14,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; 
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
-import { mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
+import { mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices, mockProducts } from '@/lib/mockData'; // Import mockProducts
 import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { useCollectionData } from 'react-firebase-hooks/firestore';
 import { collection, doc, setDoc, writeBatch, WriteBatch, CollectionReference } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { cn } from "@/lib/utils";
@@ -57,13 +57,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const [activeTab, setActiveTab] = useState("customer-products");
 
-  // Fetch products from Firebase with explicit type
-  const [productsData, productsLoading, productsError] = useCollectionData<Product>(
-    collection(db, "products") as CollectionReference<Product>
-  );
-  const [ledgerAccountsData, ledgerAccountsLoading, ledgerAccountsError] = useCollectionData<LedgerAccount>(
-    collection(db, "ledgerAccounts") as CollectionReference<LedgerAccount>
-  );
+  // Use mock data for products and ledger accounts for form population
+  const productsData = mockProducts;
+  const ledgerAccountsData = mockLedgerAccounts;
+  const productsLoading = false; // Mock data is loaded synchronously
+  const productsError = null;
+  const ledgerAccountsLoading = false; // Mock data is loaded synchronously
+  const ledgerAccountsError = null;
 
 
   useEffect(() => {
@@ -186,9 +186,17 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         unitOfMeasure: product.unitOfMeasure,
       });
 
-      if (!existingSale) {
+      // If still saving to Firebase, update stock in Firebase
+      // Otherwise, if fully reverting to mock, update mockProducts stock
+      if (!existingSale) { 
         const productRef = doc(db, "products", product.id);
         batch.update(productRef, { stock: product.stock - (item.quantity || 0) });
+        
+        // Also update mockProducts stock if we want mock data to reflect changes during session
+        const mockProductIndex = mockProducts.findIndex(p => p.id === product.id);
+        if (mockProductIndex !== -1) {
+          mockProducts[mockProductIndex].stock -= (item.quantity || 0);
+        }
       }
     }
     
@@ -251,7 +259,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
     try {
       await batch.commit();
-      onSave(newSale, newInvoice.id);
+      onSave(newSale, newInvoice.id); // This onSave prop likely updates mockSales if that's what NewSalePage does
       toast({
         title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
         description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
@@ -492,3 +500,4 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </Tabs>
   );
 }
+
