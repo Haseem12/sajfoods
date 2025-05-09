@@ -1,3 +1,4 @@
+
 "use client";
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers } from 'lucide-react';
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
@@ -18,6 +19,7 @@ const navItems = [
   { href: '/sales', label: 'Sales', icon: ShoppingCart },
   { href: '/invoices', label: 'Invoices', icon: FileText },
   { href: '/receipts', label: 'Receipts', icon: ReceiptText },
+  { href: '/receipts/activity-log', label: 'Receipt Log', icon: ListChecks },
   { href: '/purchases', label: 'Purchases', icon: ClipboardList },
   { href: '/products', label: 'Products', icon: Package },
   { href: '/products/stock-management', label: 'Product Stock', icon: Layers },
@@ -56,3 +58,4 @@ export default function AppSidebar() {
     </Sidebar>
   );
 }
+
