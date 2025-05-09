@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,41 +11,41 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Edit, Send, Printer, Trash2 } from 'lucide-react';
 import type { Invoice } from '@/types';
-import { mockInvoices } from '@/lib/mockData';
+import { mockInvoices, mockLedgerAccounts } from '@/lib/mockData'; // Use mockInvoices
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
-import { doc, deleteDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { useCollectionData } from 'react-firebase-hooks/firestore';
-import { collection } from 'firebase/firestore';
-
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const { toast } = useToast();
-
-  const [invoicesData, loading, error] = useCollectionData(collection(db, "invoices"));
+  const [isLoading, setIsLoading] = useState(true); // Added loading state
 
   useEffect(() => {
-    if (invoicesData) {
-      // Ensure all invoices have a customer name, even if fetched from Firebase where it might be just an ID
-      const populatedInvoices = invoicesData.map(inv => ({
-        ...inv,
-        customer: {
-          ...inv.customer,
-          name: inv.customer.name || 'Unknown Customer' // Fallback for safety
-        }
-      }));
-      setInvoices(populatedInvoices as Invoice[]);
-    }
-  }, [invoicesData]);
+    // Populate ledgerAccountName for invoices if missing (for mock data consistency)
+    const populatedInvoices = mockInvoices.map(inv => {
+      if (!inv.customer.name && inv.customer.id) {
+        const customerAccount = mockLedgerAccounts.find(acc => acc.id === inv.customer.id);
+        return {
+          ...inv,
+          customer: {
+            ...inv.customer,
+            name: customerAccount?.name || 'Unknown Customer'
+          }
+        };
+      }
+      return inv;
+    });
+    setInvoices(populatedInvoices);
+    setIsLoading(false); // Set loading to false after data is processed
+  }, []); // Run once on mount
 
-  const filteredInvoices = invoices.filter(invoice =>
-    invoice.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    invoice.customer.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    invoice.status.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredInvoices = useMemo(() =>
+    invoices.filter(invoice =>
+      invoice.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (invoice.customer.name && invoice.customer.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      invoice.status.toLowerCase().includes(searchTerm.toLowerCase())
+    ), [invoices, searchTerm]);
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(event.target.value);
@@ -66,34 +66,29 @@ export default function InvoicesPage() {
     }
   };
 
-  const handleDeleteInvoice = async (invoiceId: string) => {
+  const handleDeleteInvoice = (invoiceId: string) => {
     const invoiceToDelete = invoices.find(inv => inv.id === invoiceId);
-    try {
-      await deleteDoc(doc(db, "invoices", invoiceId));
-      toast({
-        title: "Invoice Deleted",
-        description: `Invoice "${invoiceToDelete?.invoiceNumber}" has been successfully deleted.`,
-      });
-      // The useCollectionData hook will automatically update the local state
-    } catch (error) {
-      console.error("Error deleting invoice: ", error);
-      toast({
-        title: "Error Deleting Invoice",
-        description: "There was an issue deleting the invoice. Please try again.",
-        variant: "destructive",
-      });
-    }
+    // For mock data, filter out the invoice from the local state and the global mockInvoices array
+    const updatedMockInvoices = mockInvoices.filter(inv => inv.id !== invoiceId);
+    // This direct mutation of mockInvoices is for demo purposes. 
+    // In a real app, this array would be managed by a state management solution or fetched fresh.
+    mockInvoices.length = 0; // Clear the array
+    mockInvoices.push(...updatedMockInvoices); // Repopulate with the filtered list
+
+    setInvoices(prevInvoices => prevInvoices.filter(inv => inv.id !== invoiceId));
+    
+    toast({
+      title: "Invoice Deleted (Mock)",
+      description: `Invoice "${invoiceToDelete?.invoiceNumber}" has been removed from the list.`,
+    });
   };
 
 
-  if (loading) {
+  if (isLoading) { // Changed from 'loading' to 'isLoading'
     return <div className="flex items-center justify-center h-full"><p>Loading invoices...</p></div>;
   }
 
-  if (error) {
-    return <div className="flex flex-col items-center justify-center h-full"><p className="text-destructive">Error loading invoices: {error.message}</p><Button onClick={() => window.location.reload()}>Try Again</Button></div>;
-  }
-
+  // Removed Firebase error handling as we are using mock data
 
   return (
     <div className="flex flex-col h-full">

@@ -1,6 +1,10 @@
 
 "use client";
 
+// Removed Firebase imports as we are using mock data for this form
+// import { useCollectionData } from 'react-firebase-hooks/firestore';
+// import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
+// import { db } from '@/lib/firebase';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -15,7 +19,7 @@ import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Invoice, SaleItem, Product, LedgerAccount, UnitOfMeasure } from '@/types';
 import { defaultCompanyDetails } from '@/types';
-import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockInvoices } from '@/lib/mockData';
+import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockInvoices } from '@/lib/mockData'; // Use mockLedgerAccounts and mockInvoices
 import { format } from 'date-fns';
 
 interface InvoiceFormProps {
@@ -43,6 +47,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
   const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingInvoice?.items.map(item => ({...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure})) || [newEmptyItem()]);
   
   const [notes, setNotes] = useState(existingInvoice?.notes || '');
+  // Removed Firebase ledgerAccounts fetching, will use mockLedgerAccounts directly
   const [discountAmount, setDiscountAmount] = useState(existingInvoice?.discountAmount || 0);
   const TAX_RATE = 0.075; 
 
@@ -51,7 +56,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
 
   useEffect(() => {
     if (selectedCustomerId) {
-      const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId);
+      const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId); // Use mockLedgerAccounts
       setSelectedCustomer(customer || null);
     } else {
       setSelectedCustomer(null);
@@ -60,7 +65,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
-    const customer = mockLedgerAccounts.find(c => c.id === customerId);
+    const customer = mockLedgerAccounts.find(c => c.id === customerId); // Use mockLedgerAccounts
     if (customer) {
       setSelectedCustomer(customer);
       setItems(prevItems => prevItems.map(item => {
@@ -151,7 +156,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
     });
 
     const newInvoice: Invoice = {
-      id: existingInvoice?.id || `inv_${Date.now()}`,
+      id: existingInvoice?.id || `inv_${Date.now()}_${Math.random().toString(36).substring(2,7)}`, // Ensure unique ID for new invoices
       invoiceNumber,
       issueDate,
       dueDate,
@@ -171,9 +176,10 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       notes,
       companyDetails: defaultCompanyDetails,
       createdAt: existingInvoice?.createdAt || new Date(),
+      updatedAt: new Date(), // Ensure updatedAt is set
     };
 
-    onSave(newInvoice);
+    onSave(newInvoice); // Call the onSave prop passed from parent (NewInvoicePage or EditInvoicePage)
     
     toast({
       title: existingInvoice ? "Invoice Updated" : "Invoice Created",

@@ -1,23 +1,31 @@
 
 "use client";
 
+// Removed Firebase imports as we are using mock data for this page.
+// import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
+// import { db } from '@/lib/firebase';
+// import { useRouter } from 'next/navigation'; // useRouter is available from SaleForm
 import React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import InvoiceForm from '../InvoiceForm'; // Import the new InvoiceForm
+import InvoiceForm from '../InvoiceForm'; 
 import type { Invoice } from '@/types';
-import { mockInvoices } from '@/lib/mockData'; // Import for potentially saving
+import { mockInvoices } from '@/lib/mockData'; // Import mockInvoices for saving
 
 export default function NewInvoicePage() {
   
   const handleSaveNewInvoice = (invoice: Invoice) => {
-    // This is where you'd typically make an API call.
     // For mock data, we'll add to the array.
-    // Note: This change is not persistent across page reloads for mock data.
-    mockInvoices.push(invoice);
-    console.log("New invoice added (mock):", invoice);
-    // The InvoiceForm will handle toast and redirection.
+    // This change is not persistent across page reloads for mock data.
+    const existingInvoiceIndex = mockInvoices.findIndex(inv => inv.id === invoice.id);
+    if (existingInvoiceIndex > -1) {
+      mockInvoices[existingInvoiceIndex] = invoice; // Update if ID somehow already exists
+    } else {
+      mockInvoices.push(invoice);
+    }
+    console.log("New invoice added/updated (mock):", invoice);
+    // The InvoiceForm will handle toast and redirection via its onSave prop.
   };
 
   return (
