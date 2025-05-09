@@ -10,8 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import type { Receipt, LedgerAccount, ReceiptPaymentMethod } from '@/types';
-import { receiptPaymentMethods } from '@/types';
+import type { Receipt, LedgerAccount, ReceiptPaymentMethod, BankName } from '@/types';
+import { receiptPaymentMethods, bankNames } from '@/types';
 import { mockLedgerAccounts, mockReceipts } from '@/lib/mockData';
 import { DatePickerComponent } from "@/components/ui/date-picker"; // Use shared DatePicker
 import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
@@ -37,6 +37,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
   const [paymentMethod, setPaymentMethod] = useState<ReceiptPaymentMethod | undefined>(
     existingReceipt?.paymentMethod || receiptPaymentMethods[0]
   );
+  const [selectedBankName, setSelectedBankName] = useState<BankName | undefined>(existingReceipt?.bankName);
   const [referenceNumber, setReferenceNumber] = useState(existingReceipt?.referenceNumber || '');
   const [notes, setNotes] = useState(existingReceipt?.notes || '');
   const [isLoading, setIsLoading] = useState(false);
@@ -88,6 +89,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
       setIsLoading(false);
       return;
     }
+    // Bank name is optional, so no validation needed here unless specified otherwise
 
     const newOrUpdatedReceipt: Receipt = {
       id: existingReceipt?.id || `rcpt_${Date.now()}`,
@@ -97,6 +99,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
       ledgerAccountName: selectedAccount.name,
       amountReceived,
       paymentMethod,
+      bankName: selectedBankName,
       referenceNumber,
       notes,
       createdAt: existingReceipt?.createdAt || new Date(),
@@ -186,14 +189,28 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
               </Select>
             </div>
             <div>
-              <Label htmlFor="referenceNumber">Reference Number (Optional)</Label>
-              <Input
-                id="referenceNumber"
-                value={referenceNumber}
-                onChange={e => setReferenceNumber(e.target.value)}
-                placeholder="e.g., Cheque no., Transfer ID"
-              />
+              <Label htmlFor="bankName">Bank (Optional)</Label>
+              <Select onValueChange={(value: BankName) => setSelectedBankName(value)} value={selectedBankName}>
+                <SelectTrigger id="bankName">
+                  <SelectValue placeholder="Select bank" />
+                </SelectTrigger>
+                <SelectContent>
+                  {bankNames.map(bank => (
+                    <SelectItem key={bank} value={bank}>{bank}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
+          </div>
+          
+          <div>
+            <Label htmlFor="referenceNumber">Reference Number (Optional)</Label>
+            <Input
+              id="referenceNumber"
+              value={referenceNumber}
+              onChange={e => setReferenceNumber(e.target.value)}
+              placeholder="e.g., Cheque no., Transfer ID"
+            />
           </div>
           
           <div>

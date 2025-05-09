@@ -1,6 +1,6 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions } from '@/types';
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory, BankName } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions, bankNames } from '@/types';
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -327,6 +327,7 @@ export let mockReceipts: Receipt[] = [
     ledgerAccountName: 'Good Foods Retail',
     amountReceived: 5000.00, // NGN
     paymentMethod: 'Transfer',
+    bankName: 'Access Bank',
     referenceNumber: 'TRN_AB123XYZ',
     notes: 'Part payment for INV-2024-001',
     createdAt: threeDaysAgo,
@@ -340,6 +341,7 @@ export let mockReceipts: Receipt[] = [
     ledgerAccountName: 'Regional Distributors Inc.',
     amountReceived: 10000.00, // NGN
     paymentMethod: 'Cheque',
+    bankName: 'GT Bank',
     referenceNumber: 'CHQ_98765',
     notes: 'Advance payment',
     createdAt: today,

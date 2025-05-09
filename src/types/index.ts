@@ -191,6 +191,19 @@ export interface LedgerAccount {
 export type ReceiptPaymentMethod = 'Cash' | 'Card' | 'Transfer' | 'Online' | 'Cheque';
 export const receiptPaymentMethods: ReceiptPaymentMethod[] = ['Cash', 'Card', 'Transfer', 'Online', 'Cheque'];
 
+export type BankName = 
+  | 'Access Bank' | 'FCMB' | 'Fidelity Bank' | 'First Bank' | 'GT Bank' 
+  | 'Jaiz Bank' | 'Jaiz Premium' | 'Money Point' | 'M.P Abuja' | 'M.P Adarji' 
+  | 'M.P Bauchi' | 'M.P Isah' | 'M.P Isah 2' | 'M.P Kano' | 'M.P Lawal' 
+  | 'M.P Nura' | 'M.P Ondo/Akure' | 'Other';
+
+export const bankNames: BankName[] = [
+  'Access Bank', 'FCMB', 'Fidelity Bank', 'First Bank', 'GT Bank',
+  'Jaiz Bank', 'Jaiz Premium', 'Money Point', 'M.P Abuja', 'M.P Adarji',
+  'M.P Bauchi', 'M.P Isah', 'M.P Isah 2', 'M.P Kano', 'M.P Lawal',
+  'M.P Nura', 'M.P Ondo/Akure', 'Other'
+];
+
 export interface Receipt {
   id: string;
   receiptNumber: string;
@@ -199,6 +212,7 @@ export interface Receipt {
   ledgerAccountName: string; // Denormalized for easier display
   amountReceived: number; // Amount in NGN
   paymentMethod: ReceiptPaymentMethod;
+  bankName?: BankName; // Optional bank name
   referenceNumber?: string; // e.g., Cheque number, transfer ID
   notes?: string;
   // invoiceIds?: string[]; // Optional: For linking to specific paid invoices

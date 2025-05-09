@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, ClipboardList, Hash, Info, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, ClipboardList, Hash, Info, AlertCircle, Home } from 'lucide-react'; // Added Home for Bank
 import type { Receipt } from '@/types';
 import { mockReceipts, mockLedgerAccounts } from '@/lib/mockData';
 import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
@@ -130,6 +130,9 @@ export default function ReceiptDetailPage() {
             <InfoItem icon={Banknote} label="Amount Received" value={formatCurrency(receipt.amountReceived)} className="font-semibold text-lg text-green-600" />
             <InfoItem icon={ClipboardList} label="Payment Method" value={receipt.paymentMethod} />
           </div>
+           {receipt.bankName && (
+            <InfoItem icon={Home} label="Bank" value={receipt.bankName} fullWidth />
+          )}
           {receipt.referenceNumber && (
             <InfoItem icon={Hash} label="Reference #" value={receipt.referenceNumber} fullWidth />
           )}
