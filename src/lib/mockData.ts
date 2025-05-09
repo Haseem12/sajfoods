@@ -1,6 +1,6 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory, BankName } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions, bankNames } from '@/types';
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory, BankName, CreditNote, CreditNoteReason } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions, bankNames, creditNoteReasons } from '@/types';
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -8,6 +8,7 @@ const oneWeekAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate
 const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
 const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.getDate());
 const threeDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
+const fiveDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 5);
 
 
 // Mock Data for Finished Goods (Products)
@@ -389,6 +390,35 @@ export let mockPurchaseOrders: PurchaseOrder[] = [
     subTotal: purchaseItems2.reduce((sum, item) => sum + item.totalCost, 0),
     totalCost: purchaseItems2.reduce((sum, item) => sum + item.totalCost, 0),
     status: 'Draft',
+    createdAt: threeDaysAgo,
+    updatedAt: threeDaysAgo,
+  },
+];
+
+
+export let mockCreditNotes: CreditNote[] = [
+  {
+    id: 'cn_1',
+    creditNoteNumber: 'CN-2024-001',
+    creditNoteDate: fiveDaysAgo,
+    ledgerAccountId: 'ledger_1', // John Doe (Sales Rep)
+    ledgerAccountName: 'John Doe (Sales Rep)',
+    amount: 15000.00, // NGN
+    reason: 'Travel Expense Reimbursement',
+    description: 'Reimbursement for travel to Kano for sales meeting.',
+    createdAt: fiveDaysAgo,
+    updatedAt: fiveDaysAgo,
+  },
+  {
+    id: 'cn_2',
+    creditNoteNumber: 'CN-2024-002',
+    creditNoteDate: threeDaysAgo,
+    ledgerAccountId: 'ledger_2', // Good Foods Retail
+    ledgerAccountName: 'Good Foods Retail',
+    amount: 3200.00, // NGN
+    reason: 'Returned Goods',
+    description: 'Credit for 2 units of Classic Vanilla Yogurt returned ( INV-2024-001).',
+    relatedInvoiceId: 'inv_1',
     createdAt: threeDaysAgo,
     updatedAt: threeDaysAgo,
   },

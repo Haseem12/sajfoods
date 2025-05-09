@@ -10,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks } from 'lucide-react';
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen } from 'lucide-react'; // Added NotebookPen for Credit Notes
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
@@ -20,6 +20,7 @@ const navItems = [
   { href: '/invoices', label: 'Invoices', icon: FileText },
   { href: '/receipts', label: 'Receipts', icon: ReceiptText },
   { href: '/receipts/activity-log', label: 'Receipt Log', icon: ListChecks },
+  { href: '/credit-notes', label: 'Credit Notes', icon: NotebookPen },
   { href: '/purchases', label: 'Purchases', icon: ClipboardList },
   { href: '/products', label: 'Products', icon: Package },
   { href: '/products/stock-management', label: 'Product Stock', icon: Layers },
@@ -58,4 +59,3 @@ export default function AppSidebar() {
     </Sidebar>
   );
 }
-

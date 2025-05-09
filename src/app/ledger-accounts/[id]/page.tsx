@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -6,24 +7,24 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Map, Tag, Eye, ListFilter, AlertCircle, TrendingUp, TrendingDown } from 'lucide-react';
-import type { LedgerAccount, Invoice, Receipt } from '@/types';
-import { mockLedgerAccounts, mockInvoices, mockReceipts } from '@/lib/mockData';
+import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Map, Tag, Eye, ListFilter, AlertCircle, TrendingUp, TrendingDown, NotebookPen } from 'lucide-react';
+import type { LedgerAccount, Invoice, Receipt, CreditNote } from '@/types';
+import { mockLedgerAccounts, mockInvoices, mockReceipts, mockCreditNotes } from '@/lib/mockData';
 import { format } from 'date-fns';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { getLedgerAccountOutstandingBalance as fetchOutstandingBalance } from '@/lib/ledgerUtils'; // Renamed import
+import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
 
 interface AccountActivity {
   id: string;
   date: Date;
-  type: 'Invoice' | 'Receipt';
+  type: 'Invoice' | 'Receipt' | 'Credit Note';
   documentNumber: string;
   description: string;
-  amount: number; // Positive for invoice, positive for receipt (representing inflow to customer)
-  status?: string; // For invoice status
+  amount: number; 
+  status?: string; 
   detailsLink: string;
 }
 
@@ -38,6 +39,8 @@ export default function LedgerAccountDetailPage() {
   const [outstandingBalance, setOutstandingBalance] = useState<number>(0);
   const [totalInvoiced, setTotalInvoiced] = useState<number>(0);
   const [totalReceived, setTotalReceived] = useState<number>(0);
+  const [totalCredited, setTotalCredited] = useState<number>(0);
+
 
   const accountId = params.id as string;
 
@@ -47,7 +50,6 @@ export default function LedgerAccountDetailPage() {
       if (foundAccount) {
         setAccount(foundAccount);
 
-        // Fetch and process activities
         const relatedInvoices = mockInvoices
           .filter(inv => inv.customer.id === accountId)
           .map(inv => ({
@@ -69,21 +71,32 @@ export default function LedgerAccountDetailPage() {
             type: 'Receipt' as 'Receipt',
             documentNumber: rec.receiptNumber,
             description: `Payment via ${rec.paymentMethod}`,
-            amount: rec.amountReceived, // Amount paid by customer
+            amount: rec.amountReceived,
             detailsLink: `/receipts/${rec.id}`,
           }));
         
-        const currentTotalInvoiced = relatedInvoices
-          .filter(inv => inv.status !== 'Cancelled') // Only count non-cancelled invoices towards debt
-          .reduce((sum, inv) => sum + inv.amount, 0);
-        setTotalInvoiced(currentTotalInvoiced);
-
-        const currentTotalReceived = relatedReceipts.reduce((sum, rec) => sum + rec.amount, 0);
-        setTotalReceived(currentTotalReceived);
+        const relatedCreditNotes = mockCreditNotes
+          .filter(cn => cn.ledgerAccountId === accountId)
+          .map(cn => ({
+            id: cn.id,
+            date: new Date(cn.creditNoteDate),
+            type: 'Credit Note' as 'Credit Note',
+            documentNumber: cn.creditNoteNumber,
+            description: `${cn.reason}: ${cn.description || ''}`,
+            amount: cn.amount, // Amount credited (reduces debt)
+            detailsLink: `/credit-notes/${cn.id}`,
+          }));
         
-        setOutstandingBalance(currentTotalInvoiced - currentTotalReceived);
+        const fetchData = async () => {
+          const balanceDetails = await getLedgerAccountOutstandingBalance(accountId);
+          setTotalInvoiced(balanceDetails.totalInvoiced);
+          setTotalReceived(balanceDetails.totalReceived);
+          setTotalCredited(balanceDetails.totalCredited);
+          setOutstandingBalance(balanceDetails.balance);
+        };
+        fetchData();
 
-        const combinedActivities = [...relatedInvoices, ...relatedReceipts];
+        const combinedActivities = [...relatedInvoices, ...relatedReceipts, ...relatedCreditNotes];
         combinedActivities.sort((a, b) => b.date.getTime() - a.date.getTime()); 
         setActivities(combinedActivities);
 
@@ -112,6 +125,7 @@ export default function LedgerAccountDetailPage() {
     switch (status) {
       case 'Paid':
       case 'Received': 
+      case 'Credited': // Assuming you might add a status for credit notes if needed
         return 'default';
       case 'Sent':
       case 'Ordered': 
@@ -131,9 +145,27 @@ export default function LedgerAccountDetailPage() {
     if (index !== -1) {
       mockLedgerAccounts.splice(index, 1); 
     }
+    // Also remove related items from mock data for full cleanup in mock environment
+    // This part is specific to mock data and wouldn't exist in a real DB scenario with cascading deletes or proper relations.
+    const invoicesToRemove = mockInvoices.filter(inv => inv.customer.id === accountId).map(inv => inv.id);
+    invoicesToRemove.forEach(id => {
+        const idx = mockInvoices.findIndex(inv => inv.id === id);
+        if (idx !== -1) mockInvoices.splice(idx, 1);
+    });
+    const receiptsToRemove = mockReceipts.filter(rec => rec.ledgerAccountId === accountId).map(rec => rec.id);
+     receiptsToRemove.forEach(id => {
+        const idx = mockReceipts.findIndex(rec => rec.id === id);
+        if (idx !== -1) mockReceipts.splice(idx, 1);
+    });
+    const creditNotesToRemove = mockCreditNotes.filter(cn => cn.ledgerAccountId === accountId).map(cn => cn.id);
+    creditNotesToRemove.forEach(id => {
+        const idx = mockCreditNotes.findIndex(cn => cn.id === id);
+        if (idx !== -1) mockCreditNotes.splice(idx, 1);
+    });
+
     toast({
       title: "Ledger Account Deleted",
-      description: `Account "${account?.name}" has been removed.`,
+      description: `Account "${account?.name}" and related activities have been removed (mock).`,
     });
     router.push('/ledger-accounts');
   };
@@ -189,7 +221,7 @@ export default function LedgerAccountDetailPage() {
                 <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This action cannot be undone. This will permanently delete the ledger account
-                  &quot;{account.name}&quot;.
+                  &quot;{account.name}&quot; and related mock activities.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -241,9 +273,10 @@ export default function LedgerAccountDetailPage() {
             <CardHeader>
                 <CardTitle className="text-xl">Account Summary</CardTitle>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <SummaryItem icon={TrendingUp} label="Total Invoiced" value={formatCurrency(totalInvoiced)} valueClassName="text-blue-600" />
                 <SummaryItem icon={TrendingDown} label="Total Received" value={formatCurrency(totalReceived)} valueClassName="text-green-600" />
+                <SummaryItem icon={NotebookPen} label="Total Credited" value={formatCurrency(totalCredited)} valueClassName="text-purple-600" />
                 <div>
                     <div className="flex items-center gap-2">
                         <Banknote className="h-5 w-5 text-muted-foreground" />
@@ -259,8 +292,6 @@ export default function LedgerAccountDetailPage() {
                 </div>
             </CardContent>
           </Card>
-
-
         </CardContent>
         <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground">
           <p>This information is crucial for sales and invoicing processes.</p>
@@ -270,8 +301,7 @@ export default function LedgerAccountDetailPage() {
       <Card className="w-full shadow-lg">
         <CardHeader>
           <CardTitle>Account Activity</CardTitle>
-          <CardDescription>Recent invoices and payments for this account.</CardDescription>
-          {/* Add filter options here if needed in the future */}
+          <CardDescription>Recent invoices, payments, and credit notes for this account.</CardDescription>
         </CardHeader>
         <CardContent>
           {activities.length > 0 ? (
@@ -289,16 +319,23 @@ export default function LedgerAccountDetailPage() {
               </TableHeader>
               <TableBody>
                 {activities.map((activity) => (
-                  <TableRow key={activity.id}>
+                  <TableRow key={`${activity.type}-${activity.id}`}>
                     <TableCell>{format(activity.date, 'PP p')}</TableCell>
                     <TableCell>
-                      <Badge variant={activity.type === 'Invoice' ? 'secondary' : 'default'}>
+                      <Badge variant={
+                        activity.type === 'Invoice' ? 'secondary' : 
+                        activity.type === 'Receipt' ? 'default' :
+                        'outline' /* Credit Note */
+                      }>
                         {activity.type}
                       </Badge>
                     </TableCell>
                     <TableCell className="font-medium">{activity.documentNumber}</TableCell>
-                    <TableCell>{activity.description}</TableCell>
-                    <TableCell className={cn("text-right font-medium", activity.type === 'Invoice' ? 'text-red-600' : 'text-green-600')}>
+                    <TableCell className="max-w-xs truncate" title={activity.description}>{activity.description}</TableCell>
+                    <TableCell className={cn("text-right font-medium", 
+                      activity.type === 'Invoice' ? 'text-red-600' : 
+                      (activity.type === 'Receipt' || activity.type === 'Credit Note') ? 'text-green-600' : ''
+                    )}>
                       {activity.type === 'Invoice' ? '-' : '+'}
                       {formatCurrency(activity.amount)}
                     </TableCell>
@@ -306,7 +343,7 @@ export default function LedgerAccountDetailPage() {
                       {activity.status ? (
                         <Badge variant={getStatusBadgeVariant(activity.status)}>{activity.status}</Badge>
                       ) : (
-                        '-'
+                        activity.type === 'Credit Note' ? <Badge variant="default">Applied</Badge> : '-'
                       )}
                     </TableCell>
                     <TableCell>
@@ -363,4 +400,3 @@ const SummaryItem: React.FC<SummaryItemProps> = ({ icon: Icon, label, value, val
     <p className={cn("text-xl font-bold mt-1", valueClassName)}>{value}</p>
   </div>
 );
-

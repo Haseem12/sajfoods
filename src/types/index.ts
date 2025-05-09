@@ -215,7 +215,6 @@ export interface Receipt {
   bankName?: BankName; // Optional bank name
   referenceNumber?: string; // e.g., Cheque number, transfer ID
   notes?: string;
-  // invoiceIds?: string[]; // Optional: For linking to specific paid invoices
   createdAt: Date;
   updatedAt: Date;
 }
@@ -253,4 +252,40 @@ export interface PurchaseOrder {
   createdAt: Date;
   updatedAt?: Date;
   receivedItems?: PurchaseItem[]; // To track what's been received if partial
+}
+
+// Credit Note related types
+export type CreditNoteReason = 
+  | 'Travel Expense Reimbursement'
+  | 'Returned Goods'
+  | 'Service Credit/Discount'
+  | 'Error Correction'
+  | 'Sales Rep Commission'
+  | 'Other Expense Reimbursement'
+  | 'Write Off'
+  | 'Other';
+
+export const creditNoteReasons: CreditNoteReason[] = [
+  'Travel Expense Reimbursement',
+  'Returned Goods',
+  'Service Credit/Discount',
+  'Error Correction',
+  'Sales Rep Commission',
+  'Other Expense Reimbursement',
+  'Write Off',
+  'Other',
+];
+
+export interface CreditNote {
+  id: string;
+  creditNoteNumber: string;
+  creditNoteDate: Date;
+  ledgerAccountId: string;
+  ledgerAccountName: string; // Denormalized
+  amount: number; // Amount in NGN, always positive
+  reason: CreditNoteReason;
+  description?: string; // Detailed explanation if needed
+  relatedInvoiceId?: string; // Optional: if related to a specific invoice
+  createdAt: Date;
+  updatedAt: Date;
 }
