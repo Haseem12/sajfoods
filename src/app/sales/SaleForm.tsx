@@ -131,8 +131,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsSubmitting(true); // Use isSubmitting for form submission
-    setIsLoading(true); // Keep general isLoading for potential future async ops if any
+    setIsSubmitting(true); 
+    setIsLoading(true); 
 
     if (!selectedCustomer || !saleDate || items.some(item => !item.productId || item.quantity === undefined || item.quantity <= 0)) {
       toast({
@@ -190,8 +190,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
 
     const saleId = existingSale?.id || `sale_${Date.now()}`;
+    const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    
     const newSale: Sale = {
       id: saleId,
+      invoiceId: invoiceId, // Ensure invoiceId is part of the Sale object
       saleDate,
       customer: {
         id: selectedCustomer.id,
@@ -210,7 +213,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       updatedAt: new Date(),
     };
 
-    // Add to mockSales array
+    // Add/Update to mockSales array
     if (existingSale) {
       const saleIndex = mockSales.findIndex(s => s.id === existingSale.id);
       if (saleIndex > -1) mockSales[saleIndex] = newSale;
@@ -218,7 +221,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       mockSales.push(newSale);
     }
 
-    const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const newInvoice: Invoice = {
       id: invoiceId,
       saleId: newSale.id,
@@ -241,13 +243,14 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       notes: `Sale ID: ${newSale.id}. ${notes || ''}`,
       companyDetails: defaultCompanyDetails,
       createdAt: new Date(),
+      updatedAt: new Date(), // Added updatedAt for consistency
     };
     
-    // Add to mockInvoices array
+    // Add/Update to mockInvoices array
     if (existingSale?.invoiceId) {
       const invoiceIndex = mockInvoices.findIndex(i => i.id === existingSale.invoiceId);
       if (invoiceIndex > -1) mockInvoices[invoiceIndex] = newInvoice;
-      else mockInvoices.push(newInvoice); // If editing sale but invoice didn't exist, create it
+      else mockInvoices.push(newInvoice); 
     } else {
       mockInvoices.push(newInvoice);
     }
@@ -255,7 +258,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     onSave(newSale, newInvoice.id); 
     toast({
       title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
-      description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed (mock).`,
+      description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
     });
     router.push('/sales');
     

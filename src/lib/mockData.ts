@@ -193,6 +193,7 @@ const saleItems2: SaleItem[] = [
 export let mockSales: Sale[] = [
   {
     id: 'sale_1',
+    invoiceId: 'inv_1', // Link to invoice
     saleDate: oneWeekAgo,
     customer: {
       id: 'ledger_2', // R-RETAILER-Z1/RTL
@@ -210,6 +211,7 @@ export let mockSales: Sale[] = [
   },
   {
     id: 'sale_2',
+    invoiceId: 'inv_2', // Link to invoice
     saleDate: today,
     customer: {
       id: 'ledger_3', // Z-DISTRIZ2/RTL
@@ -251,6 +253,7 @@ export let mockInvoices: Invoice[] = [
     status: 'Paid', 
     companyDetails: defaultCompanyDetails,
     createdAt: oneWeekAgo,
+    updatedAt: oneWeekAgo,
   },
    {
     id: 'inv_2',
@@ -274,6 +277,7 @@ export let mockInvoices: Invoice[] = [
     notes: mockSales.find(s => s.id === 'sale_2')?.notes,
     companyDetails: defaultCompanyDetails,
     createdAt: today,
+    updatedAt: today,
   },
 ];
 
