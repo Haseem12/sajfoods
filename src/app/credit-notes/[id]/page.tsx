@@ -6,7 +6,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, FileText as FileTextIcon, Hash, Info, FileText } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, FileText as FileTextIcon, Hash, Info, FileText, Package } from 'lucide-react';
 import type { CreditNote } from '@/types';
 import { mockCreditNotes, mockLedgerAccounts } from '@/lib/mockData';
 import { format } from 'date-fns';
@@ -69,7 +70,7 @@ export default function CreditNoteDetailPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-4 sm:p-6 lg:p-8">
+    <div className="max-w-3xl mx-auto p-4 sm:p-6 lg:p-8">
       <div className="flex items-center justify-between mb-6">
         <Link href="/credit-notes" passHref>
           <Button variant="outline" size="icon" className="h-8 w-8">
@@ -124,6 +125,36 @@ export default function CreditNoteDetailPage() {
           )}
           {creditNote.relatedInvoiceId && (
             <InfoItem icon={Hash} label="Related Invoice #" value={creditNote.relatedInvoiceId} />
+          )}
+
+          {creditNote.reason === 'Returned Goods' && creditNote.items && creditNote.items.length > 0 && (
+            <div className="md:col-span-2 mt-4">
+              <h4 className="font-semibold mb-2 flex items-center gap-2"><Package className="h-5 w-5 text-primary" />Returned Items</h4>
+              <Card>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead className="text-center">Qty</TableHead>
+                        <TableHead className="text-right">Unit Price</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {creditNote.items.map((item, index) => (
+                        <TableRow key={index}>
+                          <TableCell>{item.productName}</TableCell>
+                          <TableCell className="text-center">{item.quantity}</TableCell>
+                          <TableCell className="text-right">{formatCurrency(item.unitPrice)}</TableCell>
+                          <TableCell className="text-right">{formatCurrency(item.totalPrice)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            </div>
           )}
         </CardContent>
         <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground">

@@ -258,6 +258,7 @@ export interface PurchaseOrder {
 export type CreditNoteReason = 
   | 'Travel Expense Reimbursement'
   | 'Returned Goods'
+  | 'Damages'
   | 'Service Credit/Discount'
   | 'Error Correction'
   | 'Sales Rep Commission'
@@ -268,6 +269,7 @@ export type CreditNoteReason =
 export const creditNoteReasons: CreditNoteReason[] = [
   'Travel Expense Reimbursement',
   'Returned Goods',
+  'Damages',
   'Service Credit/Discount',
   'Error Correction',
   'Sales Rep Commission',
@@ -286,6 +288,7 @@ export interface CreditNote {
   reason: CreditNoteReason;
   description?: string; // Detailed explanation if needed
   relatedInvoiceId?: string; // Optional: if related to a specific invoice
+  items?: SaleItem[]; // Optional: for returned goods
   createdAt: Date;
   updatedAt: Date;
 }

@@ -314,8 +314,10 @@ export let mockLedgerAccounts: LedgerAccount[] = [
 
 // Helper to get product price based on customer's price level (which is their account code)
 export const getProductPriceForCustomer = (product: Product, customerPriceLevelCode: string): number => {
-  const tieredPrice = product.priceTiers?.find(tier => tier.priceLevel === customerPriceLevelCode);
-  return tieredPrice ? tieredPrice.price : product.price; // Fallback to default price if specific code not found in tiers
+  const customerAccount = mockLedgerAccounts.find(acc => acc.id === customerPriceLevelCode || acc.accountCode === customerPriceLevelCode);
+  const priceLevelToUse = customerAccount ? customerAccount.priceLevel : 'DEFAULT'; // Use account's priceLevel field
+  const tieredPrice = product.priceTiers?.find(tier => tier.priceLevel === priceLevelToUse);
+  return tieredPrice ? tieredPrice.price : product.price; // Fallback to default price
 };
 
 
@@ -415,11 +417,26 @@ export let mockCreditNotes: CreditNote[] = [
     creditNoteDate: threeDaysAgo,
     ledgerAccountId: 'ledger_2', // Good Foods Retail
     ledgerAccountName: 'Good Foods Retail',
-    amount: 3200.00, // NGN
+    amount: 1600.00, // NGN
     reason: 'Returned Goods',
-    description: 'Credit for 2 units of Classic Vanilla Yogurt returned ( INV-2024-001).',
+    description: 'Credit for 1 unit of Classic Vanilla Yogurt returned (related to INV-2024-001).',
     relatedInvoiceId: 'inv_1',
+    items: [
+        { productId: 'prod_1', productName: 'Classic Vanilla Yogurt', quantity: 1, unitPrice: 1600.00, totalPrice: 1600.00, unitOfMeasure: 'PCS' },
+    ],
     createdAt: threeDaysAgo,
     updatedAt: threeDaysAgo,
+  },
+  {
+    id: 'cn_3',
+    creditNoteNumber: 'CN-2024-003',
+    creditNoteDate: today,
+    ledgerAccountId: 'ledger_3', // Regional Distributors Inc.
+    ledgerAccountName: 'Regional Distributors Inc.',
+    amount: 500.00, // NGN
+    reason: 'Damages',
+    description: 'Credit for slightly damaged packaging on a recent delivery.',
+    createdAt: today,
+    updatedAt: today,
   },
 ];

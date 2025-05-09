@@ -7,13 +7,17 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import CreditNoteForm from '../CreditNoteForm';
 import type { CreditNote } from '@/types';
-import { mockCreditNotes } from '@/lib/mockData';
+import { mockCreditNotes, mockProducts } from '@/lib/mockData';
 
 export default function NewCreditNotePage() {
   
   const handleSaveNewCreditNote = (creditNote: CreditNote) => {
-    // For mock data, add to the array.
+    // Add to the mockCreditNotes array.
     mockCreditNotes.push(creditNote);
+
+    // Stock update logic for 'Returned Goods' is now handled within CreditNoteForm's handleSubmit.
+    // So, no need to duplicate it here.
+    
     console.log("New credit note added (mock):", creditNote);
     // The CreditNoteForm will handle toast and redirection.
   };
