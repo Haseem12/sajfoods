@@ -7,18 +7,20 @@ export interface PriceTier {
 
 // Define specific price levels for dropdown using the new complex codes
 export const priceLevelOptions: string[] = [
-  'B1-EX-F/DLR', 
-  'R-RETAILER-Z1/RTL', 
-  'Z-DISTRIZ2/RTL', 
-  'B3-Z3/DLR', 
+  'B1-EX-F/DLR',
+  'R-RETAILER-Z1/RTL',
+  'Z-DISTRIZ2/RTL',
+  'B3-Z3/DLR',
   'AZ-Z1/DISTRI',
-  // Add any other distinct codes that represent a price level
+  'CUST-STD-Z1/GEN', // Standard Customer Zone 1 (Example for non-tiered specific products)
+  'CUST-PREM-Z2/SPEC', // Premium Customer Zone 2 (Example)
+  'DEFAULT', // A general default if no specific tier matches
 ];
 
 
 // Categories for Finished Goods (Products)
-export type ProductCategory = 
-  | 'Plain Yogurt' | 'Greek Yogurt' | 'Fruit Yogurt' 
+export type ProductCategory =
+  | 'Plain Yogurt' | 'Greek Yogurt' | 'Fruit Yogurt'
   | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Finished Good'
   | 'Additives' | 'Banana Flavor' | 'Chocolate Flavor' | 'Cold Room Item' | 'Culture'
   | 'Electrical Material' | 'Emulsions' | 'Fuel' | 'Mango Flavor' | 'Mechanical Material'
@@ -26,7 +28,7 @@ export type ProductCategory =
   | 'Sugar Product' | 'Support Material' | 'Sweetener' | 'Thickeners';
 
 export const productCategories: ProductCategory[] = [
-  'Plain Yogurt', 'Greek Yogurt', 'Fruit Yogurt', 
+  'Plain Yogurt', 'Greek Yogurt', 'Fruit Yogurt',
   'Drinking Yogurt', 'Frozen Yogurt', 'Organic Yogurt', 'Non-Dairy Yogurt', 'Other Finished Good',
   'Additives', 'Banana Flavor', 'Chocolate Flavor', 'Cold Room Item', 'Culture',
   'Electrical Material', 'Emulsions', 'Fuel', 'Mango Flavor', 'Mechanical Material',
@@ -35,12 +37,12 @@ export const productCategories: ProductCategory[] = [
 ];
 
 // Categories for Raw Materials / Inventory Items
-export type RawMaterialCategory = 
-  | 'Milk Inputs' | 'Sweeteners' | 'Packaging' | 'Cultures' | 'Flavors & Additives' 
+export type RawMaterialCategory =
+  | 'Milk Inputs' | 'Sweeteners' | 'Packaging' | 'Cultures' | 'Flavors & Additives'
   | 'Preservatives' | 'Cleaning Supplies' | 'Maintenance Parts' | 'Office Supplies' | 'Other Supplies';
 
 export const rawMaterialCategories: RawMaterialCategory[] = [
-  'Milk Inputs', 'Sweeteners', 'Packaging', 'Cultures', 'Flavors & Additives', 
+  'Milk Inputs', 'Sweeteners', 'Packaging', 'Cultures', 'Flavors & Additives',
   'Preservatives', 'Cleaning Supplies', 'Maintenance Parts', 'Office Supplies', 'Other Supplies'
 ];
 
@@ -55,14 +57,14 @@ export interface Product {
   price: number; // Default/Standard Sales Price in NGN
   costPrice?: number; // Cost price in NGN (optional, might be calculated)
   priceTiers?: PriceTier[]; // Specific prices for different customer price levels (account codes)
-  productCategory: ProductCategory; 
+  productCategory: ProductCategory;
   alternateUnits?: string; // e.g., "Carton (12 PCS)"
   pcsPerUnit?: number; // e.g., 12 if alternateUnits is "Carton (12 PCS)"
   unitOfMeasure: UnitOfMeasure; // Primary unit for selling/pricing
   litres?: number; // Only applicable if unitOfMeasure is 'Litres' or for conversion
   sku: string;
   stock: number; // Current stock of this finished product
-  lowStockThreshold?: number; 
+  lowStockThreshold?: number;
   imageUrl?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -162,7 +164,7 @@ export const defaultCompanyDetails = {
   address: "123 Dairy Lane, Creamville, YK 54321, Nigeria",
   phone: "+234 800 123 4567",
   email: "billing@sajfoods.com.ng",
-  logoUrl: "https://picsum.photos/seed/logo_saj/150/50", 
+  logoUrl: "https://picsum.photos/seed/logo_saj/150/50",
 };
 
 export type LedgerAccountType = 'Premium Product' | 'Sales Rep' | 'Standard Product' | 'Supplier' | 'Customer' | 'Bank' | 'Expense' | 'Income' | 'Asset' | 'Liability' | 'Equity';
@@ -223,7 +225,7 @@ export interface PurchaseOrder {
   poNumber: string;
   orderDate: Date;
   expectedDeliveryDate?: Date;
-  supplier: { 
+  supplier: {
     id: string; // LedgerAccount ID of supplier type
     name: string;
   };
@@ -238,5 +240,3 @@ export interface PurchaseOrder {
   updatedAt?: Date;
   receivedItems?: PurchaseItem[]; // To track what's been received if partial
 }
-
-

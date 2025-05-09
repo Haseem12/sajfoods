@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Upload } from 'lucide-react'; // Removed ArrowLeft, DollarSign as they are not used
+import { Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Product, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
 import { productCategories, unitsOfMeasure, priceLevelOptions } from '@/types';
@@ -31,7 +31,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     description: existingProduct?.description || '',
     price: existingProduct?.price || 0,
     costPrice: existingProduct?.costPrice || 0,
-    productCategory: existingProduct?.productCategory || productCategories[0], 
+    productCategory: existingProduct?.productCategory || productCategories[0],
     sku: existingProduct?.sku || '',
     stock: existingProduct?.stock || 0,
     alternateUnits: existingProduct?.alternateUnits || '',
@@ -55,9 +55,9 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     const numericFields = ['price', 'costPrice', 'stock', 'pcsPerUnit', 'litres', 'lowStockThreshold'];
-    setFormData(prev => ({ 
-      ...prev, 
-      [name]: numericFields.includes(name) ? parseFloat(value) || 0 : value 
+    setFormData(prev => ({
+      ...prev,
+      [name]: numericFields.includes(name) ? parseFloat(value) || 0 : value
     }));
   };
 
@@ -69,7 +69,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     const updatedPriceTiers = [...(formData.priceTiers || [])];
     if (field === 'price') {
       updatedPriceTiers[index] = { ...updatedPriceTiers[index], price: Number(value) };
-    } else { 
+    } else {
       updatedPriceTiers[index] = { ...updatedPriceTiers[index], [field]: value as string };
     }
     setFormData(prev => ({ ...prev, priceTiers: updatedPriceTiers }));
@@ -97,7 +97,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       setFormData(prev => ({ ...prev, imageUrl: '' }));
     }
   };
-  
+
   const handleRemoveImage = () => {
     setSelectedFile(null);
     setImagePreviewUrl(null);
@@ -159,9 +159,9 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       priceTiers: formData.priceTiers || [],
       imageUrl: imageUrlToSave,
     };
-    
+
     onSave(newOrUpdatedProduct);
-    
+
     toast({
       title: existingProduct ? "Product Updated" : "Product Created",
       description: `"${newOrUpdatedProduct.name}" has been successfully ${existingProduct ? 'updated' : 'added'}.`,
@@ -189,7 +189,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
               <Label htmlFor="description">Description</Label>
               <Textarea id="description" name="description" value={formData.description} onChange={handleInputChange} className="min-h-20" />
             </div>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="grid gap-3">
                 <Label htmlFor="sku">SKU (Stock Keeping Unit) <span className="text-destructive">*</span></Label>
@@ -259,16 +259,17 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
         <Card>
             <CardHeader>
                 <CardTitle>Price Tiers</CardTitle>
-                <CardDescription>Define special pricing for different customer levels (e.g., EX, RETAILER, DISTRI).</CardDescription>
+                <CardDescription>Define special pricing for different customer levels (e.g., B1-EX-F/DLR, R-RETAILER-Z1/RTL).</CardDescription>
             </CardHeader>
             <CardContent>
                 {formData.priceTiers?.map((tier, index) => (
                     <div key={index} className="grid grid-cols-3 gap-4 mb-4 items-end">
                         <div>
-                            <Label htmlFor={`priceLevel-${index}`}>Price Level</Label>
+                            <Label htmlFor={`priceLevel-${index}`}>Price Level <span className="text-destructive">*</span></Label>
                             <Select
                                 value={tier.priceLevel}
                                 onValueChange={(value) => handlePriceTierChange(index, 'priceLevel', value)}
+                                required
                             >
                                 <SelectTrigger id={`priceLevel-${index}`}>
                                     <SelectValue placeholder="Select price level" />
@@ -281,14 +282,15 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
                             </Select>
                         </div>
                         <div>
-                            <Label htmlFor={`tierPrice-${index}`}>Price (NGN)</Label>
-                            <Input 
-                                id={`tierPrice-${index}`} 
-                                type="number" 
-                                step="0.01" 
-                                value={tier.price} 
+                            <Label htmlFor={`tierPrice-${index}`}>Price (NGN) <span className="text-destructive">*</span></Label>
+                            <Input
+                                id={`tierPrice-${index}`}
+                                type="number"
+                                step="0.01"
+                                value={tier.price}
                                 onChange={(e) => handlePriceTierChange(index, 'price', e.target.value)}
                                 min="0"
+                                required
                             />
                         </div>
                         <Button type="button" variant="ghost" size="sm" onClick={() => removePriceTier(index)} className="text-destructive self-end mb-1">Remove</Button>
@@ -298,7 +300,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
             </CardContent>
         </Card>
       </div>
-      
+
       <div className="grid auto-rows-max gap-4 lg:col-span-1">
          <Card className="overflow-hidden">
           <CardHeader>
