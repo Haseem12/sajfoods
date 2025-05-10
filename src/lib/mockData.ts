@@ -10,6 +10,7 @@ const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.get
 const threeDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
 const fiveDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 5);
 const twoDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2);
+const oneDayAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
 
 
 // Mock Data for Finished Goods (Products)
@@ -472,4 +473,3 @@ export let mockRawMaterialUsageLogs: RawMaterialUsageLog[] = [
     createdAt: oneDayAgo,
   },
 ];
-const oneDayAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
