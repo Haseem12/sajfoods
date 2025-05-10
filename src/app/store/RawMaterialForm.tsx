@@ -1,7 +1,6 @@
-
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -12,11 +11,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowLeft, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { RawMaterial, RawMaterialCategory, UnitOfMeasure } from '@/types';
+import type { RawMaterial, RawMaterialCategory, UnitOfMeasure, LedgerAccount } from '@/types';
 import { rawMaterialCategories, unitsOfMeasure } from '@/types';
 import { uploadFileToFirebase } from '@/lib/storageUtils';
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
+import { mockLedgerAccounts } from '@/lib/mockData'; // Import mockLedgerAccounts
 
 interface RawMaterialFormProps {
   rawMaterial?: RawMaterial;
@@ -37,14 +37,18 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
     costPrice: rawMaterial?.costPrice || 0,
     lowStockThreshold: rawMaterial?.lowStockThreshold || 10,
     imageUrl: rawMaterial?.imageUrl || '',
+    supplierId: rawMaterial?.supplierId || undefined, // Initialize supplierId
   });
   const [isLoading, setIsLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(rawMaterial?.imageUrl || null);
 
+  const supplierAccounts = useMemo(() => {
+    return mockLedgerAccounts.filter(acc => acc.accountType === 'Supplier');
+  }, []);
+
 
   useEffect(() => {
-    // If editing an existing material with an image, set the preview URL
     if (rawMaterial?.imageUrl && !selectedFile) {
       setImagePreviewUrl(rawMaterial.imageUrl);
     }
@@ -64,12 +68,16 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
     setFormData(prev => ({ ...prev, [name]: value as any }));
   };
 
+   const handleSupplierChange = (supplierId: string) => {
+    setFormData(prev => ({ ...prev, supplierId: supplierId || undefined }));
+  };
+
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files[0]) {
       const file = event.target.files[0];
       setSelectedFile(file);
       setImagePreviewUrl(URL.createObjectURL(file));
-      setFormData(prev => ({ ...prev, imageUrl: '' })); // Clear existing imageUrl if a new file is chosen
+      setFormData(prev => ({ ...prev, imageUrl: '' })); 
     }
   };
 
@@ -93,9 +101,9 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       return;
     }
 
-    let imageUrlToSave = formData.imageUrl || ''; // Use current formData.imageUrl (which might be from existing item)
+    let imageUrlToSave = formData.imageUrl || ''; 
 
-    if (selectedFile) { // If a new file was selected, upload it
+    if (selectedFile) { 
       try {
         imageUrlToSave = await uploadFileToFirebase(selectedFile, 'raw-materials-images');
       } catch (error) {
@@ -108,7 +116,6 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
         return;
       }
     } else if (!imagePreviewUrl && rawMaterial?.imageUrl) {
-        // This means the image was removed and no new one was selected
         imageUrlToSave = '';
     }
 
@@ -125,6 +132,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       stock: formData.stock!,
       costPrice: formData.costPrice!,
       imageUrl: imageUrlToSave,
+      supplierId: formData.supplierId || undefined,
     };
     
     onSave(newOrUpdatedMaterial);
@@ -133,7 +141,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       title: rawMaterial ? "Raw Material Updated" : "Raw Material Added",
       description: `"${newOrUpdatedMaterial.name}" has been successfully ${rawMaterial ? 'updated' : 'added to inventory'}.`,
     });
-    router.push('/inventory');
+    router.push('/store');
     setIsLoading(false);
   };
 
@@ -206,6 +214,23 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
                 <Input id="lowStockThreshold" name="lowStockThreshold" type="number" value={formData.lowStockThreshold} onChange={handleInputChange} />
               </div>
             </div>
+
+            <div className="grid gap-3">
+              <Label htmlFor="supplierId">Supplier (Optional)</Label>
+              <Select name="supplierId" onValueChange={handleSupplierChange} value={formData.supplierId || ''}>
+                <SelectTrigger id="supplierId">
+                  <SelectValue placeholder="Select supplier" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">None</SelectItem>
+                  {supplierAccounts.map(acc => (
+                    <SelectItem key={acc.id} value={acc.id}>
+                      {acc.name} ({acc.accountCode})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -220,7 +245,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
             <div className="grid gap-4">
               <div className="relative aspect-square w-full max-w-[200px] mx-auto rounded-md border border-dashed bg-muted/20 overflow-hidden flex items-center justify-center">
                 {imagePreviewUrl ? (
-                  <Image src={imagePreviewUrl} alt="New image preview" layout="fill" objectFit="cover" />
+                  <Image src={imagePreviewUrl} alt="New image preview" layout="fill" objectFit="cover" data-ai-hint="item image" />
                 ) : (
                   <div className="text-center p-4">
                     <Upload className="mx-auto h-10 w-10 text-muted-foreground" />
@@ -258,7 +283,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       </div>
 
       <div className="flex items-center justify-end gap-2 lg:col-span-3">
-        <Link href="/inventory" passHref>
+        <Link href="/store" passHref>
           <Button type="button" variant="outline" disabled={isLoading}>Cancel</Button>
         </Link>
         <Button type="submit" disabled={isLoading}>

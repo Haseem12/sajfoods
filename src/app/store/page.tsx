@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -8,26 +7,33 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Search, PackagePlus, AlertTriangle, CheckCircle2, Edit } from 'lucide-react';
-import type { RawMaterial } from '@/types'; // Changed to RawMaterial
-import { mockRawMaterials } from '@/lib/mockData'; // Changed to mockRawMaterials
+import { Search, PackagePlus, AlertTriangle, CheckCircle2, Edit, UserCircle2 } from 'lucide-react';
+import type { RawMaterial } from '@/types'; 
+import { mockRawMaterials, mockLedgerAccounts } from '@/lib/mockData'; 
 import Image from 'next/image';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MoreHorizontal } from 'lucide-react';
 
 export default function InventoryPage() {
-  const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]); // Changed state name
+  const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]); 
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
-    setRawMaterials(mockRawMaterials); // Use mockRawMaterials
+    setRawMaterials(mockRawMaterials); 
   }, []);
+
+  const getSupplierName = (supplierId?: string): string => {
+    if (!supplierId) return 'N/A';
+    const supplier = mockLedgerAccounts.find(acc => acc.id === supplierId && acc.accountType === 'Supplier');
+    return supplier ? supplier.name : 'Unknown Supplier';
+  };
 
   const filteredRawMaterials = useMemo(() =>
     rawMaterials.filter(material =>
       material.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       material.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      material.category.toLowerCase().includes(searchTerm.toLowerCase())
+      material.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (material.supplierId && getSupplierName(material.supplierId).toLowerCase().includes(searchTerm.toLowerCase()))
     ), [rawMaterials, searchTerm]);
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -52,9 +58,9 @@ export default function InventoryPage() {
   return (
     <div className="flex flex-col h-full">
       <header className="flex items-center justify-between pb-4 mb-4 border-b">
-        <h1 className="text-2xl font-semibold">Inventory Management (Raw Materials & Store Items)</h1>
+        <h1 className="text-2xl font-semibold">Store Management (Raw Materials & Store Items)</h1>
         <div className="flex items-center gap-2">
-           <Link href="/inventory/new"> {/* Updated link */}
+           <Link href="/store/new"> 
             <Button>
               <PackagePlus className="mr-2 h-4 w-4" />
               Add New Item
@@ -71,8 +77,8 @@ export default function InventoryPage() {
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search items by name, SKU, or category..."
-              className="pl-8 w-full md:w-1/2"
+              placeholder="Search items by name, SKU, category, or supplier..."
+              className="pl-8 w-full md:w-2/3 lg:w-1/2"
               value={searchTerm}
               onChange={handleSearchChange}
             />
@@ -87,6 +93,7 @@ export default function InventoryPage() {
                 <TableHead>SKU</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Unit</TableHead>
+                <TableHead className="hidden md:table-cell">Supplier</TableHead>
                 <TableHead className="text-right">Current Stock</TableHead>
                 <TableHead className="text-right">Cost Price (NGN)</TableHead>
                 <TableHead className="text-center">Status</TableHead>
@@ -118,6 +125,14 @@ export default function InventoryPage() {
                     <TableCell>{material.sku}</TableCell>
                     <TableCell>{material.category}</TableCell>
                     <TableCell>{material.unitOfMeasure} {material.unitOfMeasure === 'Litres' && material.litres ? `(${material.litres}L)` : ''}</TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {material.supplierId ? (
+                        <div className="flex items-center gap-1">
+                          <UserCircle2 className="h-3.5 w-3.5 text-muted-foreground" /> 
+                          {getSupplierName(material.supplierId)}
+                        </div>
+                      ) : 'N/A'}
+                    </TableCell>
                     <TableCell className="text-right">{material.stock}</TableCell>
                     <TableCell className="text-right">{formatCurrency(material.costPrice || 0)}</TableCell>
                     <TableCell className="text-center">
@@ -136,11 +151,9 @@ export default function InventoryPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <Link href={`/inventory/${material.id}/edit`} passHref>
+                          <Link href={`/store/${material.id}/edit`} passHref>
                              <DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>
                           </Link>
-                          {/* Add View Details and Delete later */}
-                          {/* <DropdownMenuItem>View Details</DropdownMenuItem> */}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
                         </DropdownMenuContent>
