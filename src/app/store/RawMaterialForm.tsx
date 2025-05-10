@@ -23,6 +23,8 @@ interface RawMaterialFormProps {
   onSave: (material: RawMaterial) => void;
 }
 
+const NO_SUPPLIER_VALUE = "_NONE_"; // Define a constant for clarity
+
 export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialFormProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -37,7 +39,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
     costPrice: rawMaterial?.costPrice || 0,
     lowStockThreshold: rawMaterial?.lowStockThreshold || 10,
     imageUrl: rawMaterial?.imageUrl || '',
-    supplierId: rawMaterial?.supplierId || undefined, // Initialize supplierId
+    supplierId: rawMaterial?.supplierId || undefined,
   });
   const [isLoading, setIsLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -68,8 +70,12 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
     setFormData(prev => ({ ...prev, [name]: value as any }));
   };
 
-   const handleSupplierChange = (supplierId: string) => {
-    setFormData(prev => ({ ...prev, supplierId: supplierId || undefined }));
+   const handleSupplierChange = (selectedVal: string) => {
+    if (selectedVal === NO_SUPPLIER_VALUE) {
+      setFormData(prev => ({ ...prev, supplierId: undefined }));
+    } else {
+      setFormData(prev => ({ ...prev, supplierId: selectedVal }));
+    }
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -132,7 +138,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
       stock: formData.stock!,
       costPrice: formData.costPrice!,
       imageUrl: imageUrlToSave,
-      supplierId: formData.supplierId || undefined,
+      supplierId: formData.supplierId, // Already handles undefined correctly
     };
     
     onSave(newOrUpdatedMaterial);
@@ -222,7 +228,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
                   <SelectValue placeholder="Select supplier" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem>
+                  <SelectItem value={NO_SUPPLIER_VALUE}>None</SelectItem>
                   {supplierAccounts.map(acc => (
                     <SelectItem key={acc.id} value={acc.id}>
                       {acc.name} ({acc.accountCode})
