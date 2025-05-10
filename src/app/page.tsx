@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -26,13 +26,28 @@ interface DashboardActivity {
 export default function DashboardPage() {
   const [recentActivities, setRecentActivities] = useState<DashboardActivity[]>([]);
 
-  // These would typically come from data fetching
-  const summaryStats = {
-    totalRevenue: 12530075.50,
-    totalSales: 152,
-    pendingInvoices: 12,
-    lowStockItems: 3,
-  };
+  const summaryStats = useMemo(() => {
+    const totalRevenue = mockSales
+      .filter(s => s.status === 'Completed')
+      .reduce((sum, s) => sum + s.totalAmount, 0);
+    
+    const totalSales = mockSales.length;
+
+    const pendingInvoices = mockInvoices.filter(
+      i => i.status === 'Draft' || i.status === 'Sent' || i.status === 'Overdue'
+    ).length;
+
+    const lowStockItems = mockProducts.filter(
+      p => p.stock <= (p.lowStockThreshold || 0)
+    ).length;
+
+    return {
+      totalRevenue,
+      totalSales,
+      pendingInvoices,
+      lowStockItems,
+    };
+  }, []);
   
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
@@ -41,7 +56,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const salesActivities: DashboardActivity[] = mockSales.map(s => ({
       id: `sale-${s.id}`,
-      date: new Date(s.createdAt || s.saleDate), // Prefer createdAt if available
+      date: new Date(s.createdAt || s.saleDate), 
       type: 'Sale',
       title: `Sale #${s.id.split('_')[1]}`,
       subtitle: `Customer: ${s.customer.name}`,
@@ -71,12 +86,12 @@ export default function DashboardPage() {
       subtitle: p.name,
       icon: p.stock > (p.lowStockThreshold || 0) ? Package : AlertCircle,
       iconColorClass: p.stock > (p.lowStockThreshold || 0) ? 'text-orange-500' : 'text-red-500',
-      link: `/products/${p.id}/edit` // Link to product edit or view page
+      link: `/products/${p.id}/edit` 
     }));
 
     const combined = [...salesActivities, ...invoiceActivities, ...productActivities]
       .sort((a, b) => b.date.getTime() - a.date.getTime())
-      .slice(0, 5); // Get top 5 recent activities
+      .slice(0, 5); 
 
     setRecentActivities(combined);
   }, []);
@@ -94,7 +109,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(summaryStats.totalRevenue)}</div>
-            <p className="text-xs text-muted-foreground">+20.1% from last month</p>
+            {/* <p className="text-xs text-muted-foreground">+20.1% from last month</p> */}
           </CardContent>
         </Card>
         <Card>
@@ -104,7 +119,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">+{summaryStats.totalSales}</div>
-            <p className="text-xs text-muted-foreground">+180.1% from last month</p>
+            {/* <p className="text-xs text-muted-foreground">+180.1% from last month</p> */}
           </CardContent>
         </Card>
         <Card>
@@ -114,7 +129,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summaryStats.pendingInvoices}</div>
-            <p className="text-xs text-muted-foreground">Due soon</p>
+            <p className="text-xs text-muted-foreground">Requiring attention</p>
           </CardContent>
         </Card>
         <Card>
@@ -161,6 +176,11 @@ export default function DashboardPage() {
                 <BookUser className="mr-2 h-4 w-4" /> Manage Accounts
               </Button>
             </Link>
+             <Link href="/activities" passHref>
+              <Button className="w-full col-span-2 sm:col-span-1">
+                <Activity className="mr-2 h-4 w-4" /> View All Activities
+              </Button>
+            </Link>
           </CardContent>
         </Card>
 
@@ -177,7 +197,9 @@ export default function DashboardPage() {
                     <div className="flex items-center gap-2">
                       <activity.icon className={cn("h-5 w-5", activity.iconColorClass)} />
                       <div>
-                        <p className="font-medium">{activity.title}</p>
+                        <p className="font-medium">
+                          {activity.link ? <Link href={activity.link} className="hover:underline">{activity.title}</Link> : activity.title}
+                        </p>
                         <p className="text-sm text-muted-foreground">{activity.subtitle}</p>
                       </div>
                     </div>
@@ -199,3 +221,4 @@ export default function DashboardPage() {
     </div>
   );
 }
+

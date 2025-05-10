@@ -50,8 +50,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [discountAmount, setDiscountAmount] = useState(existingSale?.discountAmount || 0);
   const TAX_RATE = 0.075; 
 
-  const [isLoading, setIsLoading] = useState(false); // General loading for data fetching if any
-  const [isSubmitting, setIsSubmitting] = useState(false); // Specific for form submission
+  const [isLoading, setIsLoading] = useState(false); 
+  const [isSubmitting, setIsSubmitting] = useState(false); 
 
   const [activeTab, setActiveTab] = useState("customer-products");
 
@@ -69,7 +69,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     const customer = mockLedgerAccounts.find(c => c.id === customerId);
     if (customer) {
         setSelectedCustomer(customer);
-        // Update item prices based on new customer
         setItems(prevItems => prevItems.map(item => {
           if (item.productId) {
             const product = mockProducts.find(p => p.id === item.productId);
@@ -176,7 +175,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         unitOfMeasure: product.unitOfMeasure,
       });
 
-      // Deduct stock from mockProducts if it's a new sale
       if (!existingSale) {
         mockProducts[productIndex].stock -= (item.quantity || 0);
         mockProducts[productIndex].updatedAt = new Date(); 
@@ -190,11 +188,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
 
     const saleId = existingSale?.id || `sale_${Date.now()}`;
-    const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2,7)}`;
     
     const newSale: Sale = {
       id: saleId,
-      invoiceId: invoiceId, // Ensure invoiceId is part of the Sale object
+      invoiceId: invoiceId, 
       saleDate,
       customer: {
         id: selectedCustomer.id,
@@ -213,7 +211,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       updatedAt: new Date(),
     };
 
-    // Add/Update to mockSales array
     if (existingSale) {
       const saleIndex = mockSales.findIndex(s => s.id === existingSale.id);
       if (saleIndex > -1) mockSales[saleIndex] = newSale;
@@ -243,10 +240,9 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       notes: `Sale ID: ${newSale.id}. ${notes || ''}`,
       companyDetails: defaultCompanyDetails,
       createdAt: new Date(),
-      updatedAt: new Date(), // Added updatedAt for consistency
+      updatedAt: new Date(), 
     };
     
-    // Add/Update to mockInvoices array
     if (existingSale?.invoiceId) {
       const invoiceIndex = mockInvoices.findIndex(i => i.id === existingSale.invoiceId);
       if (invoiceIndex > -1) mockInvoices[invoiceIndex] = newInvoice;
@@ -260,7 +256,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
       description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
     });
-    router.push('/sales');
+    router.push(`/invoices/${newInvoice.id}`); // Redirect to the new invoice detail page
     
     setIsSubmitting(false);
     setIsLoading(false);
