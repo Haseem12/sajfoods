@@ -10,12 +10,13 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature } from 'lucide-react'; // Added NotebookPen for Credit Notes, ClipboardSignature for Usage Log
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
 const navItems = [
   { href: '/', label: 'Dashboard', icon: LayoutGrid },
+  { href: '/activities', label: 'Overall Activities', icon: Activity },
   { href: '/sales', label: 'Sales', icon: ShoppingCart },
   { href: '/invoices', label: 'Invoices', icon: FileText },
   { href: '/receipts', label: 'Receipts', icon: ReceiptText },
