@@ -1,6 +1,6 @@
 
-import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory, BankName, CreditNote, CreditNoteReason } from '@/types';
-import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions, bankNames, creditNoteReasons } from '@/types';
+import type { Product, Customer, Sale, Invoice, SaleItem, LedgerAccount, PriceTier, Receipt, PurchaseOrder, PurchaseItem, ProductCategory, UnitOfMeasure, RawMaterial, RawMaterialCategory, BankName, CreditNote, CreditNoteReason, RawMaterialUsageLog } from '@/types';
+import { defaultCompanyDetails, ledgerAccountTypes, receiptPaymentMethods, purchaseOrderStatuses, productCategories, unitsOfMeasure, rawMaterialCategories, priceLevelOptions, bankNames, creditNoteReasons, usageDepartments } from '@/types';
 import { parseAccountCodeDetails } from '@/lib/utils';
 
 const today = new Date();
@@ -9,6 +9,7 @@ const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), today.getDat
 const oneMonthAgo = new Date(today.getFullYear(), today.getMonth() -1, today.getDate());
 const threeDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3);
 const fiveDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 5);
+const twoDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2);
 
 
 // Mock Data for Finished Goods (Products)
@@ -114,6 +115,7 @@ export let mockRawMaterials: RawMaterial[] = [
     costPrice: 450.00,
     lowStockThreshold: 200,
     imageUrl: 'https://picsum.photos/seed/raw_milk/200/200',
+    supplierId: 'supplier_1',
     createdAt: oneWeekAgo,
     updatedAt: threeDaysAgo,
   },
@@ -142,6 +144,7 @@ export let mockRawMaterials: RawMaterial[] = [
     costPrice: 15.00,
     lowStockThreshold: 500,
     imageUrl: 'https://picsum.photos/seed/culture_a/200/200',
+    supplierId: 'supplier_1',
     createdAt: twoWeeksAgo,
     updatedAt: oneWeekAgo,
   },
@@ -156,6 +159,7 @@ export let mockRawMaterials: RawMaterial[] = [
     costPrice: 50.00,
     lowStockThreshold: 1000,
     imageUrl: 'https://picsum.photos/seed/yogurt_cups/200/200',
+    supplierId: 'supplier_2',
     createdAt: oneMonthAgo,
     updatedAt: today,
   },
@@ -440,3 +444,32 @@ export let mockCreditNotes: CreditNote[] = [
     updatedAt: today,
   },
 ];
+
+export let mockRawMaterialUsageLogs: RawMaterialUsageLog[] = [
+  {
+    id: 'usage_1',
+    usageNumber: 'USE-2024-0001',
+    rawMaterialId: 'raw_1',
+    rawMaterialName: 'Fresh Cow Milk',
+    quantityUsed: 50,
+    unitOfMeasure: 'Litres',
+    department: 'Production',
+    usageDate: twoDaysAgo,
+    notes: 'Used for batch YGH-055',
+    recordedBy: 'Admin',
+    createdAt: twoDaysAgo,
+  },
+  {
+    id: 'usage_2',
+    usageNumber: 'USE-2024-0002',
+    rawMaterialId: 'raw_4',
+    rawMaterialName: '500g Yogurt Cups',
+    quantityUsed: 200,
+    unitOfMeasure: 'PCS',
+    department: 'Packaging',
+    usageDate: oneDayAgo,
+    recordedBy: 'Admin',
+    createdAt: oneDayAgo,
+  },
+];
+const oneDayAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);

@@ -10,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen } from 'lucide-react'; // Added NotebookPen for Credit Notes
+import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature } from 'lucide-react'; // Added NotebookPen for Credit Notes, ClipboardSignature for Usage Log
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
@@ -24,7 +24,8 @@ const navItems = [
   { href: '/purchases', label: 'Purchases', icon: ClipboardList },
   { href: '/products', label: 'Products', icon: Package },
   { href: '/products/stock-management', label: 'Product Stock', icon: Layers },
-  { href: '/store', label: 'Store', icon: Warehouse },
+  { href: '/store', label: 'Store Items', icon: Warehouse },
+  { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature },
   { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser },
 ];
 

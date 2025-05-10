@@ -1,5 +1,4 @@
 
-
 export interface PriceTier {
   priceLevel: string; // e.g., 'B1-EX-F/DLR', 'R-RETAILER-Z1/RTL'
   price: number; // Price in NGN for this tier
@@ -133,7 +132,6 @@ export interface Invoice {
   saleId?: string;
   invoiceNumber: string;
   issueDate: Date;
-  dueDate: Date;
   customer: {
     id: string; // This should ideally be LedgerAccount ID
     name: string;
@@ -291,4 +289,23 @@ export interface CreditNote {
   items?: SaleItem[]; // Optional: for returned goods
   createdAt: Date;
   updatedAt: Date;
+}
+
+
+// Raw Material Usage Log
+export type UsageDepartment = 'Production' | 'Cleaning' | 'Packaging' | 'Maintenance' | 'Office' | 'Wastage' | 'Other';
+export const usageDepartments: UsageDepartment[] = ['Production', 'Cleaning', 'Packaging', 'Maintenance', 'Office', 'Wastage', 'Other'];
+
+export interface RawMaterialUsageLog {
+  id: string;
+  usageNumber: string; // e.g., USE-2024-0001
+  rawMaterialId: string;
+  rawMaterialName: string; // Denormalized
+  quantityUsed: number;
+  unitOfMeasure: UnitOfMeasure; // Denormalized from raw material
+  department: UsageDepartment;
+  usageDate: Date;
+  notes?: string;
+  recordedBy?: string; // Optional: User ID or name
+  createdAt: Date;
 }
