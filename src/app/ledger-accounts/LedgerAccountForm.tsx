@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,32 +11,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import type { LedgerAccount, LedgerAccountType } from '@/types';
-import { ledgerAccountTypes } from '@/types'; 
-import { mockLedgerAccounts } from '@/lib/mockData'; 
+import { ledgerAccountTypes, priceLevelOptions as predefinedAccountCodes } from '@/types'; 
 import { parseAccountCodeDetails } from '@/lib/utils'; 
+import { db } from '@/lib/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 interface LedgerAccountFormProps {
   account?: LedgerAccount; 
-  onSave: (account: LedgerAccount) => void;
+  onSaveSuccess?: (accountId: string) => void; // Optional: callback after successful save
 }
 
-const predefinedAccountCodes = [
-  'B1-EX-F/DLR',
-  'R-RETAILER-Z1/RTL',
-  'Z-DISTRIZ2/RTL',
-  'B3-Z3/DLR',
-  'AZ-Z1/DISTRI',
-  'CUST-STD-Z1/GEN', // Standard Customer Zone 1
-  'CUST-PREM-Z2/SPEC', // Premium Customer Zone 2
-  'SUP-GEN-001', // General Supplier
-  'SUP-PACK-002', // Packaging Supplier
-  'BANK-MAIN-001', // Main Bank Account
-  'EXP-OP-001', // Operational Expense
-  // Add more codes as needed or load dynamically
-];
-
-
-export default function LedgerAccountForm({ account, onSave }: LedgerAccountFormProps) {
+export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAccountFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   
@@ -62,6 +47,22 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
   }, []);
 
   useEffect(() => {
+    if (account) {
+        setFormData({
+            name: account.name,
+            accountCode: account.accountCode,
+            creditPeriod: account.creditPeriod,
+            creditLimit: account.creditLimit,
+            address: account.address,
+            phone: account.phone,
+            accountType: account.accountType,
+            bankDetails: account.bankDetails,
+        });
+        updateDerivedFields(account.accountCode);
+    }
+  }, [account, updateDerivedFields]);
+
+  useEffect(() => {
     if (formData.accountCode) {
       updateDerivedFields(formData.accountCode);
     }
@@ -79,7 +80,6 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
   
   const handleAccountCodeSelectChange = (newCode: string) => {
     setFormData(prev => ({ ...prev, accountCode: newCode }));
-    // updateDerivedFields will be called by the useEffect watching formData.accountCode
   };
 
   const handleAccountTypeChange = (value: LedgerAccountType) => {
@@ -102,9 +102,10 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
     
     const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
 
-    const newOrUpdatedAccount: LedgerAccount = {
-      id: account?.id || `ledger_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`, 
-      ...formData,
+    const accountId = account?.id || doc(collection(db, "ledgerAccounts")).id;
+
+    const accountData: LedgerAccount = {
+      id: accountId,
       name: formData.name!,
       accountCode: formData.accountCode!,
       priceLevel,
@@ -115,25 +116,38 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
       phone: formData.phone || '',
       accountType: formData.accountType!,
       bankDetails: formData.bankDetails || '',
-      createdAt: account?.createdAt || new Date(),
-      updatedAt: new Date(),
+      createdAt: account?.createdAt || serverTimestamp(),
+      updatedAt: serverTimestamp(),
     };
 
-    onSave(newOrUpdatedAccount); 
-    
-    toast({
-      title: account ? "Account Updated" : "Account Created",
-      description: `Ledger account "${newOrUpdatedAccount.name}" has been successfully ${account ? 'updated' : 'created'}.`,
-    });
-    router.push('/ledger-accounts'); 
-    setIsLoading(false);
+    try {
+      await setDoc(doc(db, "ledgerAccounts", accountId), accountData, { merge: true });
+      toast({
+        title: account ? "Account Updated" : "Account Created",
+        description: `Ledger account "${accountData.name}" has been successfully ${account ? 'updated' : 'created'}.`,
+      });
+      if (onSaveSuccess) {
+        onSaveSuccess(accountId);
+      } else {
+        router.push('/ledger-accounts');
+      }
+    } catch (error) {
+      console.error("Error saving ledger account: ", error);
+      toast({
+        title: "Save Failed",
+        description: "Could not save ledger account. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Account Information</CardTitle>
+          <CardTitle>{account ? 'Edit Ledger Account' : 'Create New Ledger Account'}</CardTitle>
           <CardDescription>
             {account ? 'Edit the details of this ledger account.' : 'Enter the details for the new ledger account.'}
           </CardDescription>
@@ -214,7 +228,7 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
       </Card>
 
       <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.push('/ledger-accounts')} disabled={isLoading}>
+        <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading}>
           Cancel
         </Button>
         <Button type="submit" disabled={isLoading}>
@@ -224,4 +238,3 @@ export default function LedgerAccountForm({ account, onSave }: LedgerAccountForm
     </form>
   );
 }
-

@@ -9,13 +9,15 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Edit, Trash2, Phone, MapPin, CalendarDays, Banknote, Clock, FileText, Map, Tag, Eye, ListFilter, AlertCircle, TrendingUp, TrendingDown, NotebookPen } from 'lucide-react';
 import type { LedgerAccount, Invoice, Receipt, CreditNote } from '@/types';
-import { mockLedgerAccounts, mockInvoices, mockReceipts, mockCreditNotes } from '@/lib/mockData';
-import { format } from 'date-fns';
+import { format, toDate } from 'date-fns';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
+import { getLedgerAccountOutstandingBalanceFirebase } from '@/lib/ledgerUtils'; // Updated import
+import { useDocumentData, useCollectionData } from 'react-firebase-hooks/firestore';
+import { doc, collection, query, where, deleteDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 interface AccountActivity {
   id: string;
@@ -33,28 +35,37 @@ export default function LedgerAccountDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
-  const [account, setAccount] = useState<LedgerAccount | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const accountId = params.id as string;
+
+  const [account, accountLoading, accountError] = useDocumentData<LedgerAccount>(
+    accountId ? doc(db, "ledgerAccounts", accountId) as doc<LedgerAccount> : null
+  );
+
+  const [invoicesData, invoicesLoading, invoicesError] = useCollectionData<Invoice>(
+    accountId ? query(collection(db, "invoices") as collection<Invoice>, where("customer.id", "==", accountId)) : null
+  );
+  const [receiptsData, receiptsLoading, receiptsError] = useCollectionData<Receipt>(
+    accountId ? query(collection(db, "receipts") as collection<Receipt>, where("ledgerAccountId", "==", accountId)) : null
+  );
+  const [creditNotesData, creditNotesLoading, creditNotesError] = useCollectionData<CreditNote>(
+    accountId ? query(collection(db, "creditNotes") as collection<CreditNote>, where("ledgerAccountId", "==", accountId)) : null
+  );
+  
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [outstandingBalance, setOutstandingBalance] = useState<number>(0);
   const [totalInvoiced, setTotalInvoiced] = useState<number>(0);
   const [totalReceived, setTotalReceived] = useState<number>(0);
   const [totalCredited, setTotalCredited] = useState<number>(0);
 
-
-  const accountId = params.id as string;
+  const isLoading = accountLoading || invoicesLoading || receiptsLoading || creditNotesLoading;
 
   useEffect(() => {
-    if (accountId) {
-      const foundAccount = mockLedgerAccounts.find(acc => acc.id === accountId);
-      if (foundAccount) {
-        setAccount(foundAccount);
-
-        const relatedInvoices = mockInvoices
-          .filter(inv => inv.customer.id === accountId)
+    if (accountId && account && invoicesData && receiptsData && creditNotesData) {
+        const relatedInvoices = invoicesData
+          .filter(inv => inv.status !== 'Cancelled') // Consider only relevant invoices
           .map(inv => ({
             id: inv.id,
-            date: new Date(inv.issueDate),
+            date: inv.issueDate instanceof Date ? inv.issueDate : toDate(inv.issueDate.seconds * 1000),
             type: 'Invoice' as 'Invoice',
             documentNumber: inv.invoiceNumber,
             description: `Invoice to ${inv.customer.name}`,
@@ -63,11 +74,10 @@ export default function LedgerAccountDetailPage() {
             detailsLink: `/invoices/${inv.id}`,
           }));
 
-        const relatedReceipts = mockReceipts
-          .filter(rec => rec.ledgerAccountId === accountId)
+        const relatedReceipts = receiptsData
           .map(rec => ({
             id: rec.id,
-            date: new Date(rec.receiptDate),
+            date: rec.receiptDate instanceof Date ? rec.receiptDate : toDate(rec.receiptDate.seconds * 1000),
             type: 'Receipt' as 'Receipt',
             documentNumber: rec.receiptNumber,
             description: `Payment via ${rec.paymentMethod}`,
@@ -75,47 +85,46 @@ export default function LedgerAccountDetailPage() {
             detailsLink: `/receipts/${rec.id}`,
           }));
         
-        const relatedCreditNotes = mockCreditNotes
-          .filter(cn => cn.ledgerAccountId === accountId)
+        const relatedCreditNotes = creditNotesData
           .map(cn => ({
             id: cn.id,
-            date: new Date(cn.creditNoteDate),
+            date: cn.creditNoteDate instanceof Date ? cn.creditNoteDate : toDate(cn.creditNoteDate.seconds * 1000),
             type: 'Credit Note' as 'Credit Note',
             documentNumber: cn.creditNoteNumber,
             description: `${cn.reason}: ${cn.description || ''}`,
-            amount: cn.amount, // Amount credited (reduces debt)
+            amount: cn.amount,
             detailsLink: `/credit-notes/${cn.id}`,
           }));
         
         const fetchData = async () => {
-          const balanceDetails = await getLedgerAccountOutstandingBalance(accountId);
-          setTotalInvoiced(balanceDetails.totalInvoiced);
-          setTotalReceived(balanceDetails.totalReceived);
-          setTotalCredited(balanceDetails.totalCredited);
-          setOutstandingBalance(balanceDetails.balance);
+          if (accountId) {
+            const balanceDetails = await getLedgerAccountOutstandingBalanceFirebase(accountId, invoicesData, receiptsData, creditNotesData);
+            setTotalInvoiced(balanceDetails.totalInvoiced);
+            setTotalReceived(balanceDetails.totalReceived);
+            setTotalCredited(balanceDetails.totalCredited);
+            setOutstandingBalance(balanceDetails.balance);
+          }
         };
         fetchData();
 
         const combinedActivities = [...relatedInvoices, ...relatedReceipts, ...relatedCreditNotes];
         combinedActivities.sort((a, b) => b.date.getTime() - a.date.getTime()); 
         setActivities(combinedActivities);
-
-      } else {
-        console.error("Ledger Account not found");
-      }
-      setIsLoading(false);
     }
-  }, [accountId]);
+  }, [accountId, account, invoicesData, receiptsData, creditNotesData]);
   
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
-  const getAccountTypeBadgeVariant = (accountType: LedgerAccount['accountType']): "default" | "secondary" | "outline" => {
+  const getAccountTypeBadgeVariant = (accountType?: LedgerAccount['accountType']): "default" | "secondary" | "outline" => {
+    if (!accountType) return 'outline';
     switch (accountType) {
       case 'Sales Rep': return 'default';
       case 'Premium Product': return 'secondary';
       case 'Standard Product': return 'outline';
+      case 'Customer': return 'default';
+      case 'Supplier': return 'outline';
       default: return 'outline';
     }
   };
@@ -125,7 +134,8 @@ export default function LedgerAccountDetailPage() {
     switch (status) {
       case 'Paid':
       case 'Received': 
-      case 'Credited': // Assuming you might add a status for credit notes if needed
+      case 'Credited': 
+      case 'Completed':
         return 'default';
       case 'Sent':
       case 'Ordered': 
@@ -139,35 +149,26 @@ export default function LedgerAccountDetailPage() {
     }
   };
 
-
-  const handleDelete = () => {
-    const index = mockLedgerAccounts.findIndex(acc => acc.id === accountId);
-    if (index !== -1) {
-      mockLedgerAccounts.splice(index, 1); 
+  const handleDelete = async () => {
+    if (!accountId) return;
+    try {
+      // Note: Deleting related activities (invoices, receipts, credit notes) is complex
+      // and usually handled by backend logic (e.g., Firebase Functions) or needs careful client-side batching.
+      // For simplicity, this example only deletes the ledger account itself.
+      await deleteDoc(doc(db, "ledgerAccounts", accountId));
+      toast({
+        title: "Ledger Account Deleted",
+        description: `Account "${account?.name}" has been removed.`,
+      });
+      router.push('/ledger-accounts');
+    } catch (err) {
+      console.error("Error deleting account:", err);
+      toast({
+        title: "Deletion Failed",
+        description: "Could not delete the account. Please try again.",
+        variant: "destructive",
+      });
     }
-    // Also remove related items from mock data for full cleanup in mock environment
-    // This part is specific to mock data and wouldn't exist in a real DB scenario with cascading deletes or proper relations.
-    const invoicesToRemove = mockInvoices.filter(inv => inv.customer.id === accountId).map(inv => inv.id);
-    invoicesToRemove.forEach(id => {
-        const idx = mockInvoices.findIndex(inv => inv.id === id);
-        if (idx !== -1) mockInvoices.splice(idx, 1);
-    });
-    const receiptsToRemove = mockReceipts.filter(rec => rec.ledgerAccountId === accountId).map(rec => rec.id);
-     receiptsToRemove.forEach(id => {
-        const idx = mockReceipts.findIndex(rec => rec.id === id);
-        if (idx !== -1) mockReceipts.splice(idx, 1);
-    });
-    const creditNotesToRemove = mockCreditNotes.filter(cn => cn.ledgerAccountId === accountId).map(cn => cn.id);
-    creditNotesToRemove.forEach(id => {
-        const idx = mockCreditNotes.findIndex(cn => cn.id === id);
-        if (idx !== -1) mockCreditNotes.splice(idx, 1);
-    });
-
-    toast({
-      title: "Ledger Account Deleted",
-      description: `Account "${account?.name}" and related activities have been removed (mock).`,
-    });
-    router.push('/ledger-accounts');
   };
 
   const creditStatus = useMemo(() => {
@@ -186,7 +187,15 @@ export default function LedgerAccountDetailPage() {
     return <div className="flex items-center justify-center h-full"><p>Loading account details...</p></div>;
   }
 
-  if (!account) {
+  if (accountError || invoicesError || receiptsError || creditNotesError) {
+    return <div className="flex items-center justify-center h-full">
+        <p className="text-destructive">Error loading data: 
+        {accountError?.message || invoicesError?.message || receiptsError?.message || creditNotesError?.message}
+        </p>
+    </div>;
+  }
+
+  if (!account && !isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-full">
         <p className="mb-4">Ledger Account not found.</p>
@@ -198,6 +207,12 @@ export default function LedgerAccountDetailPage() {
       </div>
     );
   }
+  
+  const displayDate = (dateValue: Date | Timestamp | undefined) : string => {
+    if (!dateValue) return 'N/A';
+    if (dateValue instanceof Date) return format(dateValue, 'PPP');
+    return format(toDate(dateValue.seconds * 1000), 'PPP');
+  };
 
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
@@ -221,7 +236,7 @@ export default function LedgerAccountDetailPage() {
                 <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This action cannot be undone. This will permanently delete the ledger account
-                  &quot;{account.name}&quot; and related mock activities.
+                  &quot;{account.name}&quot;. Related activities will NOT be automatically deleted.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -242,8 +257,8 @@ export default function LedgerAccountDetailPage() {
             </div>
             <div className="text-sm text-muted-foreground sm:text-right">
               <p>Account Code: <span className="font-semibold text-foreground">{account.accountCode}</span></p>
-              <p>Created: {format(new Date(account.createdAt), 'PPP')}</p>
-              <p>Last Updated: {format(new Date(account.updatedAt), 'PPP')}</p>
+              <p>Created: {displayDate(account.createdAt)}</p>
+              <p>Last Updated: {displayDate(account.updatedAt)}</p>
             </div>
           </div>
         </CardHeader>
@@ -325,7 +340,8 @@ export default function LedgerAccountDetailPage() {
                       <Badge variant={
                         activity.type === 'Invoice' ? 'secondary' : 
                         activity.type === 'Receipt' ? 'default' :
-                        'outline' /* Credit Note */
+                        activity.type === 'Credit Note' ? 'outline': // Added for credit note
+                        'outline' 
                       }>
                         {activity.type}
                       </Badge>

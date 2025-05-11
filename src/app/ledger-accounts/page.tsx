@@ -11,17 +11,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Edit, Trash2 } from 'lucide-react';
 import type { LedgerAccount } from '@/types';
-import { mockLedgerAccounts } from '@/lib/mockData';
 import { useToast } from '@/hooks/use-toast';
+import { useCollectionData } from 'react-firebase-hooks/firestore';
+import { collection, deleteDoc, doc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 
 export default function LedgerAccountsPage() {
-  const [ledgerAccounts, setLedgerAccounts] = useState<LedgerAccount[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const { toast } = useToast();
+  const [ledgerAccountsData, loading, error] = useCollectionData<LedgerAccount>(collection(db, "ledgerAccounts") as collection<LedgerAccount>);
+  const [ledgerAccounts, setLedgerAccounts] = useState<LedgerAccount[]>([]);
 
   useEffect(() => {
-    setLedgerAccounts(mockLedgerAccounts);
-  }, []);
+    if (ledgerAccountsData) {
+      setLedgerAccounts(ledgerAccountsData);
+    }
+  }, [ledgerAccountsData]);
 
   const filteredLedgerAccounts = useMemo(() => 
     ledgerAccounts.filter(account =>
@@ -40,16 +46,22 @@ export default function LedgerAccountsPage() {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
-  const handleDelete = (accountId: string) => {
-    // In a real app, this would be an API call.
-    // For mock data, we filter out the account.
-    // Note: This change is not persistent across page reloads for mock data.
-    setLedgerAccounts(prevAccounts => prevAccounts.filter(acc => acc.id !== accountId));
-    const accountName = ledgerAccounts.find(acc => acc.id === accountId)?.name || `ID ${accountId}`;
-    toast({
-      title: "Ledger Account Deleted",
-      description: `Account "${accountName}" has been removed.`,
-    });
+  const handleDelete = async (accountId: string, accountName?: string) => {
+    try {
+      await deleteDoc(doc(db, "ledgerAccounts", accountId));
+      toast({
+        title: "Ledger Account Deleted",
+        description: `Account "${accountName || `ID ${accountId}`}" has been removed.`,
+      });
+      // The local state will update automatically due to react-firebase-hooks
+    } catch (err) {
+      console.error("Error deleting account:", err);
+      toast({
+        title: "Deletion Failed",
+        description: "Could not delete the account. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
   
   const getAccountTypeBadgeVariant = (accountType: LedgerAccount['accountType']): "default" | "secondary" | "outline" => {
@@ -57,19 +69,29 @@ export default function LedgerAccountsPage() {
       case 'Sales Rep': return 'default';
       case 'Premium Product': return 'secondary';
       case 'Standard Product': return 'outline';
+      case 'Customer': return 'default'; // Example, adjust as needed
+      case 'Supplier': return 'outline'; // Example
       default: return 'outline';
     }
   };
+
+  if (loading) {
+    return <div className="flex items-center justify-center h-full"><p>Loading accounts...</p></div>;
+  }
+
+  if (error) {
+    return <div className="flex items-center justify-center h-full"><p className="text-destructive">Error loading accounts: {error.message}</p></div>;
+  }
 
   return (
     <div className="flex flex-col h-full">
       <header className="flex items-center justify-between pb-4 mb-4 border-b">
         <h1 className="text-2xl font-semibold">Ledger Accounts</h1>
         <div className="flex items-center gap-2">
-          <Button variant="outline">
+          {/* <Button variant="outline">
             <FileDown className="mr-2 h-4 w-4" />
             Export Accounts
-          </Button>
+          </Button> */}
           <Link href="/ledger-accounts/new">
             <Button>
               <PlusCircle className="mr-2 h-4 w-4" />
@@ -139,12 +161,26 @@ export default function LedgerAccountsPage() {
                            <DropdownMenuItem><Edit className="mr-2 h-4 w-4" /> Edit Account</DropdownMenuItem>
                         </Link>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem 
-                          className="text-destructive"
-                          onClick={() => handleDelete(account.id)}
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" /> Delete Account
-                        </DropdownMenuItem>
+                         <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
+                                <Trash2 className="mr-2 h-4 w-4" /> Delete Account
+                              </DropdownMenuItem>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This action cannot be undone. This will permanently delete the ledger account
+                                  &quot;{account.name}&quot;.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => handleDelete(account.id, account.name)}>Delete</AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

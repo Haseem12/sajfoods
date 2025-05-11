@@ -1,23 +1,23 @@
 
+import type { Timestamp } from 'firebase/firestore';
+
 export interface PriceTier {
-  priceLevel: string; // e.g., 'B1-EX-F/DLR', 'R-RETAILER-Z1/RTL'
-  price: number; // Price in NGN for this tier
+  priceLevel: string; 
+  price: number; 
 }
 
-// Define specific price levels for dropdown using the new complex codes
 export const priceLevelOptions: string[] = [
   'B1-EX-F/DLR',
   'R-RETAILER-Z1/RTL',
   'Z-DISTRIZ2/RTL',
   'B3-Z3/DLR',
   'AZ-Z1/DISTRI',
-  'CUST-STD-Z1/GEN', // Standard Customer Zone 1 (Example for non-tiered specific products)
-  'CUST-PREM-Z2/SPEC', // Premium Customer Zone 2 (Example)
-  'DEFAULT', // A general default if no specific tier matches
+  'CUST-STD-Z1/GEN', 
+  'CUST-PREM-Z2/SPEC', 
+  'DEFAULT', 
 ];
 
 
-// Categories for Finished Goods (Products)
 export type ProductCategory =
   | 'Plain Yogurt' | 'Greek Yogurt' | 'Fruit Yogurt'
   | 'Drinking Yogurt' | 'Frozen Yogurt' | 'Organic Yogurt' | 'Non-Dairy Yogurt' | 'Other Finished Good'
@@ -35,7 +35,6 @@ export const productCategories: ProductCategory[] = [
   'Sugar Product', 'Support Material', 'Sweetener', 'Thickeners'
 ];
 
-// Categories for Raw Materials / Inventory Items
 export type RawMaterialCategory =
   | 'Milk Inputs' | 'Sweeteners' | 'Packaging' | 'Cultures' | 'Flavors & Additives'
   | 'Preservatives' | 'Cleaning Supplies' | 'Maintenance Parts' | 'Office Supplies' | 'Other Supplies';
@@ -48,102 +47,101 @@ export const rawMaterialCategories: RawMaterialCategory[] = [
 export type UnitOfMeasure = 'PCS' | 'Litres' | 'KG' | 'Grams' | 'Pack' | 'Sachet' | 'Unit' | 'Carton' | 'Bag' | 'Other';
 export const unitsOfMeasure: UnitOfMeasure[] = ['PCS', 'Litres', 'KG', 'Grams', 'Pack', 'Sachet', 'Unit', 'Carton', 'Bag', 'Other'];
 
-// Interface for Finished Goods (e.g., Liquid Yogurts)
 export interface Product {
-  id: string;
+  id: string; // Firestore document ID
   name: string;
   description?: string;
-  price: number; // Default/Standard Sales Price in NGN
-  costPrice?: number; // Cost price in NGN (optional, might be calculated)
-  priceTiers?: PriceTier[]; // Specific prices for different customer price levels (account codes)
+  price: number; 
+  costPrice?: number; 
+  priceTiers?: PriceTier[]; 
   productCategory: ProductCategory;
-  alternateUnits?: string; // e.g., "Carton (12 PCS)"
-  pcsPerUnit?: number; // e.g., 12 if alternateUnits is "Carton (12 PCS)"
-  unitOfMeasure: UnitOfMeasure; // Primary unit for selling/pricing
-  litres?: number; // Only applicable if unitOfMeasure is 'Litres' or for conversion
+  alternateUnits?: string; 
+  pcsPerUnit?: number; 
+  unitOfMeasure: UnitOfMeasure; 
+  litres?: number; 
   sku: string;
-  stock: number; // Current stock of this finished product
+  stock: number; 
   lowStockThreshold?: number;
   imageUrl?: string;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Date | Timestamp;
+  updatedAt: Date | Timestamp;
 }
 
-// Interface for Raw Materials / Store Items
 export interface RawMaterial {
-  id: string;
+  id: string; // Firestore document ID
   name: string;
   description?: string;
   category: RawMaterialCategory;
   sku: string;
-  unitOfMeasure: UnitOfMeasure; // Primary unit for stocking/purchasing
-  litres?: number; // If primary unit is Litres or for content information
-  stock: number; // Current stock of this raw material
-  costPrice: number; // Purchase cost in NGN
+  unitOfMeasure: UnitOfMeasure; 
+  litres?: number; 
+  stock: number; 
+  costPrice: number; 
   lowStockThreshold?: number;
   imageUrl?: string;
-  supplierId?: string; // Optional: link to a preferred supplier
-  createdAt: Date;
-  updatedAt: Date;
+  supplierId?: string; 
+  createdAt: Date | Timestamp;
+  updatedAt: Date | Timestamp;
 }
 
 
-export interface Customer {
-  id: string;
+export interface Customer { // This interface might be deprecated if LedgerAccount fully covers it
+  id: string; // Firestore document ID
   name: string;
   email?: string;
   phone?: string;
   address?: string;
-  createdAt: Date;
+  createdAt: Date | Timestamp;
 }
 
 export interface SaleItem {
   productId: string;
   productName: string;
   quantity: number;
-  unitPrice: number; // Price in NGN
-  totalPrice: number; // Price in NGN
-  unitOfMeasure?: UnitOfMeasure; // Added for context
+  unitPrice: number; 
+  totalPrice: number; 
+  unitOfMeasure?: UnitOfMeasure; 
 }
 
 export interface Sale {
-  id: string;
-  invoiceId?: string; // Optional: link to the generated invoice
-  saleDate: Date;
+  id: string; // Firestore document ID
+  invoiceId?: string; 
+  saleDate: Date | Timestamp;
   customer: {
-    id: string; // LedgerAccount ID
+    id: string; 
     name: string;
-    priceLevel: string; // LedgerAccount.priceLevel (which is now the account code)
+    priceLevel: string; 
   };
   items: SaleItem[];
-  subTotal: number; // Amount in NGN
-  discountAmount?: number; // Optional discount amount in NGN
-  taxAmount?: number; // Optional tax amount in NGN
-  totalAmount: number; // Amount in NGN
+  subTotal: number; 
+  discountAmount?: number; 
+  taxAmount?: number; 
+  totalAmount: number; 
   paymentMethod: 'Cash' | 'Card' | 'Transfer' | 'Online';
   status: 'Pending' | 'Completed' | 'Cancelled';
   notes?: string;
-  createdAt: Date;
-  updatedAt?: Date;
+  createdAt: Date | Timestamp;
+  updatedAt?: Date | Timestamp;
 }
 
 export interface Invoice {
-  id: string;
+  id: string; // Firestore document ID
   saleId?: string;
   invoiceNumber: string;
-  issueDate: Date;
+  issueDate: Date | Timestamp;
+  dueDate: Date | Timestamp;
   customer: {
-    id: string; // This should ideally be LedgerAccount ID
+    id: string; 
     name: string;
     email?: string;
     address?: string;
-    priceLevel?: string; // Store the price level (account code) used for this invoice
+    priceLevel?: string; 
   };
   items: SaleItem[];
-  subTotal: number; // Amount in NGN
-  discountAmount?: number; // Amount in NGN
-  taxAmount?: number; // Amount in NGN
-  totalAmount: number; // Amount in NGN
+  subTotal: number; 
+  discountAmount?: number; 
+  taxAmount?: number; 
+  totalAmount: number; 
   status: 'Draft' | 'Sent' | 'Paid' | 'Overdue' | 'Cancelled';
   notes?: string;
   companyDetails: {
@@ -153,8 +151,8 @@ export interface Invoice {
     email?: string;
     logoUrl?: string;
   };
-  createdAt: Date;
-  updatedAt?: Date;
+  createdAt: Date | Timestamp;
+  updatedAt?: Date | Timestamp;
 }
 
 export const defaultCompanyDetails = {
@@ -171,19 +169,19 @@ export const ledgerAccountTypes: LedgerAccountType[] = ['Premium Product', 'Sale
 
 
 export interface LedgerAccount {
-  id: string;
-  accountCode: string; // e.g., 'B1-EX-F/DLR'
-  priceLevel: string; // This will be the same as accountCode, representing the pricing category
-  zone: string; // e.g., 'B1', 'Z1'
+  id: string; // Firestore document ID
+  accountCode: string; 
+  priceLevel: string; 
+  zone: string; 
   creditPeriod: number;
-  creditLimit: number; // currency in NGN
+  creditLimit: number; 
   name: string;
   address: string;
   phone: string;
   accountType: LedgerAccountType;
   bankDetails: string;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Date | Timestamp;
+  updatedAt: Date | Timestamp;
 }
 
 export type ReceiptPaymentMethod = 'Cash' | 'Card' | 'Transfer' | 'Online' | 'Cheque';
@@ -203,28 +201,27 @@ export const bankNames: BankName[] = [
 ];
 
 export interface Receipt {
-  id: string;
+  id: string; // Firestore document ID
   receiptNumber: string;
-  receiptDate: Date;
+  receiptDate: Date | Timestamp;
   ledgerAccountId: string;
-  ledgerAccountName: string; // Denormalized for easier display
-  amountReceived: number; // Amount in NGN
+  ledgerAccountName: string; 
+  amountReceived: number; 
   paymentMethod: ReceiptPaymentMethod;
-  bankName?: BankName; // Optional bank name
-  referenceNumber?: string; // e.g., Cheque number, transfer ID
+  bankName?: BankName; 
+  referenceNumber?: string; 
   notes?: string;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Date | Timestamp;
+  updatedAt: Date | Timestamp;
 }
 
-// Purchasing related types
 export interface PurchaseItem {
-  productId: string; // This ID now refers to RawMaterial ID
-  productName: string; // Name of the RawMaterial
+  productId: string; 
+  productName: string; 
   quantity: number;
-  unitCost: number; // Cost in NGN
-  totalCost: number; // Cost in NGN
-  unitOfMeasure?: UnitOfMeasure; // Added for context
+  unitCost: number; 
+  totalCost: number; 
+  unitOfMeasure?: UnitOfMeasure; 
 }
 
 export type PurchaseOrderStatus = 'Draft' | 'Ordered' | 'Partially Received' | 'Received' | 'Cancelled';
@@ -232,27 +229,26 @@ export const purchaseOrderStatuses: PurchaseOrderStatus[] = ['Draft', 'Ordered',
 
 
 export interface PurchaseOrder {
-  id: string;
+  id: string; // Firestore document ID
   poNumber: string;
-  orderDate: Date;
-  expectedDeliveryDate?: Date;
+  orderDate: Date | Timestamp;
+  expectedDeliveryDate?: Date | Timestamp;
   supplier: {
-    id: string; // LedgerAccount ID of supplier type
+    id: string; 
     name: string;
   };
   items: PurchaseItem[];
-  subTotal: number; // Cost in NGN
+  subTotal: number; 
   shippingCost?: number;
   otherCharges?: number;
-  totalCost: number; // Cost in NGN
+  totalCost: number; 
   status: PurchaseOrderStatus;
   notes?: string;
-  createdAt: Date;
-  updatedAt?: Date;
-  receivedItems?: PurchaseItem[]; // To track what's been received if partial
+  createdAt: Date | Timestamp;
+  updatedAt?: Date | Timestamp;
+  receivedItems?: PurchaseItem[]; 
 }
 
-// Credit Note related types
 export type CreditNoteReason = 
   | 'Travel Expense Reimbursement'
   | 'Returned Goods'
@@ -279,35 +275,34 @@ export const creditNoteReasons: CreditNoteReason[] = [
 ];
 
 export interface CreditNote {
-  id: string;
+  id: string; // Firestore document ID
   creditNoteNumber: string;
-  creditNoteDate: Date;
+  creditNoteDate: Date | Timestamp;
   ledgerAccountId: string;
-  ledgerAccountName: string; // Denormalized
-  amount: number; // Amount in NGN, always positive
+  ledgerAccountName: string; 
+  amount: number; 
   reason: CreditNoteReason;
-  description?: string; // Detailed explanation if needed
-  relatedInvoiceId?: string; // Optional: if related to a specific invoice
-  items?: SaleItem[]; // Optional: for returned goods
-  createdAt: Date;
-  updatedAt: Date;
+  description?: string; 
+  relatedInvoiceId?: string; 
+  items?: SaleItem[]; 
+  createdAt: Date | Timestamp;
+  updatedAt: Date | Timestamp;
 }
 
-
-// Raw Material Usage Log
 export type UsageDepartment = 'Production' | 'Cleaning' | 'Packaging' | 'Maintenance' | 'Office' | 'Wastage' | 'Other';
 export const usageDepartments: UsageDepartment[] = ['Production', 'Cleaning', 'Packaging', 'Maintenance', 'Office', 'Wastage', 'Other'];
 
 export interface RawMaterialUsageLog {
-  id: string;
-  usageNumber: string; // e.g., USE-2024-0001
+  id: string; // Firestore document ID
+  usageNumber: string; 
   rawMaterialId: string;
-  rawMaterialName: string; // Denormalized
+  rawMaterialName: string; 
   quantityUsed: number;
-  unitOfMeasure: UnitOfMeasure; // Denormalized from raw material
+  unitOfMeasure: UnitOfMeasure; 
   department: UsageDepartment;
-  usageDate: Date;
+  usageDate: Date | Timestamp;
   notes?: string;
-  recordedBy?: string; // Optional: User ID or name
-  createdAt: Date;
+  recordedBy?: string; 
+  createdAt: Date | Timestamp;
+  updatedAt?: Date | Timestamp; 
 }

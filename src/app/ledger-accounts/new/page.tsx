@@ -6,17 +6,18 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import LedgerAccountForm from '../LedgerAccountForm';
-import type { LedgerAccount } from '@/types';
-import { mockLedgerAccounts } from '@/lib/mockData'; // Import for saving
+import { useRouter } from 'next/navigation'; // Import useRouter
 
 export default function NewLedgerAccountPage() {
-  
-  const handleSaveNewAccount = (account: LedgerAccount) => {
-    // This is where you'd typically make an API call.
-    // For mock data, we'll add to the array.
-    // Note: This change is not persistent across page reloads for mock data.
-    mockLedgerAccounts.push(account);
-    console.log("New ledger account added (mock):", account);
+  const router = useRouter(); // Initialize useRouter
+
+  const handleSaveSuccess = (accountId: string) => {
+    // This function is called by LedgerAccountForm upon successful save.
+    // You can add any specific logic here if needed after a new account is created.
+    console.log("New ledger account created with ID:", accountId);
+    // LedgerAccountForm handles toast and redirection.
+    // If you want to explicitly redirect from here:
+    // router.push('/ledger-accounts'); 
   };
 
   return (
@@ -33,7 +34,7 @@ export default function NewLedgerAccountPage() {
         </h1>
       </header>
       
-      <LedgerAccountForm onSave={handleSaveNewAccount} />
+      <LedgerAccountForm onSaveSuccess={handleSaveSuccess} />
     </div>
   );
 }
