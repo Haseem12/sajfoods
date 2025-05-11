@@ -262,6 +262,7 @@ export type CreditNoteReason =
   | 'Sales Rep Commission'
   | 'Other Expense Reimbursement'
   | 'Write Off'
+  | 'Debt to be Credited'
   | 'Other';
 
 export const creditNoteReasons: CreditNoteReason[] = [
@@ -273,6 +274,7 @@ export const creditNoteReasons: CreditNoteReason[] = [
   'Sales Rep Commission',
   'Other Expense Reimbursement',
   'Write Off',
+  'Debt to be Credited',
   'Other',
 ];
 
