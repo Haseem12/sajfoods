@@ -36,7 +36,7 @@ export default function AppSidebar() {
   return (
     <Sidebar collapsible="icon" side="left" className="border-r">
       <SidebarHeader className="p-4">
-        <Logo />
+        <Logo/>
       </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>
@@ -48,10 +48,10 @@ export default function AppSidebar() {
                   isActive={pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))}
                   tooltip={item.label}
                 >
-                  <a>
+                  <span> {/* Content wrapped in a span to be a single child for Slot */}
                     <item.icon />
                     <span>{item.label}</span>
-                  </a>
+                  </span>
                 </SidebarMenuButton>
               </Link>
             </SidebarMenuItem>
