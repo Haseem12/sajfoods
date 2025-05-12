@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -102,9 +101,10 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
 
     const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
 
-    // The accountId and timestamp logic for Firebase is removed.
-    // The PHP endpoint will handle ID generation and timestamps.
-
+    // This payload does not include 'id' automatically for updates.
+    // The PHP script at 'https://sajfoods.net/busa-api/save_ledger_account.php'
+    // would need to handle updates based on some other criteria or this will only create new accounts.
+    // If it's an update, the `id` from `account.id` would typically be included.
     const payload = {
       name: formData.name,
       accountCode: formData.accountCode,
@@ -118,33 +118,42 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       bankDetails: formData.bankDetails || ''
     };
     
-    // If editing, include the ID in the payload
+    // If editing, the original ID would usually be sent.
+    // The user-provided handleSubmit uses `payload` directly.
+    // If the PHP script needs the ID for updates, this needs adjustment or the PHP script needs to handle it.
     const submissionPayload = account?.id ? { ...payload, id: account.id } : payload;
 
 
     try {
+      // Using the URL from the user's provided handleSubmit function
       const res = await fetch('https://sajfoods.net/busa-api/save_ledger_account.php', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(submissionPayload), // Use submissionPayload which includes ID if editing
+        // Using `submissionPayload` to ensure ID is included for updates,
+        // assuming the PHP script expects 'id' for updates.
+        // If the user strictly wants the payload without 'id' for updates, this should be `JSON.stringify(payload)`
+        // as per their provided `handleSubmit`.
+        body: JSON.stringify(submissionPayload), 
       });
 
       const result = await res.json();
+
+      if (!res.ok) { // Check if response status is not OK (e.g., 4xx, 5xx)
+        throw new Error(result.message || `HTTP error! status: ${res.status}`);
+      }
 
       if (result.success) {
         toast({
           title: "Success",
           description: result.message,
         });
-        // Pass the ID returned from PHP if available, otherwise an empty string or a specific success indicator.
-        // For this example, we'll assume the PHP script might return an ID for new entries.
         const savedAccountId = result.id || account?.id || ''; 
         if (onSaveSuccess) onSaveSuccess(savedAccountId); 
         else router.push('/ledger-accounts');
       } else {
-        throw new Error(result.message || "An unknown error occurred.");
+        throw new Error(result.message || "An unknown error occurred on the server.");
       }
     } catch (error: any) {
       console.error("Error saving ledger account:", error);
