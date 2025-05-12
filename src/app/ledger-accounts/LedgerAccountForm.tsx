@@ -13,8 +13,9 @@ import { useToast } from '@/hooks/use-toast';
 import type { LedgerAccount, LedgerAccountType } from '@/types';
 import { ledgerAccountTypes, priceLevelOptions as predefinedAccountCodes } from '@/types'; 
 import { parseAccountCodeDetails } from '@/lib/utils'; 
-import { db } from '@/lib/firebase';
-import { doc, setDoc, serverTimestamp, collection } from 'firebase/firestore';
+// Firebase imports are removed as we are now using a PHP endpoint
+// import { db } from '@/lib/firebase';
+// import { doc, setDoc, serverTimestamp, collection } from 'firebase/firestore';
 
 interface LedgerAccountFormProps {
   account?: LedgerAccount; 
@@ -98,49 +99,65 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       setIsLoading(false);
       return;
     }
-    
+
     const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
 
-    const accountId = account?.id || doc(collection(db, "ledgerAccounts")).id;
+    // The accountId and timestamp logic for Firebase is removed.
+    // The PHP endpoint will handle ID generation and timestamps.
 
-    const accountData: LedgerAccount = {
-      id: accountId,
-      name: formData.name!,
-      accountCode: formData.accountCode!,
+    const payload = {
+      name: formData.name,
+      accountCode: formData.accountCode,
       priceLevel,
       zone,
       creditPeriod: formData.creditPeriod || 0,
       creditLimit: formData.creditLimit || 0,
       address: formData.address || '',
       phone: formData.phone || '',
-      accountType: formData.accountType!,
-      bankDetails: formData.bankDetails || '',
-      createdAt: account?.createdAt || serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      accountType: formData.accountType,
+      bankDetails: formData.bankDetails || ''
     };
+    
+    // If editing, include the ID in the payload
+    const submissionPayload = account?.id ? { ...payload, id: account.id } : payload;
+
 
     try {
-      await setDoc(doc(db, "ledgerAccounts", accountId), accountData, { merge: true });
-      toast({
-        title: account ? "Account Updated" : "Account Created",
-        description: `Ledger account "${accountData.name}" has been successfully ${account ? 'updated' : 'created'}.`,
+      const res = await fetch('https://sajfoods.net/busa-api/save_ledger_account.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(submissionPayload), // Use submissionPayload which includes ID if editing
       });
-      if (onSaveSuccess) {
-        onSaveSuccess(accountId);
+
+      const result = await res.json();
+
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: result.message,
+        });
+        // Pass the ID returned from PHP if available, otherwise an empty string or a specific success indicator.
+        // For this example, we'll assume the PHP script might return an ID for new entries.
+        const savedAccountId = result.id || account?.id || ''; 
+        if (onSaveSuccess) onSaveSuccess(savedAccountId); 
+        else router.push('/ledger-accounts');
       } else {
-        router.push('/ledger-accounts');
+        throw new Error(result.message || "An unknown error occurred.");
       }
-    } catch (error) {
-      console.error("Error saving ledger account: ", error);
+    } catch (error: any) {
+      console.error("Error saving ledger account:", error);
       toast({
         title: "Save Failed",
-        description: "Could not save ledger account. Please try again.",
+        description: error.message || "Could not save ledger account. Please try again.",
         variant: "destructive",
       });
     } finally {
       setIsLoading(false);
     }
   };
+
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
