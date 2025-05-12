@@ -14,7 +14,7 @@ import type { LedgerAccount, LedgerAccountType } from '@/types';
 import { ledgerAccountTypes, priceLevelOptions as predefinedAccountCodes } from '@/types'; 
 import { parseAccountCodeDetails } from '@/lib/utils'; 
 import { db } from '@/lib/firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, collection } from 'firebase/firestore';
 
 interface LedgerAccountFormProps {
   account?: LedgerAccount; 
@@ -70,12 +70,11 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    let processedValue: string | number = value;
-    if (name === 'creditPeriod' || name === 'creditLimit') {
-      processedValue = parseFloat(value) || 0;
-    }
-    
-    setFormData(prev => ({ ...prev, [name]: processedValue }));
+    const numericFields = ['creditPeriod', 'creditLimit'];
+    setFormData(prev => ({
+      ...prev,
+      [name]: numericFields.includes(name) ? parseFloat(value) || 0 : value
+    }));
   };
   
   const handleAccountCodeSelectChange = (newCode: string) => {
