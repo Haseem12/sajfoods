@@ -42,7 +42,7 @@ export default function AppSidebar() {
         <SidebarMenu>
           {navItems.map((item) => (
             <SidebarMenuItem key={item.href}>
-              <Link href={item.href} passHref legacyBehavior>
+              <Link href={item.href}>
                 <SidebarMenuButton
                   asChild
                   isActive={pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))}
@@ -61,3 +61,4 @@ export default function AppSidebar() {
     </Sidebar>
   );
 }
+
