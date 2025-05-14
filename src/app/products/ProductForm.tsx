@@ -26,31 +26,89 @@ interface ProductFormProps {
 export default function ProductForm({ product: existingProduct, onSave }: ProductFormProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const [formData, setFormData] = useState<Partial<Product>>({
-    name: existingProduct?.name || '',
-    description: existingProduct?.description || '',
-    price: existingProduct?.price || 0,
-    costPrice: existingProduct?.costPrice || 0,
-    productCategory: existingProduct?.productCategory || productCategories[0],
-    sku: existingProduct?.sku || '',
-    stock: existingProduct?.stock || 0,
-    alternateUnits: existingProduct?.alternateUnits || '',
-    pcsPerUnit: existingProduct?.pcsPerUnit || 0,
-    unitOfMeasure: existingProduct?.unitOfMeasure || unitsOfMeasure[0],
-    litres: existingProduct?.litres || 0,
-    lowStockThreshold: existingProduct?.lowStockThreshold || 10,
-    priceTiers: existingProduct?.priceTiers || [{ priceLevel: priceLevelOptions[0], price: 0 }],
-    imageUrl: existingProduct?.imageUrl || '',
+
+  const [formData, setFormData] = useState<Partial<Product>>(() => {
+    let initialPriceTiers: PriceTier[];
+    if (existingProduct && Array.isArray(existingProduct.priceTiers)) {
+        initialPriceTiers = existingProduct.priceTiers;
+    } else if (existingProduct && typeof existingProduct.priceTiers === 'string') {
+        // This case should ideally be handled by EditProductPage before passing existingProduct
+        try {
+            const parsed = JSON.parse(existingProduct.priceTiers);
+            initialPriceTiers = Array.isArray(parsed) ? parsed : [{ priceLevel: priceLevelOptions[0], price: 0 }];
+        } catch {
+            initialPriceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+        }
+    }
+    else {
+        initialPriceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+    }
+    // Ensure at least one tier for the UI if the array is empty from existingProduct
+    if (initialPriceTiers.length === 0) {
+        initialPriceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+    }
+
+    return {
+        name: existingProduct?.name || '',
+        description: existingProduct?.description || '',
+        price: existingProduct?.price || 0,
+        costPrice: existingProduct?.costPrice || 0,
+        productCategory: existingProduct?.productCategory || productCategories[0],
+        sku: existingProduct?.sku || '',
+        stock: existingProduct?.stock || 0,
+        alternateUnits: existingProduct?.alternateUnits || '',
+        pcsPerUnit: existingProduct?.pcsPerUnit || 0,
+        unitOfMeasure: existingProduct?.unitOfMeasure || unitsOfMeasure[0],
+        litres: existingProduct?.litres || 0,
+        lowStockThreshold: existingProduct?.lowStockThreshold || 10,
+        priceTiers: initialPriceTiers,
+        imageUrl: existingProduct?.imageUrl || '',
+    };
   });
+
   const [isLoading, setIsLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(existingProduct?.imageUrl || null);
 
   useEffect(() => {
-    if (existingProduct?.imageUrl && !selectedFile) {
-      setImagePreviewUrl(existingProduct.imageUrl);
+    if (existingProduct) {
+        let initialPriceTiers: PriceTier[];
+        if (Array.isArray(existingProduct.priceTiers)) {
+            initialPriceTiers = existingProduct.priceTiers;
+        } else if (typeof existingProduct.priceTiers === 'string') {
+            try {
+                const parsed = JSON.parse(existingProduct.priceTiers);
+                initialPriceTiers = Array.isArray(parsed) ? parsed : [{ priceLevel: priceLevelOptions[0], price: 0 }];
+            } catch {
+                initialPriceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+            }
+        } else {
+            initialPriceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+        }
+        if (initialPriceTiers.length === 0) {
+            initialPriceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+        }
+
+        setFormData({
+            name: existingProduct.name || '',
+            description: existingProduct.description || '',
+            price: existingProduct.price || 0,
+            costPrice: existingProduct.costPrice || 0,
+            productCategory: existingProduct.productCategory || productCategories[0],
+            sku: existingProduct.sku || '',
+            stock: existingProduct.stock || 0,
+            alternateUnits: existingProduct.alternateUnits || '',
+            pcsPerUnit: existingProduct.pcsPerUnit || 0,
+            unitOfMeasure: existingProduct.unitOfMeasure || unitsOfMeasure[0],
+            litres: existingProduct.litres || 0,
+            lowStockThreshold: existingProduct.lowStockThreshold || 10,
+            priceTiers: initialPriceTiers,
+            imageUrl: existingProduct.imageUrl || '',
+        });
+        setImagePreviewUrl(existingProduct.imageUrl || null);
     }
-  }, [existingProduct, selectedFile]);
+  }, [existingProduct]);
+
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -78,14 +136,14 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
   const addPriceTier = () => {
     setFormData(prev => ({
       ...prev,
-      priceTiers: [...(prev.priceTiers || []), { priceLevel: priceLevelOptions[0], price: 0 }]
+      priceTiers: [...(Array.isArray(prev.priceTiers) ? prev.priceTiers : []), { priceLevel: priceLevelOptions[0], price: 0 }]
     }));
   };
 
   const removePriceTier = (index: number) => {
     setFormData(prev => ({
       ...prev,
-      priceTiers: (prev.priceTiers || []).filter((_, i) => i !== index)
+      priceTiers: (Array.isArray(prev.priceTiers) ? prev.priceTiers : []).filter((_, i) => i !== index)
     }));
   };
 
@@ -149,17 +207,18 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       alternateUnits: formData.alternateUnits || '',
       stock: formData.stock!,
       lowStockThreshold: formData.lowStockThreshold || 0,
-      priceTiers: formData.priceTiers || [],
+      priceTiers: Array.isArray(formData.priceTiers) ? formData.priceTiers : [],
       imageUrl: imageUrlToSave,
-      updatedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(), // Should be a string for JSON
       id: existingProduct?.id, 
-      createdAt: existingProduct?.createdAt || new Date().toISOString(), 
+      createdAt: existingProduct?.createdAt ? (existingProduct.createdAt instanceof Date ? existingProduct.createdAt.toISOString() : existingProduct.createdAt) : new Date().toISOString(), 
     };
     
     const submissionPayload: any = { ...productDataToSave };
-    if (!existingProduct) {
+    if (!existingProduct?.id) { // If it's a new product, don't send 'id' if it's undefined
       delete submissionPayload.id; 
     }
+
 
     try {
       const response = await fetch('https://sajfoods.net/busa-api/database/save_product.php', {
@@ -178,17 +237,31 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
         } catch (e) {
           // Failed to parse JSON, use status text
         }
-        throw new Error(serverErrorMessage); // Network or server HTTP error
+        throw new Error(serverErrorMessage);
       }
 
       const result = await response.json();
 
       if (result.success) {
         const savedProduct: Product = {
-            ...productDataToSave,
-            id: result.id || existingProduct?.id || `prod_${Date.now()}`, 
-            createdAt: existingProduct?.createdAt ? new Date(existingProduct.createdAt as any) : new Date(), 
-            updatedAt: new Date(), 
+            // Ensure all fields align with the Product type
+            id: result.id || existingProduct?.id || `prod_${Date.now()}`,
+            name: productDataToSave.name,
+            description: productDataToSave.description,
+            price: productDataToSave.price,
+            costPrice: productDataToSave.costPrice,
+            priceTiers: productDataToSave.priceTiers,
+            productCategory: productDataToSave.productCategory,
+            alternateUnits: productDataToSave.alternateUnits,
+            pcsPerUnit: productDataToSave.pcsPerUnit,
+            unitOfMeasure: productDataToSave.unitOfMeasure,
+            litres: productDataToSave.litres,
+            sku: productDataToSave.sku,
+            stock: productDataToSave.stock,
+            lowStockThreshold: productDataToSave.lowStockThreshold,
+            imageUrl: productDataToSave.imageUrl,
+            createdAt: new Date(productDataToSave.createdAt), 
+            updatedAt: new Date(productDataToSave.updatedAt),
         };
         toast({
           title: existingProduct ? "Product Updated" : "Product Created",
@@ -197,7 +270,6 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
         onSave(savedProduct); 
         router.push('/products'); 
       } else {
-        // Server responded with success: false
         console.error("Server failed to save product:", result.message || "No message from server.");
         toast({
           title: "Save Failed",
@@ -205,7 +277,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
           variant: "destructive",
         });
       }
-    } catch (error: any) { // Catches network errors from fetch or errors thrown above
+    } catch (error: any) { 
       console.error("Error saving product:", error);
       let description = "Could not save product. Please try again.";
       if (error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
@@ -223,6 +295,8 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     }
   };
   
+  const currentPriceTiers = Array.isArray(formData.priceTiers) ? formData.priceTiers : [];
+
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="grid auto-rows-max gap-4 lg:col-span-2">
@@ -315,7 +389,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
                 <CardDescription>Define special pricing for different customer levels (e.g., B1-EX-F/DLR, R-RETAILER-Z1/RTL).</CardDescription>
             </CardHeader>
             <CardContent>
-                {formData.priceTiers?.map((tier, index) => (
+                {currentPriceTiers.map((tier, index) => (
                     <div key={index} className="grid grid-cols-3 gap-4 mb-4 items-end">
                         <div>
                             <Label htmlFor={`priceLevel-${index}`}>Price Level <span className="text-destructive">*</span></Label>
@@ -412,5 +486,3 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     </form>
   );
 }
-
-    
