@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -13,7 +13,7 @@ import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
+import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure, PriceTier } from '@/types';
 import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,7 +22,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
 // Removed direct mockData imports for products and ledger accounts
-import { getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
+import { mockSales, mockInvoices } from '@/lib/mockData'; // Keep mockSales, mockInvoices for now
 
 
 interface SaleFormProps {
@@ -30,9 +30,10 @@ interface SaleFormProps {
   onSave: (sale: Sale, invoiceId: string) => void;
 }
 
-const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string } => ({
+const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string; appliedPriceLevel?: string } => ({
   productId: '',
   quantity: 1,
+  appliedPriceLevel: undefined,
 });
 
 
@@ -49,7 +50,14 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [selectedCustomer, setSelectedCustomer] = useState<LedgerAccount | null>(null);
 
   const [saleDate, setSaleDate] = useState<Date | undefined>(existingSale ? new Date(existingSale.saleDate) : new Date());
-  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingSale?.items.map(item => ({...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure as UnitOfMeasure | undefined})) || [newEmptyItem()]);
+  const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string; appliedPriceLevel?: string }>>(
+    existingSale?.items.map(item => ({
+      ...item, 
+      productId: item.productId, 
+      unitOfMeasure: item.unitOfMeasure as UnitOfMeasure | undefined,
+      appliedPriceLevel: 'Standard Price' // Placeholder, will be updated
+    })) || [newEmptyItem()]
+  );
 
   const [paymentMethod, setPaymentMethod] = useState<Sale['paymentMethod']>(existingSale?.paymentMethod || 'Cash');
   const [notes, setNotes] = useState(existingSale?.notes || '');
@@ -59,13 +67,33 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("customer-products");
 
+  // Helper function to determine price and applied level
+  const determinePriceDetails = (product: Product, customer: LedgerAccount | null): { price: number; appliedPriceLevel: string } => {
+    if (!customer || !customer.priceLevel) {
+        // Fallback if no customer or customer has no priceLevel defined
+        return { price: product.price, appliedPriceLevel: 'Standard Price' };
+    }
+    const priceLevelToUse = customer.priceLevel; // Directly use the customer's priceLevel
+    
+    const productPriceTiers = Array.isArray(product.priceTiers) ? product.priceTiers : [];
+    const tieredPriceEntry = productPriceTiers.find(tier => tier.priceLevel === priceLevelToUse);
+    
+    if (tieredPriceEntry) {
+        return { price: tieredPriceEntry.price, appliedPriceLevel: priceLevelToUse };
+    } else {
+        // Fallback to standard product price if no matching tier
+        return { price: product.price, appliedPriceLevel: 'Standard Price (Fallback)' };
+    }
+  };
+
+
   useEffect(() => {
     // Fetch Ledger Accounts
     setIsLoadingLedgers(true);
     fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
       .then(res => {
         if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
+          throw new Error(`HTTP error fetching ledger accounts! status: ${res.status}`);
         }
         return res.json();
       })
@@ -88,12 +116,27 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(res => {
         if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
+          throw new Error(`HTTP error fetching products! status: ${res.status}`);
         }
         return res.json();
       })
-      .then((data: Product[]) => { // Assuming the endpoint directly returns an array of products
-        setFetchedProducts(data);
+      .then((data: Product[]) => {
+        const parsedProducts = data.map(p => {
+            let priceTiers: PriceTier[] = [];
+            if (typeof p.priceTiers === 'string') {
+                try {
+                    priceTiers = JSON.parse(p.priceTiers);
+                    if (!Array.isArray(priceTiers)) priceTiers = [];
+                } catch (e) {
+                    console.warn(`Failed to parse priceTiers for product ${p.id}:`, p.priceTiers, e);
+                    priceTiers = [];
+                }
+            } else if (Array.isArray(p.priceTiers)) {
+                priceTiers = p.priceTiers;
+            }
+            return { ...p, priceTiers: priceTiers };
+        });
+        setFetchedProducts(parsedProducts);
       })
       .catch(error => {
         console.error("Error fetching products:", error);
@@ -107,36 +150,41 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     if (selectedCustomerId) {
       const customer = fetchedLedgerAccounts.find(c => c.id === selectedCustomerId);
       setSelectedCustomer(customer || null);
-       // Re-calculate prices for existing items based on the new customer's price level
-       // This part needs to be done AFTER selectedCustomer is set.
-       // A separate useEffect that depends on selectedCustomer might be better.
-      if (customer) {
-        setItems(prevItems => prevItems.map(item => {
-          if (item.productId) {
-            const product = fetchedProducts.find(p => p.id === item.productId);
-            if (product) {
-              const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
-              return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure };
-            }
-          }
-          return item;
-        }));
-      }
     } else {
       setSelectedCustomer(null);
     }
-  }, [selectedCustomerId, fetchedLedgerAccounts, fetchedProducts]); // Added fetchedProducts here
+  }, [selectedCustomerId, fetchedLedgerAccounts]);
+
+  useEffect(() => {
+    // This effect recalculates item prices and appliedPriceLevel when the customer or product list changes.
+    if (fetchedProducts.length > 0) { // Ensure products are loaded
+      setItems(prevItems => prevItems.map(item => {
+        if (item.productId) {
+          const product = fetchedProducts.find(p => p.id === item.productId);
+          if (product) {
+            const priceDetails = determinePriceDetails(product, selectedCustomer); // selectedCustomer can be null
+            return {
+              ...item,
+              unitPrice: priceDetails.price,
+              totalPrice: priceDetails.price * (item.quantity || 1),
+              unitOfMeasure: product.unitOfMeasure,
+              appliedPriceLevel: priceDetails.appliedPriceLevel
+            };
+          }
+        }
+        return item; // Return item as is if no productId or product not found
+      }));
+    }
+  }, [selectedCustomer, fetchedProducts]);
 
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
-    // Note: The logic to re-calculate item prices upon customer change is now within the useEffect
-    // that depends on `selectedCustomerId` and `fetchedLedgerAccounts`.
   };
 
-  const handleItemChange = (index: number, field: keyof SaleItem | 'productId', value: string | number) => {
+  const handleItemChange = (index: number, field: keyof SaleItem | 'productId' | 'appliedPriceLevel', value: string | number) => {
     const updatedItems = [...items];
-    const currentItem = { ...updatedItems[index] };
+    const currentItem = { ...updatedItems[index] } as Partial<SaleItem> & { productId: string; appliedPriceLevel?: string };
 
     if (field === 'productId') {
       currentItem.productId = value as string;
@@ -144,15 +192,14 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       if (product) {
           currentItem.productName = product.name;
           currentItem.unitOfMeasure = product.unitOfMeasure;
-          if (selectedCustomer) {
-            currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
-          } else {
-             currentItem.unitPrice = product.price; // Fallback if no customer selected (should not happen if UI enforces customer selection first)
-          }
+          const priceDetails = determinePriceDetails(product, selectedCustomer);
+          currentItem.unitPrice = priceDetails.price;
+          currentItem.appliedPriceLevel = priceDetails.appliedPriceLevel;
       } else {
            currentItem.productName = '';
            currentItem.unitPrice = 0;
            currentItem.unitOfMeasure = undefined;
+           currentItem.appliedPriceLevel = undefined;
       }
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
@@ -197,6 +244,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     const finalSaleItems: SaleItem[] = [];
     let stockUpdateError = false;
 
+    // Create a mutable copy of fetchedProducts for stock checking/deduction simulation for this transaction
     let currentProductStockLevels = fetchedProducts.map(p => ({ ...p }));
 
     for (const item of items) {
@@ -209,7 +257,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       }
       const product = currentProductStockLevels[productIndex];
 
-      if (product.stock < (item.quantity || 0) && !existingSale) {
+      if (product.stock < (item.quantity || 0) && !existingSale) { // Only check stock for new sales
         toast({
           title: "Insufficient Stock",
           description: `Not enough stock for ${product.name}. Available: ${product.stock}, Requested: ${item.quantity}.`,
@@ -219,16 +267,17 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         break;
       }
       
-      const unitPrice = item.unitPrice || getProductPriceForCustomer(product, selectedCustomer.priceLevel);
+      const priceDetails = determinePriceDetails(product, selectedCustomer);
       finalSaleItems.push({
         productId: item.productId!,
         productName: product.name,
         quantity: item.quantity!,
-        unitPrice: unitPrice,
-        totalPrice: unitPrice * item.quantity!,
+        unitPrice: priceDetails.price,
+        totalPrice: priceDetails.price * item.quantity!,
         unitOfMeasure: product.unitOfMeasure,
       });
 
+      // Simulate stock deduction for this transaction if it's a new sale
       if (!existingSale) { 
         currentProductStockLevels[productIndex].stock -= (item.quantity || 0);
       }
@@ -249,7 +298,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        priceLevel: selectedCustomer.priceLevel,
+        priceLevel: selectedCustomer.priceLevel, // Storing the priceLevel code used for this sale
       },
       items: finalSaleItems,
       subTotal,
@@ -266,13 +315,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     const newInvoice: Invoice = {
       id: invoiceId,
       saleId: newSale.id,
-      invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(4, '0')}`,
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(4, '0')}`, // This should be more robust
       issueDate: saleDate,
       dueDate: new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), 
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, 
+        email: selectedCustomer.phone, // Assuming phone can be used as email placeholder
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -281,7 +330,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       discountAmount: discountAmount || 0,
       taxAmount,
       totalAmount,
-      status: paymentMethod === 'Cash' || paymentMethod === 'Card' ? 'Paid' : 'Sent',
+      status: paymentMethod === 'Cash' || paymentMethod === 'Card' ? 'Paid' : 'Sent', // Or 'Draft' if on credit
       notes: `Sale ID: ${newSale.id}. ${notes || ''}`,
       companyDetails: defaultCompanyDetails,
       createdAt: new Date(),
@@ -303,24 +352,31 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       mockInvoices.push(newInvoice);
     }
 
-    // To reflect stock changes immediately in the UI for this demo, update the fetchedProducts state
-    // setFetchedProducts(currentProductStockLevels);
-    // Also update the global mockProducts for consistency in other parts of the app for the demo
-    currentProductStockLevels.forEach(updatedProd => {
-      const globalProdIndex = fetchedProducts.findIndex(p => p.id === updatedProd.id);
-      if (globalProdIndex !== -1) {
-        fetchedProducts[globalProdIndex] = updatedProd;
-      }
-    });
+    // Update the global mockProducts for consistency in other parts of the app for the demo
+    // This is a simplification. In a real app, stock updates would be via API.
+    if (!existingSale) {
+        finalSaleItems.forEach(soldItem => {
+            const productInGlobalList = fetchedProducts.find(p => p.id === soldItem.productId);
+            if (productInGlobalList) {
+                productInGlobalList.stock -= soldItem.quantity;
+                // Ideally, also update product.updatedAt
+            }
+        });
+        // To reflect stock changes immediately in the UI for this demo, update the fetchedProducts state
+        setFetchedProducts(prev => prev.map(p => {
+            const updatedStockProduct = currentProductStockLevels.find(usp => usp.id === p.id);
+            return updatedStockProduct || p;
+        }));
+    }
 
 
     onSave(newSale, newInvoice.id);
 
     toast({
       title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
-      description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
+      description: `Sale ID "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
     });
-    router.push(`/invoices/${newInvoice.id}`);
+    router.push(`/invoices/${newInvoice.id}`); // Redirect to the newly created/updated invoice
 
     setIsSubmitting(false);
   };
@@ -359,7 +415,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                       fetchedLedgerAccounts?.filter(acc =>
                         acc.accountType === 'Customer' ||
                         acc.accountType === 'Sales Rep' ||
-                        acc.accountType === 'Premium Product' ||
+                        acc.accountType === 'Premium Product' || // Including these as per original filter
                         acc.accountType === 'Standard Product'
                       ).map(acc => (
                         <SelectItem key={acc.id} value={acc.id}>
@@ -411,9 +467,10 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[35%]">Product</TableHead>
+                      <TableHead className="w-[30%]">Product</TableHead>
                       <TableHead>Quantity</TableHead>
                       <TableHead>Unit</TableHead>
+                      <TableHead>Applied Price Level</TableHead>
                       <TableHead className="text-right">Unit Price (NGN)</TableHead>
                       <TableHead className="text-right">Total (NGN)</TableHead>
                       <TableHead>Action</TableHead>
@@ -456,6 +513,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                           />
                         </TableCell>
                         <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
+                        <TableCell>
+                            <Badge variant={item.appliedPriceLevel === 'Standard Price' || item.appliedPriceLevel === 'Standard Price (Fallback)' ? 'outline' : 'default'}>
+                                {item.appliedPriceLevel || 'N/A'}
+                            </Badge>
+                        </TableCell>
                         <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
                         <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
                         <TableCell>
@@ -489,6 +551,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                           <SelectItem value="Card">Card</SelectItem>
                           <SelectItem value="Transfer">Bank Transfer</SelectItem>
                           <SelectItem value="Online">Online Payment</SelectItem>
+                          <SelectItem value="Credit">Credit</SelectItem> {/* Added Credit */}
                         </SelectContent>
                       </Select>
                     </div>
@@ -540,6 +603,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           </Button>
         </CardFooter>
       </Card>
+      {/* This form tag is used to trigger onSubmit from the button outside the direct form structure due to Tabs */}
       <form id="sale-form" onSubmit={handleSubmit} className="hidden"></form>
     </Tabs>
   );
