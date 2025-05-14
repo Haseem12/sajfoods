@@ -112,7 +112,7 @@ export default function InvoiceDetailPage() {
             <div>
               {invoice.companyDetails.logoUrl && (
                  <Image 
-                    src={invoice.companyDetails.logoUrl.startsWith('https://picsum.photos') ? invoice.companyDetails.logoUrl : "https://picsum.photos/100/40"}
+                    src={invoice.companyDetails.logoUrl.startsWith('https://sajfoods.net/busa-api/database/images.jpg') ? invoice.companyDetails.logoUrl : "https://picsum.photos/100/40"}
                     alt={`${invoice.companyDetails.name} logo`} 
                     width={100} 
                     height={40} 

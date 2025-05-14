@@ -55,14 +55,11 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (selectedCustomerId) {
-      const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId); // Use mockLedgerAccounts
-      setSelectedCustomer(customer || null);
-    } else {
-      setSelectedCustomer(null);
-    }
-  }, [selectedCustomerId]);
-
+    fetch('https://sajfoods.net/busa-api/database/get_customers.php')
+      .then(res => res.json())
+      .then(setCustomers); // You need to define customers state
+  }, []);
+  
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
     const customer = mockLedgerAccounts.find(c => c.id === customerId); // Use mockLedgerAccounts

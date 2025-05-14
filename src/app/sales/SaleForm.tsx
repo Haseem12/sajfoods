@@ -14,7 +14,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; 
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
-import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
+import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
 
 
 interface SaleFormProps {
@@ -55,14 +55,16 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const [activeTab, setActiveTab] = useState("customer-products");
 
-  useEffect(() => {
-    if (selectedCustomerId) {
-      const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId);
-      setSelectedCustomer(customer || null);
-    } else {
-      setSelectedCustomer(null);
-    }
-  }, [selectedCustomerId]);
+useEffect(() => {
+  if (selectedCustomerId) {
+    const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId);
+    setSelectedCustomer(customer || null);
+      
+  } else {
+    setSelectedCustomer(null);
+  }
+}, [selectedCustomerId]);
+
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
@@ -127,12 +129,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsSubmitting(true); 
     setIsLoading(true); 
-
+  
     if (!selectedCustomer || !saleDate || items.some(item => !item.productId || item.quantity === undefined || item.quantity <= 0)) {
       toast({
         title: "Missing Information",
@@ -143,10 +144,10 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       setIsLoading(false);
       return;
     }
-
+  
     const finalSaleItems: SaleItem[] = [];
     let stockUpdateError = false;
-
+  
     for (const item of items) {
       const productIndex = mockProducts.findIndex(p => p.id === item.productId);
       if (productIndex === -1) {
@@ -174,19 +175,19 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         totalPrice: unitPrice * item.quantity!,
         unitOfMeasure: product.unitOfMeasure,
       });
-
+  
       if (!existingSale) {
         mockProducts[productIndex].stock -= (item.quantity || 0);
         mockProducts[productIndex].updatedAt = new Date(); 
       }
     }
-    
+  
     if (stockUpdateError) {
       setIsSubmitting(false);
       setIsLoading(false);
       return;
     }
-
+  
     const saleId = existingSale?.id || `sale_${Date.now()}`;
     const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2,7)}`;
     
@@ -210,14 +211,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       createdAt: existingSale?.createdAt || new Date(),
       updatedAt: new Date(),
     };
-
-    if (existingSale) {
-      const saleIndex = mockSales.findIndex(s => s.id === existingSale.id);
-      if (saleIndex > -1) mockSales[saleIndex] = newSale;
-    } else {
-      mockSales.push(newSale);
-    }
-
+  
     const newInvoice: Invoice = {
       id: invoiceId,
       saleId: newSale.id,
@@ -242,26 +236,34 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       createdAt: new Date(),
       updatedAt: new Date(), 
     };
-    
-    if (existingSale?.invoiceId) {
-      const invoiceIndex = mockInvoices.findIndex(i => i.id === existingSale.invoiceId);
-      if (invoiceIndex > -1) mockInvoices[invoiceIndex] = newInvoice;
-      else mockInvoices.push(newInvoice); 
+  
+    // Save to mock data
+    const existingSaleIndex = mockSales.findIndex(s => s.id === newSale.id);
+    if (existingSaleIndex > -1) {
+      mockSales[existingSaleIndex] = newSale;
+    } else {
+      mockSales.push(newSale);
+    }
+
+    const existingInvoiceIndex = mockInvoices.findIndex(inv => inv.id === newInvoice.id);
+    if (existingInvoiceIndex > -1) {
+      mockInvoices[existingInvoiceIndex] = newInvoice;
     } else {
       mockInvoices.push(newInvoice);
     }
-    
-    onSave(newSale, newInvoice.id); 
+
+    onSave(newSale, newInvoice.id); // Call the prop
+  
     toast({
       title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
       description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
     });
-    router.push(`/invoices/${newInvoice.id}`); // Redirect to the new invoice detail page
-    
+    router.push(`/invoices/${newInvoice.id}`); // Redirect to invoice detail
+  
     setIsSubmitting(false);
     setIsLoading(false);
   };
-
+  
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
       <Card>
@@ -304,8 +306,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 {selectedCustomerId && selectedCustomer && (
                   <div className="mt-2 text-sm text-muted-foreground p-2 border rounded-md bg-muted/50">
                      <p className="font-medium">Selected: {selectedCustomer.name}</p>
-                    <div>Price Level: <Badge variant="secondary" className="ml-1">{selectedCustomer.priceLevel}</Badge></div>
-                    <div>Zone: <Badge variant="outline" className="ml-1">{selectedCustomer.zone}</Badge></div>
+                     <p>Price Level: <Badge variant="secondary" className="ml-1">{selectedCustomer.priceLevel}</Badge></p>
+                     <p>Zone: <Badge variant="outline" className="ml-1">{selectedCustomer.zone}</Badge></p>
                   </div>
                 )}
               </div>
