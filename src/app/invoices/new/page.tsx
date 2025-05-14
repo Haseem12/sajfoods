@@ -1,32 +1,19 @@
 
 "use client";
 
-// Removed Firebase imports as we are using mock data for this page.
-// import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
-// import { db } from '@/lib/firebase';
-// import { useRouter } from 'next/navigation'; // useRouter is available from SaleForm
 import React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import InvoiceForm from '../InvoiceForm'; 
-import type { Invoice } from '@/types';
-import { mockInvoices } from '@/lib/mockData'; // Import mockInvoices for saving
+// No longer need onSave prop from here as InvoiceForm handles API calls
+// import type { Invoice } from '@/types'; 
 
 export default function NewInvoicePage() {
-  
-  const handleSaveNewInvoice = (invoice: Invoice) => {
-    // For mock data, we'll add to the array.
-    // This change is not persistent across page reloads for mock data.
-    const existingInvoiceIndex = mockInvoices.findIndex(inv => inv.id === invoice.id);
-    if (existingInvoiceIndex > -1) {
-      mockInvoices[existingInvoiceIndex] = invoice; // Update if ID somehow already exists
-    } else {
-      mockInvoices.push(invoice);
-    }
-    console.log("New invoice added/updated (mock):", invoice);
-    // The InvoiceForm will handle toast and redirection via its onSave prop.
-  };
+  // The InvoiceForm will handle the API call and redirection for new invoices.
+  // The onSave prop is no longer strictly needed here for that purpose.
+  // If any specific action was needed *after* InvoiceForm's own successful save/redirect,
+  // onSave could still be used, but it's not required for basic save & redirect functionality.
 
   return (
     <div className="flex flex-col h-full">
@@ -42,7 +29,7 @@ export default function NewInvoicePage() {
         </h1>
       </header>
       
-      <InvoiceForm onSave={handleSaveNewInvoice} />
+      <InvoiceForm /> {/* onSave prop is removed as InvoiceForm handles submission */}
     </div>
   );
 }
