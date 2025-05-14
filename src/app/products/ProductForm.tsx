@@ -152,16 +152,14 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       priceTiers: formData.priceTiers || [],
       imageUrl: imageUrlToSave,
       updatedAt: new Date().toISOString(),
-      id: existingProduct?.id, // Will be undefined for new products
-      createdAt: existingProduct?.createdAt || new Date().toISOString(), // Keep original or set new
+      id: existingProduct?.id, 
+      createdAt: existingProduct?.createdAt || new Date().toISOString(), 
     };
     
-    // Remove 'id' if it's a new product to let the server generate it, or keep it if editing
     const submissionPayload: any = { ...productDataToSave };
     if (!existingProduct) {
-      delete submissionPayload.id; // Let server generate ID for new products
+      delete submissionPayload.id; 
     }
-
 
     try {
       const response = await fetch('https://sajfoods.net/busa-api/database/save_product.php', {
@@ -180,7 +178,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
         } catch (e) {
           // Failed to parse JSON, use status text
         }
-        throw new Error(serverErrorMessage);
+        throw new Error(serverErrorMessage); // Network or server HTTP error
       }
 
       const result = await response.json();
@@ -188,9 +186,9 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
       if (result.success) {
         const savedProduct: Product = {
             ...productDataToSave,
-            id: result.id || existingProduct?.id || `prod_${Date.now()}`, // Use returned ID or existing
-            createdAt: existingProduct?.createdAt ? new Date(existingProduct.createdAt as any) : new Date(), // Ensure Date type
-            updatedAt: new Date(), // Ensure Date type
+            id: result.id || existingProduct?.id || `prod_${Date.now()}`, 
+            createdAt: existingProduct?.createdAt ? new Date(existingProduct.createdAt as any) : new Date(), 
+            updatedAt: new Date(), 
         };
         toast({
           title: existingProduct ? "Product Updated" : "Product Created",
@@ -199,12 +197,18 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
         onSave(savedProduct); 
         router.push('/products'); 
       } else {
-        throw new Error(result.message || "Unknown error occurred on the server.");
+        // Server responded with success: false
+        console.error("Server failed to save product:", result.message || "No message from server.");
+        toast({
+          title: "Save Failed",
+          description: result.message || "The server could not save the product. Please check server logs.",
+          variant: "destructive",
+        });
       }
-    } catch (error: any) {
+    } catch (error: any) { // Catches network errors from fetch or errors thrown above
       console.error("Error saving product:", error);
       let description = "Could not save product. Please try again.";
-      if (error.message.includes("Failed to fetch")) {
+      if (error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
         description = "Network error: Could not connect to the server. Please check your internet connection and ensure the server is accessible (CORS might be an issue).";
       } else {
         description = error.message || description;
@@ -408,3 +412,5 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     </form>
   );
 }
+
+    
