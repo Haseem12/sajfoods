@@ -15,12 +15,12 @@ import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Invoice, SaleItem, Product, LedgerAccount, UnitOfMeasure, PriceTier } from '@/types';
 import { defaultCompanyDetails } from '@/types';
-import { getProductPriceForCustomer } from '@/lib/mockData'; // Using this for now
+// import { getProductPriceForCustomer } from '@/lib/mockData'; // No longer needed if using direct prices or backend logic
 import { format } from 'date-fns';
 
 interface InvoiceFormProps {
   invoice?: Invoice; 
-  onSave?: (invoice: Invoice) => void; // Made optional as form will handle API calls
+  onSave?: (invoice: Invoice) => void; 
 }
 
 const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string } => ({
@@ -58,32 +58,50 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
   const [isSubmitting, setIsSubmitting] = useState(false);
 
    useEffect(() => {
-    // Fetch Ledger Accounts
     setIsLoadingLedgers(true);
     fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        if (!res.ok) throw new Error(`HTTP error! Ledger Accounts status: ${res.status}`);
         return res.json();
       })
       .then(data => {
+        console.log("Fetched Ledger Accounts for InvoiceForm:", data);
         if (data.success && Array.isArray(data.data)) {
           setFetchedLedgerAccounts(data.data);
         } else {
-          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error'}`, variant: "destructive" });
+          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error or unexpected data format.'}`, variant: "destructive" });
+          setFetchedLedgerAccounts([]);
         }
       })
-      .catch(error => toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" }))
+      .catch(error => {
+        console.error("Fetch Error (Ledger Accounts - InvoiceForm):", error);
+        toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" });
+        setFetchedLedgerAccounts([]);
+      })
       .finally(() => setIsLoadingLedgers(false));
 
-    // Fetch Products
     setIsLoadingProducts(true);
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        if (!res.ok) throw new Error(`HTTP error! Products status: ${res.status}`);
         return res.json();
       })
-      .then((data: Product[]) => {
-         const parsedProducts = data.map(p => {
+      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
+         console.log("Fetched Products for InvoiceForm:", data);
+        let productsToSet: Product[] = [];
+        if (Array.isArray(data)) { 
+            productsToSet = data;
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data)) {
+            productsToSet = data.data; 
+            if (data.message) {
+                 toast({ title: "Product Fetch Info", description: `Products: ${data.message}`, variant: "default" });
+            }
+        } else {
+          console.error("Unexpected product data format (InvoiceForm):", data);
+          toast({ title: "Error", description: `Failed to fetch products: ${(data as any).message || 'Unexpected data format.'}`, variant: "destructive" });
+        }
+        
+        const parsedProducts = productsToSet.map(p => {
             let priceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string') {
                 try { priceTiers = JSON.parse(p.priceTiers); if (!Array.isArray(priceTiers)) priceTiers = []; } catch (e) { priceTiers = []; }
@@ -92,7 +110,11 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         });
         setFetchedProducts(parsedProducts);
       })
-      .catch(error => toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" }))
+      .catch(error => {
+        console.error("Fetch Error (Products - InvoiceForm):", error);
+        toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
+        setFetchedProducts([]);
+      })
       .finally(() => setIsLoadingProducts(false));
   }, [toast]);
 
@@ -118,7 +140,6 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
     const customer = fetchedLedgerAccounts.find(c => c.id === customerId);
     if (customer) {
       setSelectedCustomer(customer);
-      // Recalculate item prices based on the new customer
       setItems(prevItems => prevItems.map(item => {
         if (item.productId) {
           const product = fetchedProducts.find(p => p.id === item.productId);
@@ -185,24 +206,27 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       };
     });
 
-    const invoicePayload = {
-      id: existingInvoice?.id, // PHP script will handle if this is new or update
-      invoiceNumber: invoiceNumber || `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, '0')}`, // Server should ideally generate this for new
+    const invoicePayload: any = { // Using 'any' temporarily for PHP compatibility
+      id: existingInvoice?.id, 
+      invoiceNumber: invoiceNumber || `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, '0')}`, 
       issueDate: format(issueDate, "yyyy-MM-dd"),
       dueDate: format(dueDate, "yyyy-MM-dd"),
       customerId: selectedCustomer.id,
       customerName: selectedCustomer.name,
-      customerEmail: selectedCustomer.phone, // Assuming phone is email placeholder
+      customerEmail: selectedCustomer.phone, 
       customerAddress: selectedCustomer.address,
       customerPriceLevel: selectedCustomer.priceLevel,
       items: finalItems,
       subTotal, discountAmount: discountAmount || 0, taxAmount, totalAmount,
       status, notes,
       companyDetails: defaultCompanyDetails,
-      // createdAt & updatedAt handled by server or client sends existing for updates
-      createdAt: existingInvoice?.createdAt ? format(new Date(existingInvoice.createdAt), "yyyy-MM-dd HH:mm:ss") : undefined,
-      updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"), // Always send current for update
+      createdAt: existingInvoice?.createdAt ? format(new Date(existingInvoice.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+      updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"), 
     };
+     if (!existingInvoice && !invoicePayload.saleId) { // Only set if it's a new invoice not linked to a sale
+        // invoicePayload.saleId = null; // Or ensure your PHP handles optional saleId
+    }
+
 
     try {
       const response = await fetch('https://sajfoods.net/busa-api/database/save_invoice.php', {
@@ -215,10 +239,27 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         throw new Error(`Server error: ${response.status} - ${errorText}`);
       }
       const result = await response.json();
+      console.log("Save Invoice Response:", result);
 
       if (result.success && result.id) {
-        if (onSave) { // If onSave is provided (e.g., from Edit page), call it
-            onSave({...invoicePayload, id: result.id, createdAt: new Date(invoicePayload.createdAt || Date.now()), issueDate: new Date(invoicePayload.issueDate), dueDate: new Date(invoicePayload.dueDate), customer: selectedCustomer } as Invoice);
+        const savedInvoiceForCallback = {
+            ...invoicePayload,
+            id: result.id,
+            issueDate: new Date(invoicePayload.issueDate),
+            dueDate: new Date(invoicePayload.dueDate),
+            createdAt: new Date(invoicePayload.createdAt || Date.now()),
+            updatedAt: new Date(invoicePayload.updatedAt),
+            customer: { // Reconstruct customer object
+                 id: selectedCustomer.id,
+                 name: selectedCustomer.name,
+                 email: selectedCustomer.phone,
+                 address: selectedCustomer.address,
+                 priceLevel: selectedCustomer.priceLevel
+            }
+        } as Invoice;
+
+        if (onSave) { 
+            onSave(savedInvoiceForCallback);
         }
         toast({
           title: existingInvoice ? "Invoice Updated" : "Invoice Created",
@@ -226,9 +267,11 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         });
         router.push(`/invoices/${result.id}`); 
       } else {
+        console.error("PHP Script Error (Save Invoice):", result.message || "Unknown error from PHP script.");
         throw new Error(result.message || "Failed to save invoice. No ID returned.");
       }
     } catch (error: any) {
+      console.error("Full error object (Save Invoice):", error);
       toast({ title: "Save Failed", description: error.message, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
@@ -247,7 +290,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
             <div>
               <Label htmlFor="customer">Customer <span className="text-destructive">*</span></Label>
               <Select onValueChange={handleCustomerChange} value={selectedCustomerId} required disabled={isLoadingLedgers}>
-                <SelectTrigger id="customer"><SelectValue placeholder={isLoadingLedgers ? "Loading..." : "Select customer"} /></SelectTrigger>
+                <SelectTrigger id="customer"><SelectValue placeholder={isLoadingLedgers ? "Loading Customers..." : "Select customer"} /></SelectTrigger>
                 <SelectContent>
                   {fetchedLedgerAccounts?.filter(acc => ['Customer', 'Sales Rep', 'Premium Product', 'Standard Product'].includes(acc.accountType))
                     .map(acc => <SelectItem key={acc.id} value={acc.id}>{acc.name} ({acc.accountCode})</SelectItem>)}
@@ -288,14 +331,14 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                 <TableRow key={index}>
                   <TableCell>
                     <Select value={item.productId} onValueChange={(value) => handleItemChange(index, 'productId', value)} disabled={!selectedCustomer || isLoadingProducts}>
-                      <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading..." : "Select product"} /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading Products..." : "Select product"} /></SelectTrigger>
                       <SelectContent>
-                        {fetchedProducts?.map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.litres ? ` - ${p.litres}L` : ''})</SelectItem>)}
+                        {fetchedProducts?.filter(p => p.id && String(p.id).trim() !== '').map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.litres ? ` - ${p.litres}L` : ''})</SelectItem>)}
                       </SelectContent>
                     </Select>
                     {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select customer first.</p>}
                   </TableCell>
-                  <TableCell><Input type="number" value={item.quantity} onChange={(e) => handleItemChange(index, 'quantity', e.target.value)} min="1" disabled={!item.productId}/></TableCell>
+                  <TableCell><Input type="number" value={item.quantity || ''} onChange={(e) => handleItemChange(index, 'quantity', e.target.value)} min="1" disabled={!item.productId}/></TableCell>
                   <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
@@ -304,7 +347,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
               ))}
             </TableBody>
           </Table>
-          <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={isLoadingProducts}><PlusCircle className="mr-2 h-4 w-4" /> Add Item</Button>
+          <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={!selectedCustomer || isLoadingProducts}><PlusCircle className="mr-2 h-4 w-4" /> Add Item</Button>
         </CardContent>
       </Card>
       
@@ -329,10 +372,11 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
 
       <div className="flex items-center justify-end gap-2 mt-8">
         <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting}>Cancel</Button>
-        <Button type="submit" disabled={isSubmitting || !selectedCustomer || items.some(item => !item.productId)}>
+        <Button type="submit" disabled={isSubmitting || !selectedCustomer || items.some(item => !item.productId) || isLoadingLedgers || isLoadingProducts}>
           {isSubmitting ? (existingInvoice ? 'Updating...' : 'Creating...') : (existingInvoice ? 'Save Changes' : 'Create Invoice')}
         </Button>
       </div>
     </form>
   );
 }
+

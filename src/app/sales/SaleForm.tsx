@@ -54,7 +54,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       ...item, 
       productId: item.productId, 
       unitOfMeasure: item.unitOfMeasure as UnitOfMeasure | undefined,
-      appliedPriceLevel: 'Standard Price' // Will be updated by useEffect
+      appliedPriceLevel: 'Standard Price' 
     })) || [newEmptyItem()]
   );
 
@@ -85,18 +85,20 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     setIsLoadingLedgers(true);
     fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        if (!res.ok) throw new Error(`HTTP error! Ledger Accounts status: ${res.status}`);
         return res.json();
       })
       .then(data => {
+        console.log("Fetched Ledger Accounts Raw Data:", data);
         if (data.success && Array.isArray(data.data)) {
           setFetchedLedgerAccounts(data.data);
         } else {
-          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error'}`, variant: "destructive" });
+          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error or unexpected data format.'}`, variant: "destructive" });
           setFetchedLedgerAccounts([]);
         }
       })
       .catch(error => {
+        console.error("Fetch Error (Ledger Accounts):", error);
         toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" });
         setFetchedLedgerAccounts([]);
       })
@@ -105,16 +107,22 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     setIsLoadingProducts(true);
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+        if (!res.ok) throw new Error(`HTTP error! Products status: ${res.status}`);
         return res.json();
       })
-      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => { // PHP script returns direct array
+      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
+        console.log("Fetched Products Raw Data:", data);
         let productsToSet: Product[] = [];
-        if (Array.isArray(data)) { // Direct array
+        if (Array.isArray(data)) { 
             productsToSet = data;
-        } else if (data && typeof data === 'object' && 'success' in data && data.success && Array.isArray(data.data)) { // Object with success and data array
-            productsToSet = data.data;
-        } else {
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data)) { // Handle PHP error structure
+            productsToSet = data.data; // Even if success is false, data might be an empty array
+            if (data.message) {
+                 toast({ title: "Product Fetch Info", description: `Products: ${data.message}`, variant: "default" });
+            }
+        }
+         else {
+          console.error("Unexpected product data format:", data);
           toast({ title: "Error", description: `Failed to fetch products: ${(data as any).message || 'Unexpected data format.'}`, variant: "destructive" });
         }
         
@@ -125,17 +133,21 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                     priceTiers = JSON.parse(p.priceTiers);
                     if (!Array.isArray(priceTiers)) priceTiers = [];
                 } catch (e) { 
-                  console.error("Failed to parse priceTiers for product:", p.name, e);
+                  console.error("Failed to parse priceTiers for product:", p.name, p.priceTiers, e);
                   priceTiers = []; 
                 }
             } else if (Array.isArray(p.priceTiers)) {
                 priceTiers = p.priceTiers;
+            } else {
+                 priceTiers = []; // Default to empty array if not string or array
             }
             return { ...p, priceTiers };
         });
+        console.log("Parsed Products for Form:", parsedProducts);
         setFetchedProducts(parsedProducts);
       })
       .catch(error => {
+        console.error("Fetch Error (Products):", error);
         toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
         setFetchedProducts([]);
       })
@@ -146,6 +158,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     if (selectedCustomerId) {
       const customer = fetchedLedgerAccounts.find(c => c.id === selectedCustomerId);
       setSelectedCustomer(customer || null);
+       console.log("Selected Customer:", customer);
     } else {
       setSelectedCustomer(null);
     }
@@ -228,7 +241,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         toast({ title: "Error", description: `Product ${item.productName || item.productId} not found.`, variant: "destructive" });
         stockSufficient = false; break;
       }
-      // Stock check logic (adjust if editing existing sale which might not reduce stock again)
       if (product.stock < (item.quantity || 0) && !existingSale) { 
         toast({ title: "Insufficient Stock", description: `Not enough stock for ${product.name}. Available: ${product.stock}.`, variant: "destructive" });
         stockSufficient = false; break;
@@ -241,26 +253,25 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
     if (!stockSufficient) { setIsSubmitting(false); return; }
 
-    const salePayload: any = { // Using any for flexibility with PHP backend expectations
+    const salePayload: any = { 
       id: existingSale?.id, 
       saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"), 
       customerId: selectedCustomer.id,
-      customerName: selectedCustomer.name, // Denormalized for invoice
-      customerEmail: selectedCustomer.phone, // Assuming phone as email placeholder for invoice
-      customerAddress: selectedCustomer.address, // For invoice
-      customerPriceLevel: selectedCustomer.priceLevel, // Denormalized
+      customerName: selectedCustomer.name, 
+      customerEmail: selectedCustomer.phone, 
+      customerAddress: selectedCustomer.address, 
+      customerPriceLevel: selectedCustomer.priceLevel, 
       items: finalSaleItems,
       subTotal, 
       discountAmount: discountAmount || 0, 
       taxAmount, 
       totalAmount,
       paymentMethod, 
-      status: 'Completed', // Or derive based on paymentMethod
+      status: 'Completed', 
       notes,
       createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
-      // Invoice specific fields to help PHP construct the invoice
-      invoiceNumber: existingSale?.invoiceId ? undefined : `INV-${Date.now().toString().slice(-6)}`, // Generate new if no existing invoice
+      invoiceNumber: existingSale?.invoiceId ? undefined : `INV-${Date.now().toString().slice(-6)}`, 
       invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
       invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent',
       companyDetails: defaultCompanyDetails, 
@@ -280,9 +291,9 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
       const result = await response.json();
+      console.log("Save Sale and Invoice Response:", result);
 
       if (result.success && result.saleId && result.invoiceId) {
-        // Client-side stock update for immediate feedback (server is source of truth)
         if (!existingSale) {
           const updatedFetchedProducts = fetchedProducts.map(p => {
             const soldItem = finalSaleItems.find(si => si.productId === p.id);
@@ -292,16 +303,14 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           setFetchedProducts(updatedFetchedProducts);
         }
         
-        // onSave(result.sale, result.invoiceId); // If result.sale is the complete sale object
-        const savedSaleDataForCallback = { // Constructing a Sale object for the callback
+        const savedSaleDataForCallback = { 
             ...salePayload,
             id: result.saleId,
             invoiceId: result.invoiceId,
-            // Ensure dates are Date objects if your Sale type expects them
             saleDate: new Date(salePayload.saleDate),
             createdAt: new Date(salePayload.createdAt),
             updatedAt: new Date(salePayload.updatedAt),
-            customer: { // Reconstruct customer object as per Sale type
+            customer: { 
                 id: selectedCustomer.id,
                 name: selectedCustomer.name,
                 priceLevel: selectedCustomer.priceLevel
@@ -309,18 +318,17 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         } as Sale;
         onSave(savedSaleDataForCallback, result.invoiceId);
 
-
         toast({
           title: existingSale ? "Sale & Invoice Updated" : "Sale Recorded & Invoice Created",
           description: `Sale ID "${result.saleId}" and Invoice "${result.invoiceNumber || result.invoiceId}" processed.`,
         });
         router.push(`/invoices/${result.invoiceId}`);
       } else {
-        console.error("PHP Script Error:", result.message || "Unknown error from PHP script.");
+        console.error("PHP Script Error (Sale/Invoice):", result.message || "Unknown error from PHP script.");
         throw new Error(result.message || "Failed to save sale/invoice. No IDs returned.");
       }
     } catch (error: any) {
-      console.error("Full error object:", error);
+      console.error("Full error object (Sale/Invoice):", error);
       toast({ title: "Operation Failed", description: error.message, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
@@ -329,7 +337,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-      <form id="sale-form" onSubmit={handleSubmit}> {/* Wrap everything in form */}
+      <form id="sale-form" onSubmit={handleSubmit}> 
         <Card>
           <CardHeader>
             <CardTitle>{existingSale ? 'Edit Sale' : 'Record New Sale'}</CardTitle>
@@ -346,7 +354,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                   <Label htmlFor="customer">Customer (Ledger Account) <span className="text-destructive">*</span></Label>
                   <Select onValueChange={handleCustomerChange} value={selectedCustomerId} required disabled={isLoadingLedgers}>
                     <SelectTrigger id="customer">
-                      <SelectValue placeholder={isLoadingLedgers ? "Loading..." : "Select customer"} />
+                      <SelectValue placeholder={isLoadingLedgers ? "Loading Customers..." : "Select customer"} />
                     </SelectTrigger>
                     <SelectContent>
                       {fetchedLedgerAccounts?.filter(acc => ['Customer', 'Sales Rep', 'Premium Product', 'Standard Product'].includes(acc.accountType))
@@ -386,8 +394,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                       {items.map((item, index) => (
                         <TableRow key={index}>
                           <TableCell>
-                            <Select value={item.productId} onValueChange={(value) => handleItemChange(index, 'productId', value)} disabled={!selectedCustomer || isLoadingProducts}>
-                              <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading..." : "Select product"} /></SelectTrigger>
+                            <Select 
+                              value={item.productId} 
+                              onValueChange={(value) => handleItemChange(index, 'productId', value)} 
+                              disabled={!selectedCustomer || isLoadingProducts}
+                            >
+                              <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading Products..." : "Select product"} /></SelectTrigger>
                               <SelectContent>
                                 {fetchedProducts?.filter(p => p.id && String(p.id).trim() !== '').map(p => (
                                   <SelectItem key={p.id} value={p.id}>

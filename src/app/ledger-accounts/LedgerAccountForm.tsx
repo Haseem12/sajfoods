@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -48,6 +49,8 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       setFormData({
         name: account.name,
         accountCode: account.accountCode,
+        priceLevel: account.priceLevel, // Ensure priceLevel and zone are part of formData if they are to be saved or derive them pre-save
+        zone: account.zone,
         creditPeriod: account.creditPeriod,
         creditLimit: account.creditLimit,
         address: account.address,
@@ -96,47 +99,61 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       return;
     }
 
-    const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
+    const { priceLevel: derivedPL, zone: derivedZ } = parseAccountCodeDetails(formData.accountCode || '');
 
-    const payload = {
+    const payload: any = {
       name: formData.name,
       accountCode: formData.accountCode,
-      priceLevel,
-      zone,
+      priceLevel: derivedPL, // Use derived price level
+      zone: derivedZ,       // Use derived zone
       creditPeriod: formData.creditPeriod || 0,
       creditLimit: formData.creditLimit || 0,
       address: formData.address || '',
       phone: formData.phone || '',
       accountType: formData.accountType,
       bankDetails: formData.bankDetails || '',
+      createdAt: account?.createdAt ? (account.createdAt instanceof Date ? account.createdAt.toISOString() : account.createdAt) : new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
+    
+    if (account?.id) {
+        payload.id = account.id;
+    }
 
-    const submissionPayload = account?.id ? { ...payload, id: account.id } : payload;
 
     try {
       const res = await fetch('https://sajfoods.net/busa-api/database/save_ledger_account.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(submissionPayload),
+        body: JSON.stringify(payload),
       });
 
+      if (!res.ok) {
+        const errorText = await res.text();
+        console.error("Server Response Error Text (Ledger Account):", errorText);
+        throw new Error(`Server error: ${res.status} - ${errorText || res.statusText}`);
+      }
       const result = await res.json();
+      console.log("Save Ledger Account Response:", result);
 
-      if (!res.ok) throw new Error(result.message || `HTTP error! status: ${res.status}`);
 
       if (result.success) {
         toast({ title: "Success", description: result.message });
 
-        const savedAccountId = result.id || account?.id || '';
+        const savedAccountId = result.id || account?.id || ''; // Use returned ID or existing if updating
 
         if (onSaveSuccess) {
-          onSaveSuccess(savedAccountId);
-        } else if (result.redirect) {
+          onSaveSuccess(savedAccountId); // Pass the ID for redirection logic in parent
+        } else if (result.redirect) { // If PHP suggests a redirect path
           router.push(result.redirect);
-        } else {
+        } else if (savedAccountId) { // Fallback to detail page if ID is known
+          router.push(`/ledger-accounts/${savedAccountId}`);
+        }
+         else { // Default fallback
           router.push('/ledger-accounts');
         }
       } else {
+        console.error("PHP Script Error (Ledger Account):", result.message || "Unknown error from PHP script.");
         throw new Error(result.message || "An unknown error occurred on the server.");
       }
 
@@ -244,3 +261,4 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
     </form>
   );
 }
+
