@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react'; 
+import { Trash2, PlusCircle, Calendar as CalendarIcon, Search, Info } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure } from '@/types';
 import { defaultCompanyDetails } from '@/types';
@@ -21,7 +21,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
-import { mockProducts, mockLedgerAccounts, getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
+// Removed direct mockData imports for products and ledger accounts
+import { getProductPriceForCustomer, mockSales, mockInvoices } from '@/lib/mockData';
+import { useEffect } from 'react';
 
 
 interface SaleFormProps {
@@ -39,42 +41,90 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const router = useRouter();
   const { toast } = useToast();
 
+  const [fetchedLedgerAccounts, setFetchedLedgerAccounts] = useState<LedgerAccount[]>([]);
+  const [fetchedProducts, setFetchedProducts] = useState<Product[]>([]);
+  const [isLoadingLedgers, setIsLoadingLedgers] = useState(true);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | undefined>(existingSale?.customer.id);
   const [selectedCustomer, setSelectedCustomer] = useState<LedgerAccount | null>(null);
-  
+
   const [saleDate, setSaleDate] = useState<Date | undefined>(existingSale ? new Date(existingSale.saleDate) : new Date());
   const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(existingSale?.items.map(item => ({...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure as UnitOfMeasure | undefined})) || [newEmptyItem()]);
-  
+
   const [paymentMethod, setPaymentMethod] = useState<Sale['paymentMethod']>(existingSale?.paymentMethod || 'Cash');
   const [notes, setNotes] = useState(existingSale?.notes || '');
   const [discountAmount, setDiscountAmount] = useState(existingSale?.discountAmount || 0);
-  const TAX_RATE = 0.075; 
+  const TAX_RATE = 0.075;
 
-  const [isLoading, setIsLoading] = useState(false); 
-  const [isSubmitting, setIsSubmitting] = useState(false); 
-
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("customer-products");
 
-useEffect(() => {
-  if (selectedCustomerId) {
-    const customer = mockLedgerAccounts.find(c => c.id === selectedCustomerId);
-    setSelectedCustomer(customer || null);
-      
-  } else {
-    setSelectedCustomer(null);
-  }
-}, [selectedCustomerId]);
+  useEffect(() => {
+    // Fetch Ledger Accounts
+    setIsLoadingLedgers(true);
+    fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
+      .then(res => {
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        return res.json();
+      })
+      .then(data => {
+        if (data.success && Array.isArray(data.data)) {
+          setFetchedLedgerAccounts(data.data);
+        } else {
+          console.error("Failed to fetch ledger accounts:", data.message || "Unknown error");
+          toast({ title: "Error", description: "Could not fetch ledger accounts.", variant: "destructive" });
+        }
+      })
+      .catch(error => {
+        console.error("Error fetching ledger accounts:", error);
+        toast({ title: "Fetch Error", description: `Failed to fetch ledger accounts: ${error.message}`, variant: "destructive" });
+      })
+      .finally(() => setIsLoadingLedgers(false));
+
+    // Fetch Products
+    setIsLoadingProducts(true);
+    fetch('https://sajfoods.net/busa-api/database/get_products.php')
+      .then(res => {
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        return res.json();
+      })
+      .then((data: Product[]) => { // Assuming the endpoint directly returns an array of products
+        setFetchedProducts(data);
+      })
+      .catch(error => {
+        console.error("Error fetching products:", error);
+        toast({ title: "Fetch Error", description: `Failed to fetch products: ${error.message}`, variant: "destructive" });
+      })
+      .finally(() => setIsLoadingProducts(false));
+  }, [toast]);
+
+
+  useEffect(() => {
+    if (selectedCustomerId) {
+      const customer = fetchedLedgerAccounts.find(c => c.id === selectedCustomerId);
+      setSelectedCustomer(customer || null);
+    } else {
+      setSelectedCustomer(null);
+    }
+  }, [selectedCustomerId, fetchedLedgerAccounts]);
 
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
-    const customer = mockLedgerAccounts.find(c => c.id === customerId);
+    const customer = fetchedLedgerAccounts.find(c => c.id === customerId);
     if (customer) {
         setSelectedCustomer(customer);
+        // Re-calculate prices for existing items based on the new customer's price level
         setItems(prevItems => prevItems.map(item => {
           if (item.productId) {
-            const product = mockProducts.find(p => p.id === item.productId);
+            const product = fetchedProducts.find(p => p.id === item.productId);
             if (product) {
+              // Assuming getProductPriceForCustomer can handle fetchedProduct and customer directly
               const unitPrice = getProductPriceForCustomer(product, customer.priceLevel);
               return { ...item, unitPrice, totalPrice: unitPrice * (item.quantity || 1), unitOfMeasure: product.unitOfMeasure };
             }
@@ -83,21 +133,22 @@ useEffect(() => {
         }));
     }
   };
-  
+
   const handleItemChange = (index: number, field: keyof SaleItem | 'productId', value: string | number) => {
     const updatedItems = [...items];
     const currentItem = { ...updatedItems[index] };
 
     if (field === 'productId') {
       currentItem.productId = value as string;
-      const product = mockProducts.find(p => p.id === currentItem.productId);
+      const product = fetchedProducts.find(p => p.id === currentItem.productId);
       if (product) {
           currentItem.productName = product.name;
           currentItem.unitOfMeasure = product.unitOfMeasure;
           if (selectedCustomer) {
+            // Assuming getProductPriceForCustomer is adapted or product has necessary price info
             currentItem.unitPrice = getProductPriceForCustomer(product, selectedCustomer.priceLevel);
           } else {
-             currentItem.unitPrice = product.price; 
+             currentItem.unitPrice = product.price;
           }
       } else {
            currentItem.productName = '';
@@ -107,7 +158,7 @@ useEffect(() => {
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
     }
-    
+
     currentItem.totalPrice = (currentItem.unitPrice || 0) * (currentItem.quantity || 0);
     updatedItems[index] = currentItem;
     setItems(updatedItems);
@@ -129,11 +180,11 @@ useEffect(() => {
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsSubmitting(true); 
-    setIsLoading(true); 
-  
+    setIsSubmitting(true);
+
     if (!selectedCustomer || !saleDate || items.some(item => !item.productId || item.quantity === undefined || item.quantity <= 0)) {
       toast({
         title: "Missing Information",
@@ -141,23 +192,26 @@ useEffect(() => {
         variant: "destructive",
       });
       setIsSubmitting(false);
-      setIsLoading(false);
       return;
     }
-  
+
     const finalSaleItems: SaleItem[] = [];
     let stockUpdateError = false;
-  
+
+    // Create a mutable copy of fetchedProducts for stock updates
+    let currentProductStockLevels = fetchedProducts.map(p => ({ ...p }));
+
     for (const item of items) {
-      const productIndex = mockProducts.findIndex(p => p.id === item.productId);
+      const productIndex = currentProductStockLevels.findIndex(p => p.id === item.productId);
+
       if (productIndex === -1) {
         toast({ title: "Error", description: `Product with ID ${item.productId} not found.`, variant: "destructive" });
         stockUpdateError = true;
         break;
       }
-      const product = mockProducts[productIndex];
-      
-      if (product.stock < (item.quantity || 0) && !existingSale) { 
+      const product = currentProductStockLevels[productIndex];
+
+      if (product.stock < (item.quantity || 0) && !existingSale) {
         toast({
           title: "Insufficient Stock",
           description: `Not enough stock for ${product.name}. Available: ${product.stock}, Requested: ${item.quantity}.`,
@@ -166,6 +220,7 @@ useEffect(() => {
         stockUpdateError = true;
         break;
       }
+      // Assuming getProductPriceForCustomer works with the fetched product and customer structures
       const unitPrice = item.unitPrice || getProductPriceForCustomer(product, selectedCustomer.priceLevel);
       finalSaleItems.push({
         productId: item.productId!,
@@ -175,25 +230,25 @@ useEffect(() => {
         totalPrice: unitPrice * item.quantity!,
         unitOfMeasure: product.unitOfMeasure,
       });
-  
-      if (!existingSale) {
-        mockProducts[productIndex].stock -= (item.quantity || 0);
-        mockProducts[productIndex].updatedAt = new Date(); 
+
+      if (!existingSale) { // Only deduct stock for new sales
+        currentProductStockLevels[productIndex].stock -= (item.quantity || 0);
+        // Note: Persisting this stock update back to the server/PHP endpoint is not done here.
+        // This mockSales.push and mockInvoices.push only affects client-side mock data.
       }
     }
-  
+
     if (stockUpdateError) {
       setIsSubmitting(false);
-      setIsLoading(false);
       return;
     }
-  
+
     const saleId = existingSale?.id || `sale_${Date.now()}`;
     const invoiceId = existingSale?.invoiceId || `inv_${Date.now()}_${Math.random().toString(36).substring(2,7)}`;
-    
+
     const newSale: Sale = {
       id: saleId,
-      invoiceId: invoiceId, 
+      invoiceId: invoiceId,
       saleDate,
       customer: {
         id: selectedCustomer.id,
@@ -206,22 +261,22 @@ useEffect(() => {
       taxAmount,
       totalAmount,
       paymentMethod,
-      status: 'Completed', 
+      status: 'Completed',
       notes,
       createdAt: existingSale?.createdAt || new Date(),
       updatedAt: new Date(),
     };
-  
+
     const newInvoice: Invoice = {
       id: invoiceId,
       saleId: newSale.id,
-      invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(4, '0')}`, 
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(mockInvoices.length + 1).padStart(4, '0')}`,
       issueDate: saleDate,
-      dueDate: new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), 
+      dueDate: new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000),
       customer: {
         id: selectedCustomer.id,
         name: selectedCustomer.name,
-        email: selectedCustomer.phone, 
+        email: selectedCustomer.phone,
         address: selectedCustomer.address,
         priceLevel: selectedCustomer.priceLevel,
       },
@@ -230,14 +285,14 @@ useEffect(() => {
       discountAmount: discountAmount || 0,
       taxAmount,
       totalAmount,
-      status: 'Sent', 
+      status: paymentMethod === 'Cash' || paymentMethod === 'Card' ? 'Paid' : 'Sent', // Mark as Paid if cash/card
       notes: `Sale ID: ${newSale.id}. ${notes || ''}`,
       companyDetails: defaultCompanyDetails,
       createdAt: new Date(),
-      updatedAt: new Date(), 
+      updatedAt: new Date(),
     };
-  
-    // Save to mock data
+
+    // For mock data handling, if you want to persist client-side for the demo
     const existingSaleIndex = mockSales.findIndex(s => s.id === newSale.id);
     if (existingSaleIndex > -1) {
       mockSales[existingSaleIndex] = newSale;
@@ -251,19 +306,21 @@ useEffect(() => {
     } else {
       mockInvoices.push(newInvoice);
     }
+    // Update the fetchedProducts state if you want to reflect stock changes immediately client-side
+    // setFetchedProducts(currentProductStockLevels);
 
-    onSave(newSale, newInvoice.id); // Call the prop
-  
+
+    onSave(newSale, newInvoice.id);
+
     toast({
       title: existingSale ? "Sale Updated" : "Sale Recorded & Invoice Created",
       description: `Sale "${newSale.id}" and Invoice "${newInvoice.invoiceNumber}" have been successfully processed.`,
     });
-    router.push(`/invoices/${newInvoice.id}`); // Redirect to invoice detail
-  
+    router.push(`/invoices/${newInvoice.id}`);
+
     setIsSubmitting(false);
-    setIsLoading(false);
   };
-  
+
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
       <Card>
@@ -273,7 +330,7 @@ useEffect(() => {
             {existingSale ? `Editing sale ${existingSale.id}` : 'Fill in the details for the new sale.'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="pt-0"> 
+        <CardContent className="pt-0">
           <TabsList className="grid w-full grid-cols-2 mb-4">
               <TabsTrigger value="customer-products">Customer & Products</TabsTrigger>
               <TabsTrigger value="payment-summary">Payment & Summary</TabsTrigger>
@@ -286,21 +343,26 @@ useEffect(() => {
                   onValueChange={handleCustomerChange}
                   value={selectedCustomerId}
                   required
+                  disabled={isLoadingLedgers}
                 >
                   <SelectTrigger id="customer">
-                    <SelectValue placeholder={"Select customer account"} />
+                    <SelectValue placeholder={isLoadingLedgers ? "Loading customers..." : "Select customer account"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {mockLedgerAccounts?.filter(acc =>
-                      acc.accountType === 'Customer' ||
-                      acc.accountType === 'Sales Rep' ||
-                      acc.accountType === 'Premium Product' ||
-                      acc.accountType === 'Standard Product'
-                    ).map(acc => (
-                      <SelectItem key={acc.id} value={acc.id}>
-                        {acc.name} ({acc.accountCode}) - Price Level: {acc.priceLevel}
-                      </SelectItem>
-                    ))}
+                    {isLoadingLedgers ? (
+                      <SelectItem value="loading" disabled>Loading...</SelectItem>
+                    ) : (
+                      fetchedLedgerAccounts?.filter(acc =>
+                        acc.accountType === 'Customer' ||
+                        acc.accountType === 'Sales Rep' ||
+                        acc.accountType === 'Premium Product' ||
+                        acc.accountType === 'Standard Product'
+                      ).map(acc => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          {acc.name} ({acc.accountCode}) - Price Level: {acc.priceLevel}
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
                 {selectedCustomerId && selectedCustomer && (
@@ -337,7 +399,7 @@ useEffect(() => {
                 </Popover>
               </div>
             </div>
-            <Card> 
+            <Card>
               <CardHeader>
                 <CardTitle>Sale Items</CardTitle>
               </CardHeader>
@@ -360,17 +422,21 @@ useEffect(() => {
                           <Select
                             value={item.productId}
                             onValueChange={(value) => handleItemChange(index, 'productId', value)}
-                            disabled={!selectedCustomer}
+                            disabled={!selectedCustomer || isLoadingProducts}
                           >
                             <SelectTrigger>
-                              <SelectValue placeholder={"Select product"} />
+                              <SelectValue placeholder={isLoadingProducts ? "Loading products..." : "Select product"} />
                             </SelectTrigger>
                             <SelectContent>
-                              {mockProducts?.map(p => (
-                                  <SelectItem key={p.id} value={p.id}>
-                                    {p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''}) - Stock: {p.stock}
-                                  </SelectItem>
-                                ))
+                              {isLoadingProducts ? (
+                                <SelectItem value="loading_prod" disabled>Loading...</SelectItem>
+                              ) : (
+                                fetchedProducts?.map(p => (
+                                    <SelectItem key={p.id} value={p.id}>
+                                      {p.name} ({p.unitOfMeasure}{p.unitOfMeasure === 'Litres' && p.litres ? ` - ${p.litres}L` : ''}) - Stock: {p.stock}
+                                    </SelectItem>
+                                  ))
+                                )
                               }
                             </SelectContent>
                           </Select>
@@ -397,7 +463,7 @@ useEffect(() => {
                     ))}
                   </TableBody>
                 </Table>
-                <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={!selectedCustomer}>
+                <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={!selectedCustomer || isLoadingProducts}>
                   <PlusCircle className="mr-2 h-4 w-4" /> Add Item
                 </Button>
               </CardContent>
@@ -462,10 +528,10 @@ useEffect(() => {
           </TabsContent>
         </CardContent>
         <CardFooter className="flex items-center justify-end gap-2 mt-4">
-          <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading || isSubmitting}>
+          <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting || isLoadingLedgers || isLoadingProducts}>
             Cancel
           </Button>
-          <Button form="sale-form" type="submit" disabled={isLoading || isSubmitting || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
+          <Button form="sale-form" type="submit" disabled={isSubmitting || isLoadingLedgers || isLoadingProducts || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
             {isSubmitting ? (existingSale ? 'Updating Sale...' : 'Recording Sale...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
           </Button>
         </CardFooter>
@@ -474,4 +540,3 @@ useEffect(() => {
     </Tabs>
   );
 }
-
