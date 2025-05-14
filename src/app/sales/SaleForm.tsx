@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -21,10 +21,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
+import { useEffect, useState } from 'react';
+
 
 interface SaleFormProps {
   sale?: Sale;
-  onSave: (sale: Sale, invoiceId: string) => void; // This prop might be re-evaluated or removed if form handles all
+  onSave: (sale: Sale, invoiceId: string) => void;
 }
 
 const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string; appliedPriceLevel?: string } => ({
@@ -64,7 +66,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState("customer-products");
 
-  const determinePriceDetails = (product: Product, customer: LedgerAccount | null): { price: number; appliedPriceLevel: string } => {
+  const determinePriceDetails = useCallback((product: Product, customer: LedgerAccount | null): { price: number; appliedPriceLevel: string } => {
     if (!customer || !customer.priceLevel) {
         return { price: product.price, appliedPriceLevel: 'Standard Price' };
     }
@@ -77,7 +79,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     } else {
         return { price: product.price, appliedPriceLevel: 'Standard Price (Fallback)' };
     }
-  };
+  }, []);
 
   useEffect(() => {
     setIsLoadingLedgers(true);
@@ -91,10 +93,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           setFetchedLedgerAccounts(data.data);
         } else {
           toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error'}`, variant: "destructive" });
+          setFetchedLedgerAccounts([]);
         }
       })
       .catch(error => {
         toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" });
+        setFetchedLedgerAccounts([]);
       })
       .finally(() => setIsLoadingLedgers(false));
 
@@ -104,14 +108,26 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
         return res.json();
       })
-      .then((data: Product[]) => { // Assuming the endpoint directly returns an array of products
-        const parsedProducts = data.map(p => {
+      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => { // PHP script returns direct array
+        let productsToSet: Product[] = [];
+        if (Array.isArray(data)) { // Direct array
+            productsToSet = data;
+        } else if (data && typeof data === 'object' && 'success' in data && data.success && Array.isArray(data.data)) { // Object with success and data array
+            productsToSet = data.data;
+        } else {
+          toast({ title: "Error", description: `Failed to fetch products: ${(data as any).message || 'Unexpected data format.'}`, variant: "destructive" });
+        }
+        
+        const parsedProducts = productsToSet.map(p => {
             let priceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string') {
                 try {
                     priceTiers = JSON.parse(p.priceTiers);
                     if (!Array.isArray(priceTiers)) priceTiers = [];
-                } catch (e) { priceTiers = []; }
+                } catch (e) { 
+                  console.error("Failed to parse priceTiers for product:", p.name, e);
+                  priceTiers = []; 
+                }
             } else if (Array.isArray(p.priceTiers)) {
                 priceTiers = p.priceTiers;
             }
@@ -121,6 +137,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       })
       .catch(error => {
         toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
+        setFetchedProducts([]);
       })
       .finally(() => setIsLoadingProducts(false));
   }, [toast]);
@@ -135,7 +152,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   }, [selectedCustomerId, fetchedLedgerAccounts]);
 
   useEffect(() => {
-    if (fetchedProducts.length > 0 && (selectedCustomer || !selectedCustomerId)) { // Recalculate if customer changes or products load
+    if (fetchedProducts.length > 0 && (selectedCustomer || !selectedCustomerId)) { 
       setItems(prevItems => prevItems.map(item => {
         if (item.productId) {
           const product = fetchedProducts.find(p => p.id === item.productId);
@@ -153,7 +170,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         return item;
       }));
     }
-  }, [selectedCustomer, selectedCustomerId, fetchedProducts]);
+  }, [selectedCustomer, selectedCustomerId, fetchedProducts, determinePriceDetails]);
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
@@ -208,10 +225,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     for (const item of items) {
       const product = fetchedProducts.find(p => p.id === item.productId);
       if (!product) {
-        toast({ title: "Error", description: `Product ${item.productName} not found.`, variant: "destructive" });
+        toast({ title: "Error", description: `Product ${item.productName || item.productId} not found.`, variant: "destructive" });
         stockSufficient = false; break;
       }
-      if (product.stock < (item.quantity || 0) && !existingSale) {
+      // Stock check logic (adjust if editing existing sale which might not reduce stock again)
+      if (product.stock < (item.quantity || 0) && !existingSale) { 
         toast({ title: "Insufficient Stock", description: `Not enough stock for ${product.name}. Available: ${product.stock}.`, variant: "destructive" });
         stockSufficient = false; break;
       }
@@ -223,23 +241,30 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
     if (!stockSufficient) { setIsSubmitting(false); return; }
 
-    const salePayload = {
-      id: existingSale?.id, // Will be undefined for new sales, PHP should generate ID
-      saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"), // Format for SQL
+    const salePayload: any = { // Using any for flexibility with PHP backend expectations
+      id: existingSale?.id, 
+      saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"), 
       customerId: selectedCustomer.id,
-      customerName: selectedCustomer.name,
-      customerPriceLevel: selectedCustomer.priceLevel,
+      customerName: selectedCustomer.name, // Denormalized for invoice
+      customerEmail: selectedCustomer.phone, // Assuming phone as email placeholder for invoice
+      customerAddress: selectedCustomer.address, // For invoice
+      customerPriceLevel: selectedCustomer.priceLevel, // Denormalized
       items: finalSaleItems,
-      subTotal, discountAmount: discountAmount || 0, taxAmount, totalAmount,
-      paymentMethod, status: 'Completed', notes,
-      // createdAt & updatedAt should be handled by server for new, client sends for update
-      createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt), "yyyy-MM-dd HH:mm:ss") : undefined,
-      updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"), // Always send current for update
+      subTotal, 
+      discountAmount: discountAmount || 0, 
+      taxAmount, 
+      totalAmount,
+      paymentMethod, 
+      status: 'Completed', // Or derive based on paymentMethod
+      notes,
+      createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+      updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       // Invoice specific fields to help PHP construct the invoice
+      invoiceNumber: existingSale?.invoiceId ? undefined : `INV-${Date.now().toString().slice(-6)}`, // Generate new if no existing invoice
       invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
-      invoiceStatus: paymentMethod === 'Cash' || paymentMethod === 'Card' ? 'Paid' : 'Sent',
-      companyDetails: defaultCompanyDetails, // Send company details for invoice generation
-      existingInvoiceId: existingSale?.invoiceId // For updating existing invoice
+      invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent',
+      companyDetails: defaultCompanyDetails, 
+      existingInvoiceId: existingSale?.invoiceId
     };
 
     try {
@@ -251,7 +276,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
+        console.error("Server Response Error Text:", errorText);
+        throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
       const result = await response.json();
 
@@ -266,9 +292,23 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           setFetchedProducts(updatedFetchedProducts);
         }
         
-        // Call onSave for parent component if needed, though redirection now happens here
-        // onSave(result.sale, result.invoiceId); 
-        // Assuming result.sale contains the full sale object from server
+        // onSave(result.sale, result.invoiceId); // If result.sale is the complete sale object
+        const savedSaleDataForCallback = { // Constructing a Sale object for the callback
+            ...salePayload,
+            id: result.saleId,
+            invoiceId: result.invoiceId,
+            // Ensure dates are Date objects if your Sale type expects them
+            saleDate: new Date(salePayload.saleDate),
+            createdAt: new Date(salePayload.createdAt),
+            updatedAt: new Date(salePayload.updatedAt),
+            customer: { // Reconstruct customer object as per Sale type
+                id: selectedCustomer.id,
+                name: selectedCustomer.name,
+                priceLevel: selectedCustomer.priceLevel
+            }
+        } as Sale;
+        onSave(savedSaleDataForCallback, result.invoiceId);
+
 
         toast({
           title: existingSale ? "Sale & Invoice Updated" : "Sale Recorded & Invoice Created",
@@ -276,9 +316,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         });
         router.push(`/invoices/${result.invoiceId}`);
       } else {
+        console.error("PHP Script Error:", result.message || "Unknown error from PHP script.");
         throw new Error(result.message || "Failed to save sale/invoice. No IDs returned.");
       }
     } catch (error: any) {
+      console.error("Full error object:", error);
       toast({ title: "Operation Failed", description: error.message, variant: "destructive" });
     } finally {
       setIsSubmitting(false);
@@ -287,126 +329,134 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-      <Card>
-        <CardHeader>
-          <CardTitle>{existingSale ? 'Edit Sale' : 'Record New Sale'}</CardTitle>
-          <CardDescription>{existingSale ? `Editing sale ${existingSale.id}` : 'Fill in the details for the new sale.'}</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-0">
-          <TabsList className="grid w-full grid-cols-2 mb-4">
-            <TabsTrigger value="customer-products">Customer & Products</TabsTrigger>
-            <TabsTrigger value="payment-summary">Payment & Summary</TabsTrigger>
-          </TabsList>
-          <TabsContent value="customer-products" className="space-y-6">
-            <div className="grid md:grid-cols-2 gap-6">
-              <div>
-                <Label htmlFor="customer">Customer (Ledger Account) <span className="text-destructive">*</span></Label>
-                <Select onValueChange={handleCustomerChange} value={selectedCustomerId} required disabled={isLoadingLedgers}>
-                  <SelectTrigger id="customer">
-                    <SelectValue placeholder={isLoadingLedgers ? "Loading..." : "Select customer"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {fetchedLedgerAccounts?.filter(acc => ['Customer', 'Sales Rep', 'Premium Product', 'Standard Product'].includes(acc.accountType))
-                      .map(acc => <SelectItem key={acc.id} value={acc.id}>{acc.name} ({acc.accountCode})</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                {selectedCustomer && (
-                  <div className="mt-2 text-sm text-muted-foreground p-2 border rounded-md bg-muted/50">
-                     <div className="font-medium">Selected: {selectedCustomer.name}</div>
-                     <div>Price Level: <Badge variant="secondary" className="ml-1">{selectedCustomer.priceLevel}</Badge></div>
-                     <div>Zone: <Badge variant="outline" className="ml-1">{selectedCustomer.zone}</Badge></div>
-                  </div>
-                )}
-              </div>
-              <div>
-                <Label htmlFor="saleDate">Sale Date <span className="text-destructive">*</span></Label>
-                <Popover><PopoverTrigger asChild>
-                    <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !saleDate && "text-muted-foreground")}>
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {saleDate ? format(saleDate, "PPP") : <span>Pick a date</span>}
-                    </Button></PopoverTrigger>
-                  <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={saleDate} onSelect={setSaleDate} initialFocus /></PopoverContent>
-                </Popover>
-              </div>
-            </div>
-            <Card>
-              <CardHeader><CardTitle>Sale Items</CardTitle></CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader><TableRow>
-                      <TableHead className="w-[30%]">Product</TableHead><TableHead>Quantity</TableHead>
-                      <TableHead>Unit</TableHead><TableHead>Applied Price Level</TableHead>
-                      <TableHead className="text-right">Unit Price (NGN)</TableHead><TableHead className="text-right">Total (NGN)</TableHead>
-                      <TableHead>Action</TableHead>
-                  </TableRow></TableHeader>
-                  <TableBody>
-                    {items.map((item, index) => (
-                      <TableRow key={index}>
-                        <TableCell>
-                          <Select value={item.productId} onValueChange={(value) => handleItemChange(index, 'productId', value)} disabled={!selectedCustomer || isLoadingProducts}>
-                            <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading..." : "Select product"} /></SelectTrigger>
-                            <SelectContent>
-                              {fetchedProducts?.map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.litres ? ` - ${p.litres}L` : ''}) - Stock: {p.stock}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                          {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select customer first.</p>}
-                        </TableCell>
-                        <TableCell><Input type="number" value={item.quantity} onChange={(e) => handleItemChange(index, 'quantity', e.target.value)} min="1" disabled={!item.productId}/></TableCell>
-                        <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
-                        <TableCell><Badge variant={item.appliedPriceLevel === 'Standard Price' || item.appliedPriceLevel === 'Standard Price (Fallback)' ? 'outline' : 'default'}>{item.appliedPriceLevel || 'N/A'}</Badge></TableCell>
-                        <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
-                        <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={!selectedCustomer || isLoadingProducts}><PlusCircle className="mr-2 h-4 w-4" /> Add Item</Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
-          <TabsContent value="payment-summary" className="space-y-6">
-             <div className="grid md:grid-cols-2 gap-6">
-                <Card>
-                  <CardHeader><CardTitle>Payment & Notes</CardTitle></CardHeader>
-                  <CardContent className="space-y-4">
-                    <div>
-                      <Label htmlFor="paymentMethod">Payment Method</Label>
-                      <Select onValueChange={(value: Sale['paymentMethod']) => setPaymentMethod(value)} value={paymentMethod}>
-                        <SelectTrigger id="paymentMethod"><SelectValue placeholder="Select method" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Cash">Cash</SelectItem><SelectItem value="Card">Card</SelectItem>
-                          <SelectItem value="Transfer">Bank Transfer</SelectItem><SelectItem value="Online">Online Payment</SelectItem>
-                          <SelectItem value="Credit">Credit</SelectItem>
-                        </SelectContent>
-                      </Select>
+      <form id="sale-form" onSubmit={handleSubmit}> {/* Wrap everything in form */}
+        <Card>
+          <CardHeader>
+            <CardTitle>{existingSale ? 'Edit Sale' : 'Record New Sale'}</CardTitle>
+            <CardDescription>{existingSale ? `Editing sale ${existingSale.id}` : 'Fill in the details for the new sale.'}</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <TabsList className="grid w-full grid-cols-2 mb-4">
+              <TabsTrigger value="customer-products">Customer & Products</TabsTrigger>
+              <TabsTrigger value="payment-summary">Payment & Summary</TabsTrigger>
+            </TabsList>
+            <TabsContent value="customer-products" className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <Label htmlFor="customer">Customer (Ledger Account) <span className="text-destructive">*</span></Label>
+                  <Select onValueChange={handleCustomerChange} value={selectedCustomerId} required disabled={isLoadingLedgers}>
+                    <SelectTrigger id="customer">
+                      <SelectValue placeholder={isLoadingLedgers ? "Loading..." : "Select customer"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {fetchedLedgerAccounts?.filter(acc => ['Customer', 'Sales Rep', 'Premium Product', 'Standard Product'].includes(acc.accountType))
+                        .map(acc => <SelectItem key={acc.id} value={acc.id}>{acc.name} ({acc.accountCode})</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {selectedCustomer && (
+                    <div className="mt-2 text-sm text-muted-foreground p-2 border rounded-md bg-muted/50">
+                       <div className="font-medium">Selected: {selectedCustomer.name}</div>
+                       <div>Price Level: <Badge variant="secondary" className="ml-1">{selectedCustomer.priceLevel}</Badge></div>
+                       <div>Zone: <Badge variant="outline" className="ml-1">{selectedCustomer.zone}</Badge></div>
                     </div>
-                    <div><Label htmlFor="notes">Notes (Optional)</Label><Textarea id="notes" placeholder="Instructions or notes..." value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader><CardTitle>Sale Summary</CardTitle></CardHeader>
-                  <CardContent className="space-y-2">
-                    <div className="flex justify-between"><Label>Subtotal:</Label><span>{formatCurrency(subTotal)}</span></div>
-                    <div className="flex justify-between items-center">
-                      <Label htmlFor="discountAmount">Discount (NGN):</Label>
-                      <Input id="discountAmount" type="number" value={discountAmount} onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} className="w-32 text-right" placeholder="0.00" min="0"/>
-                    </div>
-                    <div className="flex justify-between"><Label>Tax ({(TAX_RATE * 100).toFixed(1)}%):</Label><span>{formatCurrency(taxAmount)}</span></div>
-                    <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2"><Label>Total Amount:</Label><span>{formatCurrency(totalAmount)}</span></div>
-                  </CardContent>
-                </Card>
-            </div>
-          </TabsContent>
-        </CardContent>
-        <CardFooter className="flex items-center justify-end gap-2 mt-4">
-          <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting || isLoadingLedgers || isLoadingProducts}>Cancel</Button>
-          <Button form="sale-form" type="submit" disabled={isSubmitting || isLoadingLedgers || isLoadingProducts || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
-            {isSubmitting ? (existingSale ? 'Updating...' : 'Processing...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
-          </Button>
-        </CardFooter>
-      </Card>
-      <form id="sale-form" onSubmit={handleSubmit} className="hidden"></form>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="saleDate">Sale Date <span className="text-destructive">*</span></Label>
+                  <Popover><PopoverTrigger asChild>
+                      <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !saleDate && "text-muted-foreground")}>
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {saleDate ? format(saleDate, "PPP") : <span>Pick a date</span>}
+                      </Button></PopoverTrigger>
+                    <PopoverContent className="w-auto p-0"><Calendar mode="single" selected={saleDate} onSelect={setSaleDate} initialFocus /></PopoverContent>
+                  </Popover>
+                </div>
+              </div>
+              <Card>
+                <CardHeader><CardTitle>Sale Items</CardTitle></CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader><TableRow>
+                        <TableHead className="w-[30%]">Product</TableHead><TableHead>Quantity</TableHead>
+                        <TableHead>Unit</TableHead><TableHead>Applied Price Level</TableHead>
+                        <TableHead className="text-right">Unit Price (NGN)</TableHead><TableHead className="text-right">Total (NGN)</TableHead>
+                        <TableHead>Action</TableHead>
+                    </TableRow></TableHeader>
+                    <TableBody>
+                      {items.map((item, index) => (
+                        <TableRow key={index}>
+                          <TableCell>
+                            <Select value={item.productId} onValueChange={(value) => handleItemChange(index, 'productId', value)} disabled={!selectedCustomer || isLoadingProducts}>
+                              <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading..." : "Select product"} /></SelectTrigger>
+                              <SelectContent>
+                                {fetchedProducts?.filter(p => p.id && String(p.id).trim() !== '').map(p => (
+                                  <SelectItem key={p.id} value={p.id}>
+                                    {p.name} ({p.unitOfMeasure}
+                                    {p.litres ? ` - ${p.litres}L` : ''})
+                                    - Stock: {p.stock ?? 'N/A'}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select customer first.</p>}
+                          </TableCell>
+                          <TableCell><Input type="number" value={item.quantity || ''} onChange={(e) => handleItemChange(index, 'quantity', e.target.value)} min="1" disabled={!item.productId}/></TableCell>
+                          <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
+                          <TableCell><Badge variant={item.appliedPriceLevel === 'Standard Price' || item.appliedPriceLevel === 'Standard Price (Fallback)' ? 'outline' : 'default'}>{item.appliedPriceLevel || 'N/A'}</Badge></TableCell>
+                          <TableCell className="text-right">{formatCurrency(item.unitPrice || 0)}</TableCell>
+                          <TableCell className="text-right">{formatCurrency(item.totalPrice || 0)}</TableCell>
+                          <TableCell><Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={!selectedCustomer || isLoadingProducts}><PlusCircle className="mr-2 h-4 w-4" /> Add Item</Button>
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="payment-summary" className="space-y-6">
+               <div className="grid md:grid-cols-2 gap-6">
+                  <Card>
+                    <CardHeader><CardTitle>Payment & Notes</CardTitle></CardHeader>
+                    <CardContent className="space-y-4">
+                      <div>
+                        <Label htmlFor="paymentMethod">Payment Method</Label>
+                        <Select onValueChange={(value: Sale['paymentMethod']) => setPaymentMethod(value)} value={paymentMethod}>
+                          <SelectTrigger id="paymentMethod"><SelectValue placeholder="Select method" /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Cash">Cash</SelectItem><SelectItem value="Card">Card</SelectItem>
+                            <SelectItem value="Transfer">Bank Transfer</SelectItem><SelectItem value="Online">Online Payment</SelectItem>
+                            <SelectItem value="Credit">Credit</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div><Label htmlFor="notes">Notes (Optional)</Label><Textarea id="notes" placeholder="Instructions or notes..." value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader><CardTitle>Sale Summary</CardTitle></CardHeader>
+                    <CardContent className="space-y-2">
+                      <div className="flex justify-between"><Label>Subtotal:</Label><span>{formatCurrency(subTotal)}</span></div>
+                      <div className="flex justify-between items-center">
+                        <Label htmlFor="discountAmount">Discount (NGN):</Label>
+                        <Input id="discountAmount" type="number" value={discountAmount} onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} className="w-32 text-right" placeholder="0.00" min="0"/>
+                      </div>
+                      <div className="flex justify-between"><Label>Tax ({(TAX_RATE * 100).toFixed(1)}%):</Label><span>{formatCurrency(taxAmount)}</span></div>
+                      <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2"><Label>Total Amount:</Label><span>{formatCurrency(totalAmount)}</span></div>
+                    </CardContent>
+                  </Card>
+              </div>
+            </TabsContent>
+          </CardContent>
+          <CardFooter className="flex items-center justify-end gap-2 mt-4">
+            <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting || isLoadingLedgers || isLoadingProducts}>Cancel</Button>
+            <Button type="submit" disabled={isSubmitting || isLoadingLedgers || isLoadingProducts || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
+              {isSubmitting ? (existingSale ? 'Updating...' : 'Processing...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
+            </Button>
+          </CardFooter>
+        </Card>
+      </form>
     </Tabs>
   );
 }
+
