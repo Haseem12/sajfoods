@@ -54,7 +54,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       ...item, 
       productId: item.productId, 
       unitOfMeasure: item.unitOfMeasure as UnitOfMeasure | undefined,
-      appliedPriceLevel: 'Standard Price' 
+      appliedPriceLevel: 'Standard Price' // Placeholder, will be recalculated
     })) || [newEmptyItem()]
   );
 
@@ -67,11 +67,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [activeTab, setActiveTab] = useState("customer-products");
 
   const determinePriceDetails = useCallback((product: Product, customer: LedgerAccount | null): { price: number; appliedPriceLevel: string } => {
+    if (!product) return { price: 0, appliedPriceLevel: 'N/A' };
     if (!customer || !customer.priceLevel) {
         return { price: product.price, appliedPriceLevel: 'Standard Price' };
     }
     const priceLevelToUse = customer.priceLevel;
     const productPriceTiers = Array.isArray(product.priceTiers) ? product.priceTiers : [];
+    
     const tieredPriceEntry = productPriceTiers.find(tier => tier.priceLevel === priceLevelToUse);
     
     if (tieredPriceEntry) {
@@ -115,11 +117,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         let productsToSet: Product[] = [];
         if (Array.isArray(data)) { 
             productsToSet = data;
-        } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data)) { // Handle PHP error structure
-            productsToSet = data.data; // Even if success is false, data might be an empty array
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data)) {
+            productsToSet = data.data; 
             if (data.message) {
                  toast({ title: "Product Fetch Info", description: `Products: ${data.message}`, variant: "default" });
             }
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) {
+            productsToSet = data.data; // Handle structure {success: true, data: [...]}
         }
          else {
           console.error("Unexpected product data format:", data);
@@ -127,21 +131,24 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         }
         
         const parsedProducts = productsToSet.map(p => {
-            let priceTiers: PriceTier[] = [];
+            let finalPriceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string') {
                 try {
-                    priceTiers = JSON.parse(p.priceTiers);
-                    if (!Array.isArray(priceTiers)) priceTiers = [];
+                    const parsed = JSON.parse(p.priceTiers);
+                    if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                        finalPriceTiers = parsed;
+                    } else {
+                         console.warn("Parsed priceTiers string for product", p.name, "is not a valid PriceTier[]");
+                    }
                 } catch (e) { 
                   console.error("Failed to parse priceTiers for product:", p.name, p.priceTiers, e);
-                  priceTiers = []; 
                 }
-            } else if (Array.isArray(p.priceTiers)) {
-                priceTiers = p.priceTiers;
-            } else {
-                 priceTiers = []; // Default to empty array if not string or array
+            } else if (Array.isArray(p.priceTiers) && p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                finalPriceTiers = p.priceTiers;
+            } else if (p.priceTiers) {
+                console.warn("priceTiers for product", p.name, "is neither string nor valid array:", p.priceTiers);
             }
-            return { ...p, priceTiers };
+            return { ...p, priceTiers: finalPriceTiers };
         });
         console.log("Parsed Products for Form:", parsedProducts);
         setFetchedProducts(parsedProducts);
@@ -258,7 +265,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"), 
       customerId: selectedCustomer.id,
       customerName: selectedCustomer.name, 
-      customerEmail: selectedCustomer.phone, 
+      customerEmail: selectedCustomer.phone, // Assuming phone can be used as email placeholder
       customerAddress: selectedCustomer.address, 
       customerPriceLevel: selectedCustomer.priceLevel, 
       items: finalSaleItems,
@@ -267,15 +274,16 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       taxAmount, 
       totalAmount,
       paymentMethod, 
-      status: 'Completed', 
+      status: 'Completed', // Or determine based on paymentMethod
       notes,
       createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
-      invoiceNumber: existingSale?.invoiceId ? undefined : `INV-${Date.now().toString().slice(-6)}`, 
+      // For invoice generation:
+      invoiceNumber: existingSale?.invoiceId ? undefined : `INV-${Date.now().toString().slice(-6)}`, // Generate new if not an existing sale with invoice
       invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
       invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent',
-      companyDetails: defaultCompanyDetails, 
-      existingInvoiceId: existingSale?.invoiceId
+      companyDetails: defaultCompanyDetails, // From types/index.ts
+      existingInvoiceId: existingSale?.invoiceId // Pass if editing sale linked to an invoice
     };
 
     try {
@@ -294,6 +302,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       console.log("Save Sale and Invoice Response:", result);
 
       if (result.success && result.saleId && result.invoiceId) {
+        // Update local product stock if it was a new sale (optional, server should be source of truth)
         if (!existingSale) {
           const updatedFetchedProducts = fetchedProducts.map(p => {
             const soldItem = finalSaleItems.find(si => si.productId === p.id);
@@ -304,25 +313,26 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         }
         
         const savedSaleDataForCallback = { 
+            // Reconstruct the Sale object for the onSave callback, ensuring correct types
             ...salePayload,
             id: result.saleId,
-            invoiceId: result.invoiceId,
+            invoiceId: result.invoiceId, // Make sure your PHP returns this for new invoices
             saleDate: new Date(salePayload.saleDate),
             createdAt: new Date(salePayload.createdAt),
             updatedAt: new Date(salePayload.updatedAt),
-            customer: { 
+            customer: { // Reconstruct customer object as expected by Sale type
                 id: selectedCustomer.id,
                 name: selectedCustomer.name,
                 priceLevel: selectedCustomer.priceLevel
             }
-        } as Sale;
+        } as Sale; // Cast to Sale type
         onSave(savedSaleDataForCallback, result.invoiceId);
 
         toast({
           title: existingSale ? "Sale & Invoice Updated" : "Sale Recorded & Invoice Created",
           description: `Sale ID "${result.saleId}" and Invoice "${result.invoiceNumber || result.invoiceId}" processed.`,
         });
-        router.push(`/invoices/${result.invoiceId}`);
+        router.push(`/invoices/${result.invoiceId}`); // Redirect to the invoice detail page
       } else {
         console.error("PHP Script Error (Sale/Invoice):", result.message || "Unknown error from PHP script.");
         throw new Error(result.message || "Failed to save sale/invoice. No IDs returned.");
@@ -395,7 +405,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                         <TableRow key={index}>
                           <TableCell>
                             <Select 
-                              value={item.productId} 
+                              value={item.productId || ""} 
                               onValueChange={(value) => handleItemChange(index, 'productId', value)} 
                               disabled={!selectedCustomer || isLoadingProducts}
                             >
@@ -471,4 +481,3 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </Tabs>
   );
 }
-

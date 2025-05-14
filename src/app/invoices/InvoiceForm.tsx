@@ -15,7 +15,6 @@ import { Trash2, PlusCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Invoice, SaleItem, Product, LedgerAccount, UnitOfMeasure, PriceTier } from '@/types';
 import { defaultCompanyDetails } from '@/types';
-// import { getProductPriceForCustomer } from '@/lib/mockData'; // No longer needed if using direct prices or backend logic
 import { format } from 'date-fns';
 
 interface InvoiceFormProps {
@@ -91,6 +90,8 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         let productsToSet: Product[] = [];
         if (Array.isArray(data)) { 
             productsToSet = data;
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) {
+            productsToSet = data.data; // Handle {success: true, data: [...]}
         } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data)) {
             productsToSet = data.data; 
             if (data.message) {
@@ -102,11 +103,18 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         }
         
         const parsedProducts = productsToSet.map(p => {
-            let priceTiers: PriceTier[] = [];
+            let finalPriceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string') {
-                try { priceTiers = JSON.parse(p.priceTiers); if (!Array.isArray(priceTiers)) priceTiers = []; } catch (e) { priceTiers = []; }
-            } else if (Array.isArray(p.priceTiers)) { priceTiers = p.priceTiers; }
-            return { ...p, priceTiers };
+                try { 
+                    const parsed = JSON.parse(p.priceTiers);
+                    if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                        finalPriceTiers = parsed;
+                    }
+                } catch (e) { console.error("Failed to parse priceTiers for product:", p.name, p.priceTiers, e); }
+            } else if (Array.isArray(p.priceTiers) && p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                finalPriceTiers = p.priceTiers;
+            }
+            return { ...p, priceTiers: finalPriceTiers };
         });
         setFetchedProducts(parsedProducts);
       })
@@ -206,14 +214,14 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       };
     });
 
-    const invoicePayload: any = { // Using 'any' temporarily for PHP compatibility
+    const invoicePayload: any = { 
       id: existingInvoice?.id, 
       invoiceNumber: invoiceNumber || `INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, '0')}`, 
       issueDate: format(issueDate, "yyyy-MM-dd"),
       dueDate: format(dueDate, "yyyy-MM-dd"),
       customerId: selectedCustomer.id,
       customerName: selectedCustomer.name,
-      customerEmail: selectedCustomer.phone, 
+      customerEmail: selectedCustomer.phone, // Assuming phone can be email placeholder
       customerAddress: selectedCustomer.address,
       customerPriceLevel: selectedCustomer.priceLevel,
       items: finalItems,
@@ -222,10 +230,8 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       companyDetails: defaultCompanyDetails,
       createdAt: existingInvoice?.createdAt ? format(new Date(existingInvoice.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"), 
+      saleId: existingInvoice?.saleId || null // Preserve existing saleId or set to null
     };
-     if (!existingInvoice && !invoicePayload.saleId) { // Only set if it's a new invoice not linked to a sale
-        // invoicePayload.saleId = null; // Or ensure your PHP handles optional saleId
-    }
 
 
     try {
@@ -242,21 +248,22 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       console.log("Save Invoice Response:", result);
 
       if (result.success && result.id) {
-        const savedInvoiceForCallback = {
+        const savedInvoiceForCallback: Invoice = {
             ...invoicePayload,
             id: result.id,
-            issueDate: new Date(invoicePayload.issueDate),
-            dueDate: new Date(invoicePayload.dueDate),
-            createdAt: new Date(invoicePayload.createdAt || Date.now()),
+            issueDate: new Date(invoicePayload.issueDate), // Convert back to Date object
+            dueDate: new Date(invoicePayload.dueDate),   // Convert back to Date object
+            createdAt: new Date(invoicePayload.createdAt),
             updatedAt: new Date(invoicePayload.updatedAt),
-            customer: { // Reconstruct customer object
+            customer: { 
                  id: selectedCustomer.id,
                  name: selectedCustomer.name,
                  email: selectedCustomer.phone,
                  address: selectedCustomer.address,
                  priceLevel: selectedCustomer.priceLevel
-            }
-        } as Invoice;
+            },
+            items: finalItems // Ensure items here are the fully structured SaleItem[]
+        } as Invoice; // Cast to Invoice to satisfy type, ensure all fields match
 
         if (onSave) { 
             onSave(savedInvoiceForCallback);
@@ -330,7 +337,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
               {items.map((item, index) => (
                 <TableRow key={index}>
                   <TableCell>
-                    <Select value={item.productId} onValueChange={(value) => handleItemChange(index, 'productId', value)} disabled={!selectedCustomer || isLoadingProducts}>
+                    <Select value={item.productId || ""} onValueChange={(value) => handleItemChange(index, 'productId', value)} disabled={!selectedCustomer || isLoadingProducts}>
                       <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading Products..." : "Select product"} /></SelectTrigger>
                       <SelectContent>
                         {fetchedProducts?.filter(p => p.id && String(p.id).trim() !== '').map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.litres ? ` - ${p.litres}L` : ''})</SelectItem>)}
@@ -379,4 +386,3 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
     </form>
   );
 }
-

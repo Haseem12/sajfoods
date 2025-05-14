@@ -7,8 +7,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import ProductForm from '../../ProductForm';
-import type { Product, PriceTier } from '@/types'; // Ensure PriceTier is imported if needed directly
-import { priceLevelOptions } from '@/types'; // Import for default tier
+import type { Product, PriceTier } from '@/types'; 
+import { priceLevelOptions } from '@/types'; 
 
 export default function EditProductPage() {
   const params = useParams();
@@ -27,54 +27,46 @@ export default function EditProductPage() {
           return res.json();
         })
         .then((data) => {
-          console.log("Fetched Product Raw Data:", data);
           if (data.success && data.product) {
-            const productData = data.product as Partial<Product>; // Cast to partial to handle potentially missing fields
+            const productData = data.product as Partial<Product>;
+            let finalPriceTiers: PriceTier[] = [];
 
-            console.log("Product Data Before Processing priceTiers:", productData.priceTiers);
-
-            // Ensure priceTiers is an array
             if (productData.priceTiers && typeof productData.priceTiers === 'string') {
               try {
-                const parsedTiers = JSON.parse(productData.priceTiers);
-                if (Array.isArray(parsedTiers)) {
-                  productData.priceTiers = parsedTiers;
+                const parsed = JSON.parse(productData.priceTiers);
+                // Ensure parsed is an array and its elements are valid PriceTier objects
+                if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                  finalPriceTiers = parsed;
                 } else {
-                  console.warn("Parsed priceTiers is not an array, defaulting to empty array.");
-                  productData.priceTiers = [];
+                  console.warn("Parsed priceTiers from string is not a valid array of PriceTier objects for product:", productData.name);
                 }
               } catch (e) {
-                console.error("Failed to parse priceTiers JSON string:", e);
-                productData.priceTiers = []; 
+                console.error("Failed to parse priceTiers JSON string in EditProductPage for product:", productData.name, e);
               }
-            } else if (!Array.isArray(productData.priceTiers)) {
-              console.warn(`priceTiers is not an array (type: ${typeof productData.priceTiers}), defaulting to empty array.`);
-              productData.priceTiers = [];
-            }
-
-            // If priceTiers is empty after processing, ensure it has at least one default item for the form UI
-            // Or let ProductForm handle this if it's designed to.
-            // For consistency, if it's empty, let's add a default here.
-            if (productData.priceTiers.length === 0) {
-                productData.priceTiers = [{ priceLevel: priceLevelOptions[0], price: 0 }];
+            } else if (Array.isArray(productData.priceTiers)) {
+              // Validate if it's already an array
+              if (productData.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                finalPriceTiers = productData.priceTiers;
+              } else {
+                console.warn("Existing priceTiers array contains invalid PriceTier objects for product:", productData.name);
+              }
+            } else if (productData.priceTiers) {
+              console.warn(`priceTiers for product ${productData.name} is neither an array nor a string, but: ${typeof productData.priceTiers}. Resetting.`);
             }
             
-            console.log("Product Data After Processing priceTiers:", productData.priceTiers);
-            // Ensure all required fields for Product type are present or have defaults
             setProduct({
-                id: productData.id || productId, // Ensure ID is present
+                id: productData.id || productId,
                 name: productData.name || 'Unknown Product',
                 price: productData.price || 0,
                 productCategory: productData.productCategory || 'Other Finished Good',
                 sku: productData.sku || 'N/A',
                 stock: productData.stock || 0,
                 unitOfMeasure: productData.unitOfMeasure || 'PCS',
-                createdAt: productData.createdAt || new Date(),
-                updatedAt: productData.updatedAt || new Date(),
-                ...productData, // Spread the rest of the product data
-                priceTiers: productData.priceTiers as PriceTier[], // Assert as PriceTier[] after processing
+                createdAt: productData.createdAt ? new Date(productData.createdAt) : new Date(),
+                updatedAt: productData.updatedAt ? new Date(productData.updatedAt) : new Date(),
+                ...productData, // Spread the rest
+                priceTiers: finalPriceTiers, // Use the processed and validated array
             });
-
           } else {
             console.error("Failed to fetch product or success false:", data.message || "Unknown error");
             setProduct(null); 
@@ -90,12 +82,7 @@ export default function EditProductPage() {
   }, [productId]);
 
   const handleSaveChanges = (updatedProduct: Product) => {
-    // The ProductForm now handles the actual submission including the ID
-    // This function is primarily for the onSave callback from ProductForm
-    // which already includes toast and redirection.
     console.log('Product update process initiated by ProductForm for:', updatedProduct.id);
-    // If any specific logic is needed in EditProductPage *after* ProductForm's onSave, add here.
-    // But typically, ProductForm's onSave would handle redirection.
   };
 
   if (isLoading) {
