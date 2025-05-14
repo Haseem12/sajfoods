@@ -16,12 +16,51 @@ import Image from 'next/image';
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+const [modalVisible, setModalVisible] = useState(false);
+const [modalMessage, setModalMessage] = useState<{ text: string; type: 'success' | 'error' | '' }>({ text: '', type: '' });
+
 
   useEffect(() => {
-    // Simulate fetching data
-    setProducts(mockProducts);
+    fetch("https://sajfoods.net/busa-api/database/get_products.php")
+      .then((res) => res.json())
+      .then((data: Product[]) => setProducts(data))
+      .catch((error) => {
+        console.error("Failed to fetch products:", error);
+      });
   }, []);
-
+  
+  
+  const confirmDelete = async () => {
+    if (!selectedProduct) return;
+  
+    try {
+      const res = await fetch("https://sajfoods.net/busa-api/database/delete_product.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: selectedProduct.id }),
+      });
+  
+      const result = await res.json();
+      if (result.success) {
+        setProducts(prev => prev.filter(p => p.id !== selectedProduct.id));
+        setModalMessage({ text: "Product deleted successfully.", type: "success" });
+      } else {
+        setModalMessage({ text: result.message || "Failed to delete product.", type: "error" });
+      }
+    } catch (err) {
+      setModalMessage({ text: "Error deleting product.", type: "error" });
+    }
+  
+    // Hide after delay
+    setTimeout(() => {
+      setModalVisible(false);
+      setModalMessage({ text: '', type: '' });
+      setSelectedProduct(null);
+    }, 3000);
+  };
+  
+  
   const filteredProducts = products.filter(product =>
     product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     product.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -129,7 +168,20 @@ export default function ProductsPage() {
                         </Link>
                         {/* <DropdownMenuItem>View Details</DropdownMenuItem> */}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+
+                        <DropdownMenuItem
+  onClick={() => {
+    setSelectedProduct(product);
+    setModalMessage({ text: '', type: '' });
+    setModalVisible(true);
+  }}
+  className="text-destructive"
+>
+  Delete
+</DropdownMenuItem>
+
+
+                        
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -144,6 +196,27 @@ export default function ProductsPage() {
           </div>
         </CardFooter>
       </Card>
+      {modalVisible && (
+  <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 z-50">
+    <div className="bg-white rounded-lg shadow-xl p-6 max-w-md w-full">
+      {!modalMessage.text ? (
+        <>
+          <h2 className="text-lg font-semibold mb-4">Confirm Delete</h2>
+          <p>Are you sure you want to delete <strong>{selectedProduct?.name}</strong>?</p>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setModalVisible(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={confirmDelete}>Delete</Button>
+          </div>
+        </>
+      ) : (
+        <div className={`text-sm p-4 rounded ${modalMessage.type === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+          {modalMessage.text}
+        </div>
+      )}
+    </div>
+  </div>
+)}
+
     </div>
   );
 }

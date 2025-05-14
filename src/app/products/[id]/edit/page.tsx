@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -6,35 +5,54 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import ProductForm from '../../ProductForm'; // Adjusted import path
+import ProductForm from '../../ProductForm';
 import type { Product } from '@/types';
-import { mockProducts } from '@/lib/mockData'; 
 
 export default function EditProductPage() {
   const params = useParams();
   const router = useRouter();
   const productId = params.id as string;
-  const [product, setProduct] = useState<Product | undefined>(undefined);
+  const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (productId) {
-      // Simulate fetching product data
-      const foundProduct = mockProducts.find(p => p.id === productId);
-      setProduct(foundProduct);
-      setIsLoading(false);
+      fetch(`https://sajfoods.net/busa-api/database/get_product.php?id=${productId}`)
+        .then((res) => res.json())
+        .then((data) => {
+          console.log("Fetched Product:", data.product);
+          if (data.success) {
+            setProduct(data.product);
+          } else {
+            console.error(data.message);
+          }
+          setIsLoading(false);
+        })
+        .catch((error) => {
+          console.error('Error fetching product:', error);
+          setIsLoading(false);
+        });
     }
   }, [productId]);
 
   const handleSaveChanges = (updatedProduct: Product) => {
-    // This is where you'd typically make an API call.
-    // For mock data, we'll update the item in the array.
-    const index = mockProducts.findIndex(p => p.id === updatedProduct.id);
-    if (index !== -1) {
-      mockProducts[index] = updatedProduct;
-    }
-    console.log("Product updated (mock):", updatedProduct);
-    // The ProductForm will handle toast and redirection.
+    fetch('https://sajfoods.net/busa-api/database/update_product.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedProduct),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          console.log('Product updated:', data.message);
+          router.push('/products');
+        } else {
+          console.error('Update failed:', data.message);
+        }
+      })
+      .catch((error) => {
+        console.error('Error updating product:', error);
+      });
   };
 
   if (isLoading) {
@@ -67,7 +85,7 @@ export default function EditProductPage() {
           Edit Product: {product.name}
         </h1>
       </header>
-      
+
       <ProductForm product={product} onSave={handleSaveChanges} />
     </div>
   );

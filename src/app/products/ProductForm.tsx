@@ -104,38 +104,29 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
     setFormData(prev => ({ ...prev, imageUrl: '' }));
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setIsLoading(true);
 
-    if (!formData.name || !formData.price || !formData.productCategory || !formData.sku || formData.stock === undefined || !formData.unitOfMeasure) {
+    if (!formData.name || !formData.productCategory || !formData.sku || formData.price === undefined || !formData.unitOfMeasure || formData.stock === undefined) {
       toast({
         title: "Missing Information",
-        description: "Please fill in all required fields (Name, Price, Category, SKU, Stock, Unit of Measure).",
+        description: "Please fill in all required fields (Name, Category, SKU, Price, Unit of Measure, Stock).",
         variant: "destructive",
       });
       setIsLoading(false);
       return;
     }
-
-    if (formData.priceTiers?.some(tier => !tier.priceLevel || tier.price < 0)) {
-      toast({
-        title: "Invalid Price Tier",
-        description: "Please ensure all price tiers have a selected level and a valid price.",
-        variant: "destructive",
-      });
-      setIsLoading(false);
-      return;
-    }
-
+    
     let imageUrlToSave = formData.imageUrl || '';
+
     if (selectedFile) {
       try {
         imageUrlToSave = await uploadFileToFirebase(selectedFile, 'product-images');
       } catch (error) {
         toast({
           title: "Image Upload Failed",
-          description: "Could not upload the product image. Please try again.",
+          description: "Could not upload the image. Please try again.",
           variant: "destructive",
         });
         setIsLoading(false);
@@ -145,31 +136,89 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
         imageUrlToSave = '';
     }
 
-    const newOrUpdatedProduct: Product = {
-      id: existingProduct?.id || `prod_${Date.now()}`,
-      createdAt: existingProduct?.createdAt || new Date(),
-      updatedAt: new Date(),
+    const productDataToSave = {
       ...formData,
       name: formData.name!,
-      price: formData.price!,
       productCategory: formData.productCategory!,
       sku: formData.sku!,
-      stock: formData.stock!,
+      price: formData.price!,
+      costPrice: formData.costPrice || 0,
       unitOfMeasure: formData.unitOfMeasure!,
+      litres: formData.litres || 0,
+      pcsPerUnit: formData.pcsPerUnit || 0,
+      alternateUnits: formData.alternateUnits || '',
+      stock: formData.stock!,
+      lowStockThreshold: formData.lowStockThreshold || 0,
       priceTiers: formData.priceTiers || [],
       imageUrl: imageUrlToSave,
+      updatedAt: new Date().toISOString(),
+      id: existingProduct?.id, // Will be undefined for new products
+      createdAt: existingProduct?.createdAt || new Date().toISOString(), // Keep original or set new
     };
+    
+    // Remove 'id' if it's a new product to let the server generate it, or keep it if editing
+    const submissionPayload: any = { ...productDataToSave };
+    if (!existingProduct) {
+      delete submissionPayload.id; // Let server generate ID for new products
+    }
 
-    onSave(newOrUpdatedProduct);
 
-    toast({
-      title: existingProduct ? "Product Updated" : "Product Created",
-      description: `"${newOrUpdatedProduct.name}" has been successfully ${existingProduct ? 'updated' : 'added'}.`,
-    });
-    router.push('/products');
-    setIsLoading(false);
+    try {
+      const response = await fetch('https://sajfoods.net/busa-api/database/save_product.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(submissionPayload),
+      });
+
+      if (!response.ok) {
+        let serverErrorMessage = `Server error: ${response.status} ${response.statusText}`;
+        try {
+          const errorResult = await response.json();
+          serverErrorMessage = errorResult.message || serverErrorMessage;
+        } catch (e) {
+          // Failed to parse JSON, use status text
+        }
+        throw new Error(serverErrorMessage);
+      }
+
+      const result = await response.json();
+
+      if (result.success) {
+        const savedProduct: Product = {
+            ...productDataToSave,
+            id: result.id || existingProduct?.id || `prod_${Date.now()}`, // Use returned ID or existing
+            createdAt: existingProduct?.createdAt ? new Date(existingProduct.createdAt as any) : new Date(), // Ensure Date type
+            updatedAt: new Date(), // Ensure Date type
+        };
+        toast({
+          title: existingProduct ? "Product Updated" : "Product Created",
+          description: `"${savedProduct.name}" has been successfully ${existingProduct ? 'updated' : 'created'}.`,
+        });
+        onSave(savedProduct); 
+        router.push('/products'); 
+      } else {
+        throw new Error(result.message || "Unknown error occurred on the server.");
+      }
+    } catch (error: any) {
+      console.error("Error saving product:", error);
+      let description = "Could not save product. Please try again.";
+      if (error.message.includes("Failed to fetch")) {
+        description = "Network error: Could not connect to the server. Please check your internet connection and ensure the server is accessible (CORS might be an issue).";
+      } else {
+        description = error.message || description;
+      }
+      toast({
+        title: "Save Failed",
+        description: description,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
-
+  
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="grid auto-rows-max gap-4 lg:col-span-2">
@@ -311,7 +360,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
             <div className="grid gap-4">
               <div className="relative aspect-square w-full max-w-[200px] mx-auto rounded-md border border-dashed bg-muted/20 overflow-hidden flex items-center justify-center">
                 {imagePreviewUrl ? (
-                  <Image src={imagePreviewUrl} alt="New product image preview" layout="fill" objectFit="cover" />
+                  <Image src={imagePreviewUrl} alt="New product image preview" layout="fill" objectFit="cover" data-ai-hint="product image" />
                 ) : (
                   <div className="text-center p-4">
                     <Upload className="mx-auto h-10 w-10 text-muted-foreground" />

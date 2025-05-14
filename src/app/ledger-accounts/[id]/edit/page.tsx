@@ -17,16 +17,32 @@ export default function EditLedgerAccountPage() {
   const router = useRouter();
   const accountId = params.id as string;
   
-  const [accountData, isLoading, error] = useDocumentData<LedgerAccount>(
-    accountId ? doc(db, "ledgerAccounts", accountId) as doc<LedgerAccount> : null
-  );
-  const [account, setAccount] = useState<LedgerAccount | undefined>(undefined);
-
+  const [account, setAccount] = useState<LedgerAccount | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  
   useEffect(() => {
-    if (accountData) {
-      setAccount(accountData);
+    async function fetchAccount() {
+      try {
+        const res = await fetch(`https://sajfoods.net/busa-api/database/edit_Ledger.php?id=${accountId}`);
+        const data = await res.json();
+  
+        if (data.error) {
+          setError(data.error);
+        } else {
+          setAccount(data);
+        }
+      } catch (err) {
+        setError("Failed to fetch account");
+      } finally {
+        setIsLoading(false);
+      }
     }
-  }, [accountData]);
+  
+    if (accountId) fetchAccount();
+  }, [accountId]);
+  
+  
 
   const handleSaveSuccess = (updatedAccountId: string) => {
     console.log("Ledger account updated with ID:", updatedAccountId);

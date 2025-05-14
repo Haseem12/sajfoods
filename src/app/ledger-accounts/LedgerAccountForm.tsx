@@ -12,13 +12,10 @@ import { useToast } from '@/hooks/use-toast';
 import type { LedgerAccount, LedgerAccountType } from '@/types';
 import { ledgerAccountTypes, priceLevelOptions as predefinedAccountCodes } from '@/types'; 
 import { parseAccountCodeDetails } from '@/lib/utils'; 
-// Firebase imports are removed as we are now using a PHP endpoint
-// import { db } from '@/lib/firebase';
-// import { doc, setDoc, serverTimestamp, collection } from 'firebase/firestore';
 
 interface LedgerAccountFormProps {
   account?: LedgerAccount; 
-  onSaveSuccess?: (accountId: string) => void; // Optional: callback after successful save
+  onSaveSuccess?: (accountId: string) => void;
 }
 
 export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAccountFormProps) {
@@ -48,17 +45,17 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
 
   useEffect(() => {
     if (account) {
-        setFormData({
-            name: account.name,
-            accountCode: account.accountCode,
-            creditPeriod: account.creditPeriod,
-            creditLimit: account.creditLimit,
-            address: account.address,
-            phone: account.phone,
-            accountType: account.accountType,
-            bankDetails: account.bankDetails,
-        });
-        updateDerivedFields(account.accountCode);
+      setFormData({
+        name: account.name,
+        accountCode: account.accountCode,
+        creditPeriod: account.creditPeriod,
+        creditLimit: account.creditLimit,
+        address: account.address,
+        phone: account.phone,
+        accountType: account.accountType,
+        bankDetails: account.bankDetails,
+      });
+      updateDerivedFields(account.accountCode);
     }
   }, [account, updateDerivedFields]);
 
@@ -76,7 +73,7 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       [name]: numericFields.includes(name) ? parseFloat(value) || 0 : value
     }));
   };
-  
+
   const handleAccountCodeSelectChange = (newCode: string) => {
     setFormData(prev => ({ ...prev, accountCode: newCode }));
   };
@@ -101,10 +98,6 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
 
     const { priceLevel, zone } = parseAccountCodeDetails(formData.accountCode || '');
 
-    // This payload does not include 'id' automatically for updates.
-    // The PHP script at 'https://sajfoods.net/busa-api/save_ledger_account.php'
-    // would need to handle updates based on some other criteria or this will only create new accounts.
-    // If it's an update, the `id` from `account.id` would typically be included.
     const payload = {
       name: formData.name,
       accountCode: formData.accountCode,
@@ -115,46 +108,38 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       address: formData.address || '',
       phone: formData.phone || '',
       accountType: formData.accountType,
-      bankDetails: formData.bankDetails || ''
+      bankDetails: formData.bankDetails || '',
     };
-    
-    // If editing, the original ID would usually be sent.
-    // The user-provided handleSubmit uses `payload` directly.
-    // If the PHP script needs the ID for updates, this needs adjustment or the PHP script needs to handle it.
+
     const submissionPayload = account?.id ? { ...payload, id: account.id } : payload;
 
-
     try {
-      // Using the URL from the user's provided handleSubmit function
-      const res = await fetch('https://sajfoods.net/busa-api/save_ledger_account.php', {
+      const res = await fetch('https://sajfoods.net/busa-api/database/save_ledger_account.php', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        // Using `submissionPayload` to ensure ID is included for updates,
-        // assuming the PHP script expects 'id' for updates.
-        // If the user strictly wants the payload without 'id' for updates, this should be `JSON.stringify(payload)`
-        // as per their provided `handleSubmit`.
-        body: JSON.stringify(submissionPayload), 
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(submissionPayload),
       });
 
       const result = await res.json();
 
-      if (!res.ok) { // Check if response status is not OK (e.g., 4xx, 5xx)
-        throw new Error(result.message || `HTTP error! status: ${res.status}`);
-      }
+      if (!res.ok) throw new Error(result.message || `HTTP error! status: ${res.status}`);
 
       if (result.success) {
-        toast({
-          title: "Success",
-          description: result.message,
-        });
-        const savedAccountId = result.id || account?.id || ''; 
-        if (onSaveSuccess) onSaveSuccess(savedAccountId); 
-        else router.push('/ledger-accounts');
+        toast({ title: "Success", description: result.message });
+
+        const savedAccountId = result.id || account?.id || '';
+
+        if (onSaveSuccess) {
+          onSaveSuccess(savedAccountId);
+        } else if (result.redirect) {
+          router.push(result.redirect);
+        } else {
+          router.push('/ledger-accounts');
+        }
       } else {
         throw new Error(result.message || "An unknown error occurred on the server.");
       }
+
     } catch (error: any) {
       console.error("Error saving ledger account:", error);
       toast({
@@ -166,7 +151,6 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       setIsLoading(false);
     }
   };
-
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -208,7 +192,7 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
               <Input value={derivedZone} readOnly disabled className="bg-muted/50" />
             </div>
           </div>
-          
+
           <div className="grid md:grid-cols-2 gap-6">
             <div className="grid gap-3">
               <Label htmlFor="accountType">Account Type <span className="text-destructive">*</span></Label>
@@ -223,7 +207,7 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
                 </SelectContent>
               </Select>
             </div>
-             <div className="grid gap-3">
+            <div className="grid gap-3">
               <Label htmlFor="phone">Phone</Label>
               <Input id="phone" name="phone" type="tel" value={formData.phone} onChange={handleInputChange} />
             </div>
@@ -240,26 +224,23 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
               <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod || ''} onChange={handleInputChange} />
             </div>
             <div className="grid gap-3">
-              <Label htmlFor="creditLimit">Credit Limit (₦)</Label>
-              <Input id="creditLimit" name="creditLimit" type="number" step="0.01" value={formData.creditLimit || ''} onChange={handleInputChange} />
+              <Label htmlFor="creditLimit">Credit Limit</Label>
+              <Input id="creditLimit" name="creditLimit" type="number" value={formData.creditLimit || ''} onChange={handleInputChange} />
             </div>
           </div>
 
           <div className="grid gap-3">
             <Label htmlFor="bankDetails">Bank Details</Label>
-            <Input id="bankDetails" name="bankDetails" placeholder="e.g., Main Street Bank, Chase, or Type bank name" value={formData.bankDetails} onChange={handleInputChange} />
+            <Textarea id="bankDetails" name="bankDetails" value={formData.bankDetails} onChange={handleInputChange} className="min-h-20" />
+          </div>
+
+          <div className="pt-4">
+            <Button type="submit" disabled={isLoading} className="w-full">
+              {isLoading ? 'Saving...' : account ? 'Update Account' : 'Create Account'}
+            </Button>
           </div>
         </CardContent>
       </Card>
-
-      <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={isLoading}>
-          {isLoading ? (account ? 'Updating...' : 'Creating...') : (account ? 'Save Changes' : 'Create Account')}
-        </Button>
-      </div>
     </form>
   );
 }
