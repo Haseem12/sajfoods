@@ -60,7 +60,9 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
     setIsLoadingLedgers(true);
     fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! Ledger Accounts status: ${res.status}`);
+        if (!res.ok) {
+             return res.text().then(text => { throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${text}`) });
+        }
         return res.json();
       })
       .then(data => {
@@ -82,7 +84,9 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
     setIsLoadingProducts(true);
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(res => {
-        if (!res.ok) throw new Error(`HTTP error! Products status: ${res.status}`);
+        if (!res.ok) {
+            return res.text().then(text => { throw new Error(`HTTP error! Products status: ${res.status} - ${text}`) });
+        }
         return res.json();
       })
       .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
@@ -91,15 +95,20 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         if (Array.isArray(data)) { 
             productsToSet = data;
         } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) {
-            productsToSet = data.data; // Handle {success: true, data: [...]}
-        } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data)) {
-            productsToSet = data.data; 
+            productsToSet = data.data;
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === false && Array.isArray(data.data) && data.data.length === 0) {
+            // This case handles {success: false, data: [], message: "No products found."}
+            productsToSet = []; 
             if (data.message) {
                  toast({ title: "Product Fetch Info", description: `Products: ${data.message}`, variant: "default" });
             }
-        } else {
+        } else if (data && typeof data === 'object' && 'message' in data) {
+             console.error("Error fetching products from API (InvoiceForm):", (data as any).message);
+             toast({ title: "Product Fetch Error", description: (data as any).message, variant: "destructive" });
+        }
+         else {
           console.error("Unexpected product data format (InvoiceForm):", data);
-          toast({ title: "Error", description: `Failed to fetch products: ${(data as any).message || 'Unexpected data format.'}`, variant: "destructive" });
+          toast({ title: "Error", description: `Failed to fetch products: Unexpected data format.`, variant: "destructive" });
         }
         
         const parsedProducts = productsToSet.map(p => {
@@ -110,7 +119,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                     if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
                         finalPriceTiers = parsed;
                     }
-                } catch (e) { console.error("Failed to parse priceTiers for product:", p.name, p.priceTiers, e); }
+                } catch (e) { console.error("Failed to parse priceTiers for product (InvoiceForm):", p.name, p.priceTiers, e); }
             } else if (Array.isArray(p.priceTiers) && p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
                 finalPriceTiers = p.priceTiers;
             }
@@ -137,8 +146,18 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
   
   const determinePriceForCustomer = (product: Product, customer: LedgerAccount | null): number => {
     if (!customer || !customer.priceLevel) return product.price;
+    
+    let productPriceTiers: PriceTier[] = [];
+    if (typeof product.priceTiers === 'string') {
+        try {
+            const parsed = JSON.parse(product.priceTiers);
+            if (Array.isArray(parsed)) productPriceTiers = parsed;
+        } catch (e) { /* ignore parse error, use default */ }
+    } else if (Array.isArray(product.priceTiers)) {
+        productPriceTiers = product.priceTiers;
+    }
+
     const priceLevelToUse = customer.priceLevel;
-    const productPriceTiers = Array.isArray(product.priceTiers) ? product.priceTiers : [];
     const tieredPriceEntry = productPriceTiers.find(tier => tier.priceLevel === priceLevelToUse);
     return tieredPriceEntry ? tieredPriceEntry.price : product.price;
   };
@@ -221,7 +240,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       dueDate: format(dueDate, "yyyy-MM-dd"),
       customerId: selectedCustomer.id,
       customerName: selectedCustomer.name,
-      customerEmail: selectedCustomer.phone, // Assuming phone can be email placeholder
+      customerEmail: selectedCustomer.phone, 
       customerAddress: selectedCustomer.address,
       customerPriceLevel: selectedCustomer.priceLevel,
       items: finalItems,
@@ -230,7 +249,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       companyDetails: defaultCompanyDetails,
       createdAt: existingInvoice?.createdAt ? format(new Date(existingInvoice.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"), 
-      saleId: existingInvoice?.saleId || null // Preserve existing saleId or set to null
+      saleId: existingInvoice?.saleId || null 
     };
 
 
@@ -242,6 +261,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
       });
       if (!response.ok) {
         const errorText = await response.text();
+        console.error("Server Response Error Text (Save Invoice):", errorText);
         throw new Error(`Server error: ${response.status} - ${errorText}`);
       }
       const result = await response.json();
@@ -251,8 +271,8 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
         const savedInvoiceForCallback: Invoice = {
             ...invoicePayload,
             id: result.id,
-            issueDate: new Date(invoicePayload.issueDate), // Convert back to Date object
-            dueDate: new Date(invoicePayload.dueDate),   // Convert back to Date object
+            issueDate: new Date(invoicePayload.issueDate), 
+            dueDate: new Date(invoicePayload.dueDate),   
             createdAt: new Date(invoicePayload.createdAt),
             updatedAt: new Date(invoicePayload.updatedAt),
             customer: { 
@@ -262,8 +282,8 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                  address: selectedCustomer.address,
                  priceLevel: selectedCustomer.priceLevel
             },
-            items: finalItems // Ensure items here are the fully structured SaleItem[]
-        } as Invoice; // Cast to Invoice to satisfy type, ensure all fields match
+            items: finalItems 
+        } as Invoice; 
 
         if (onSave) { 
             onSave(savedInvoiceForCallback);
@@ -343,7 +363,7 @@ export default function InvoiceForm({ invoice: existingInvoice, onSave }: Invoic
                         {fetchedProducts?.filter(p => p.id && String(p.id).trim() !== '').map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.unitOfMeasure}{p.litres ? ` - ${p.litres}L` : ''})</SelectItem>)}
                       </SelectContent>
                     </Select>
-                    {!selectedCustomer && index === 0 && <p className="text-xs text-destructive mt-1">Select customer first.</p>}
+                    {!selectedCustomer && index === 0 && <div className="text-xs text-destructive mt-1">Select customer first.</div>}
                   </TableCell>
                   <TableCell><Input type="number" value={item.quantity || ''} onChange={(e) => handleItemChange(index, 'quantity', e.target.value)} min="1" disabled={!item.productId}/></TableCell>
                   <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
