@@ -56,7 +56,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     setHasMounted(true);
     if (existingSale?.saleDate) {
       try {
-        const parsedDate = new Date(existingSale.saleDate as any); // Cast to any if type is Date | Timestamp
+        const parsedDate = new Date(existingSale.saleDate as any);
         if (!isNaN(parsedDate.getTime())) {
           setSaleDate(parsedDate);
         } else {
@@ -154,7 +154,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       })
       .catch(error => {
         console.error("Fetch Error (Ledger Accounts - SaleForm):", error);
-        toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" });
+        let description = error.message;
+        if (error.message.includes("Unexpected token '<'")) {
+            description = "Failed to fetch ledger accounts: Server returned an HTML error page instead of JSON. Check server logs.";
+        }
+        toast({ title: "Fetch Error", description: `Ledger accounts: ${description}`, variant: "destructive" });
         setFetchedLedgerAccounts([]);
       })
       .finally(() => setIsLoadingLedgers(false));
@@ -176,9 +180,9 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             productsToSet = data;
         } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) {
             productsToSet = data.data;
-        } else if (data && typeof data === 'object' && 'data' in data && Array.isArray(data.data)) {
+        } else if (data && typeof data === 'object' && 'data' in data && Array.isArray(data.data)) { // Handle cases where success might be implied or missing
              productsToSet = data.data;
-        } else if (data && typeof data === 'object' && 'message' in data) {
+        } else if (data && typeof data === 'object' && 'message' in data) { // Handle explicit error messages from backend
             console.error("Error fetching products from API (SaleForm):", (data as any).message);
             toast({ title: "Product Fetch Error", description: (data as any).message, variant: "destructive" });
         } else {
@@ -216,11 +220,15 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       })
       .catch(error => {
         console.error("Fetch Error (Products - SaleForm):", error);
-        toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
+         let description = error.message;
+        if (error.message.includes("Unexpected token '<'")) {
+            description = "Failed to fetch products: Server returned an HTML error page instead of JSON. Check server logs.";
+        }
+        toast({ title: "Fetch Error", description: `Products: ${description}`, variant: "destructive" });
         setFetchedProducts([]);
       })
       .finally(() => setIsLoadingProducts(false));
-  }, [toast]); // Removed determinePriceDetails from here as it was causing infinite loops potentially
+  }, [toast]);
 
   useEffect(() => {
     if (selectedCustomerId) {
@@ -232,7 +240,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
   }, [selectedCustomerId, fetchedLedgerAccounts]);
 
-  // Update item prices when customer or products change
   useEffect(() => {
     if (fetchedProducts.length > 0 && (selectedCustomer || !selectedCustomerId)) {
       setItems(prevItems => prevItems.map(item => {
@@ -242,7 +249,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             const priceDetails = determinePriceDetails(product, selectedCustomer);
             return {
               ...item,
-              productName: product.name, // Ensure productName is also updated
+              productName: product.name,
               unitPrice: priceDetails.price,
               totalPrice: priceDetails.price * (item.quantity || 1),
               unitOfMeasure: product.unitOfMeasure,
@@ -250,10 +257,10 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             };
           }
         }
-        return item; // Return item as is if product not found or no productId
+        return item;
       }));
     }
-  }, [selectedCustomer, fetchedProducts, determinePriceDetails]); // selectedCustomerId removed to avoid re-triggering before selectedCustomer is set.
+  }, [selectedCustomer, selectedCustomerId, fetchedProducts, determinePriceDetails]);
 
 
   const handleCustomerChange = (customerId: string) => {
@@ -332,7 +339,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"),
       customerId: selectedCustomer.id,
       customerName: selectedCustomer.name ?? null, 
-      customerEmail: selectedCustomer.phone ?? null, 
+      customerEmail: selectedCustomer.phone ?? null, // Using phone as email placeholder
       customerAddress: selectedCustomer.address ?? null, 
       customerPriceLevel: selectedCustomer.priceLevel ?? null, 
       items: finalSaleItems,
@@ -346,11 +353,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt as any), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       
-      invoiceNumber: existingSale?.invoiceId ? undefined : clientGeneratedInvoiceNumber,
+      // Fields for automatic invoice creation
+      invoiceNumber: existingSale?.invoiceId ? undefined : clientGeneratedInvoiceNumber, // Only for new sales
       invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
       invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent',
-      companyDetails: defaultCompanyDetails,
-      existingInvoiceId: existingSale?.invoiceId
+      companyDetails: defaultCompanyDetails, // Defined in types/index.ts
+      existingInvoiceId: existingSale?.invoiceId // For updating existing linked invoice
     };
     
     console.log("Submitting Sale Payload:", JSON.stringify(salePayload, null, 2));
@@ -378,7 +386,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             if (soldItem) return { ...p, stock: p.stock - soldItem.quantity };
             return p;
           });
-          setFetchedProducts(updatedFetchedProducts);
+          setFetchedProducts(updatedFetchedProducts); // Optimistic update of local product stock
         }
 
         const savedSaleDataForCallback = {
@@ -394,7 +402,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 priceLevel: selectedCustomer.priceLevel
             }
         } as Sale; 
-        onSave(savedSaleDataForCallback, result.invoiceId);
+        onSave(savedSaleDataForCallback, result.invoiceId); // Call the onSave prop passed from parent
 
         toast({
           title: existingSale ? "Sale & Invoice Updated" : "Sale Recorded & Invoice Created",
@@ -403,12 +411,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         router.push(`/invoices/${result.invoiceId}`);
       } else {
         console.error("PHP Script Error (Sale/Invoice):", result.message || "Unknown error from PHP script.");
-        // This error is now coming from the PHP script's JSON response
-        toast({
-            title: "Server Processing Error",
-            description: result.message || "Failed to save sale/invoice. The server indicated an issue.",
-            variant: "destructive",
-        });
+        throw new Error(result.message || "Failed to save sale/invoice. No IDs returned.");
       }
     } catch (error: any) {
       console.error("Full error object (Sale/Invoice):", error);
@@ -494,20 +497,26 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                               <SelectContent>
                                 {fetchedProducts
                                   ?.filter(p => {
-                                    // More robust check for valid ID
-                                    if (!p || !p.id || typeof p.id !== 'string' || p.id.trim() === '') {
-                                      // console.warn("SaleForm: Filtering out product with invalid ID:", p);
-                                      return false;
+                                    const isValidId = p && p.id && typeof p.id === 'string' && p.id.trim() !== '';
+                                    if (!isValidId) {
+                                      // console.warn("SaleForm Product Dropdown: Filtering out product with invalid ID:", p);
                                     }
-                                    return true;
+                                    return isValidId;
                                   })
-                                  .map(p => (
-                                    <SelectItem key={p.id} value={p.id}>
-                                      {p.name} ({p.unitOfMeasure}
-                                      {p.litres ? ` - ${p.litres}L` : ''})
-                                      - Stock: {p.stock ?? 'N/A'}
-                                    </SelectItem>
-                                  ))}
+                                  .map(p => {
+                                    // Final check before rendering SelectItem
+                                    if (p && p.id && typeof p.id === 'string' && p.id.trim() !== '') {
+                                      return (
+                                        <SelectItem key={p.id} value={p.id}>
+                                          {p.name} ({p.unitOfMeasure}
+                                          {p.litres ? ` - ${p.litres}L` : ''})
+                                          - Stock: {p.stock ?? 'N/A'}
+                                        </SelectItem>
+                                      );
+                                    }
+                                    console.warn("SaleForm: Skipping product in dropdown due to invalid ID post-filter:", p);
+                                    return null; // Explicitly return null for invalid items
+                                  })}
                               </SelectContent>
                             </Select>
                             {!selectedCustomer && index === 0 && <div className="text-xs text-destructive mt-1">Select customer first.</div>}
@@ -572,3 +581,4 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   );
 }
 
+      
