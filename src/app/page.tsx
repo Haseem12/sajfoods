@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { nuseState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -80,7 +80,7 @@ export default function DashboardPage() {
 
     const productActivities: DashboardActivity[] = mockProducts.map(p => ({
       id: `product-${p.id}`,
-      date: new Date(p.createdAt),
+      date: new Date(p.createdAt as Date), // Cast to Date, ensure createdAt is valid
       type: 'Product Added',
       title: 'Product Added',
       subtitle: p.name,
