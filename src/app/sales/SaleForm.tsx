@@ -49,16 +49,16 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [selectedCustomer, setSelectedCustomer] = useState<LedgerAccount | null>(null);
 
   const [hasMounted, setHasMounted] = useState(false);
-  const [saleDate, setSaleDate] = useState<Date | undefined>(undefined); // Initialize to undefined
+  const [saleDate, setSaleDate] = useState<Date | undefined>(undefined);
 
   useEffect(() => {
     setHasMounted(true);
     if (existingSale?.saleDate) {
       setSaleDate(new Date(existingSale.saleDate));
-    } else if (!saleDate) { // Only set for new sales if not already set
+    } else if (!saleDate && !existingSale) { // Only set for new sales if not already set and not editing
       setSaleDate(new Date());
     }
-  }, [existingSale]); // Removed saleDate from dependency array to avoid loop if we always set it
+  }, [existingSale]);
 
 
   const [items, setItems] = useState<Array<Partial<SaleItem> & { productId: string; appliedPriceLevel?: string }>>(
@@ -83,7 +83,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     if (!product) return { price: 0, appliedPriceLevel: 'N/A' };
     
     let productPriceTiers: PriceTier[] = [];
-    // Ensure product.priceTiers is an array before trying to use .find on it
     if (Array.isArray(product.priceTiers)) {
         productPriceTiers = product.priceTiers;
     } else if (typeof product.priceTiers === 'string' && product.priceTiers.trim() !== '') {
@@ -93,10 +92,15 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 productPriceTiers = parsed;
             } else {
                  console.warn("Parsed priceTiers string for product", product.name, "is not a valid PriceTier[] during price determination. Received:", parsed);
+                 productPriceTiers = [];
             }
-        } catch (e) { console.error("Failed to parse priceTiers string during price determination for product:", product.name, e); }
-    } else if (product.priceTiers) { // If it exists but not array or parsable string
-         console.warn("priceTiers for product", product.name, "is neither string nor valid array during price determination. Received:", typeof product.priceTiers, product.priceTiers);
+        } catch (e) { 
+          console.error("Failed to parse priceTiers string during price determination for product:", product.name, e);
+          productPriceTiers = [];
+        }
+    } else if (product.priceTiers) { 
+         console.warn("priceTiers for product", product.name, "is neither string nor valid array during price determination. Initializing as empty. Received type:", typeof product.priceTiers, "Value:", product.priceTiers);
+         productPriceTiers = [];
     }
 
 
@@ -119,9 +123,9 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
       .then(async res => {
         if (!res.ok) {
-            const errorText = await res.text();
+            const errorText = await res.text().catch(() => "Failed to get error text from response.");
             console.error("Raw error response (Ledger Accounts):", errorText);
-            throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${errorText.substring(0, 100)}`);
+            throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${errorText.substring(0, 200)}`);
         }
         return res.json();
       })
@@ -145,20 +149,23 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(async res => {
         if (!res.ok) {
-            const errorText = await res.text();
+            const errorText = await res.text().catch(() => "Failed to get error text from response.");
             console.error("Raw error response (Products):", errorText);
-            throw new Error(`HTTP error! Products status: ${res.status} - ${errorText.substring(0, 100)}`);
+            throw new Error(`HTTP error! Products status: ${res.status} - ${errorText.substring(0, 200)}`);
         }
         return res.json();
       })
-      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
+      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => { // Adjusted to handle direct array or object wrapper
         console.log("Fetched Products API Response:", data);
         let productsToSet: Product[] = [];
         if (Array.isArray(data)) { 
             productsToSet = data;
         } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) {
-            productsToSet = data.data;
-        } else if (data && typeof data === 'object' && 'message' in data) {
+            productsToSet = data.data; // PHP script was returning {success:true, data:[...]}
+        } else if (data && typeof data === 'object' && 'data' in data && Array.isArray(data.data)) { // Handle if PHP returns direct data array without success wrapper
+             productsToSet = data.data;
+        }
+         else if (data && typeof data === 'object' && 'message' in data) { // Handle error messages from PHP
             console.error("Error fetching products from API (SaleForm):", (data as any).message);
             toast({ title: "Product Fetch Error", description: (data as any).message, variant: "destructive" });
         } else {
@@ -186,9 +193,8 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             } else if (p.priceTiers && typeof p.priceTiers !== 'string' && !Array.isArray(p.priceTiers)) { 
                 console.warn("priceTiers for product", p.name, "is neither string nor valid array after fetch. Initializing as empty. Received type:", typeof p.priceTiers, "Value:", p.priceTiers);
                 finalPriceTiers = [];
-            }
-             else if (p.priceTiers === null || p.priceTiers === undefined) {
-                finalPriceTiers = []; // Handle explicit null or undefined
+            } else if (p.priceTiers === null || p.priceTiers === undefined) {
+                finalPriceTiers = [];
             }
             return { ...p, priceTiers: finalPriceTiers };
         });
@@ -291,7 +297,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         toast({ title: "Error", description: `Product ${item.productName || item.productId} not found.`, variant: "destructive" });
         stockSufficient = false; break;
       }
-      if (product.stock < (item.quantity || 0) && !existingSale) {
+      if (product.stock < (item.quantity || 0) && !existingSale) { // Only check stock for new sales, edits might be corrections
         toast({ title: "Insufficient Stock", description: `Not enough stock for ${product.name}. Available: ${product.stock}.`, variant: "destructive" });
         stockSufficient = false; break;
       }
@@ -303,32 +309,33 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
     if (!stockSufficient) { setIsSubmitting(false); return; }
 
-    const clientInvoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
+    const clientGeneratedInvoiceNumber = `INV-${Date.now().toString().slice(-6)}`; // Used if not an existing sale with an invoice
 
     const salePayload: any = {
       id: existingSale?.id, 
       saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"),
       customerId: selectedCustomer.id,
-      customerName: selectedCustomer.name, 
-      customerEmail: selectedCustomer.phone, 
-      customerAddress: selectedCustomer.address, 
-      customerPriceLevel: selectedCustomer.priceLevel, 
+      customerName: selectedCustomer.name ?? null, 
+      customerEmail: selectedCustomer.phone ?? null, // Assuming phone is used as contact; adjust if email is separate in LedgerAccount
+      customerAddress: selectedCustomer.address ?? null, 
+      customerPriceLevel: selectedCustomer.priceLevel ?? null, 
       items: finalSaleItems,
       subTotal,
-      discountAmount: discountAmount > 0 ? discountAmount : null,
+      discountAmount: discountAmount > 0 ? discountAmount : null, // Send null if no discount
       taxAmount: taxAmount, 
       totalAmount,
       paymentMethod,
       status: (paymentMethod === 'Credit' && totalAmount > 0) ? 'Pending' : 'Completed', 
-      notes: notes || null,
-      createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+      notes: notes || null, // Send null if notes are empty
+      createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt as any), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       
-      invoiceNumber: existingSale?.invoiceId ? undefined : clientInvoiceNumber, 
+      // Invoice specific fields, prefixed for clarity if PHP script handles them from top-level $data
+      invoiceNumber: existingSale?.invoiceId ? undefined : clientGeneratedInvoiceNumber, // Only for new invoices linked to new sales
       invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
       invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent',
-      companyDetails: defaultCompanyDetails,
-      existingInvoiceId: existingSale?.invoiceId 
+      companyDetails: defaultCompanyDetails, // This object will be stringified
+      existingInvoiceId: existingSale?.invoiceId // To tell PHP if it's updating an existing linked invoice
     };
     
     console.log("Submitting Sale Payload:", JSON.stringify(salePayload, null, 2));
@@ -342,7 +349,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       });
 
       if (!response.ok) {
-        const errorText = await response.text(); 
+        const errorText = await response.text().catch(() => "Failed to read error response from server."); 
         console.error("Server Response Error Text (Sale/Invoice):", errorText);
         throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
@@ -350,13 +357,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       console.log("Save Sale and Invoice Response:", result);
 
       if (result.success && result.saleId && result.invoiceId) {
-        if (!existingSale) {
+        if (!existingSale) { // Only update local product stock for new sales
           const updatedFetchedProducts = fetchedProducts.map(p => {
             const soldItem = finalSaleItems.find(si => si.productId === p.id);
             if (soldItem) return { ...p, stock: p.stock - soldItem.quantity };
             return p;
           });
-          setFetchedProducts(updatedFetchedProducts);
+          setFetchedProducts(updatedFetchedProducts); // Update local state to reflect stock change
         }
 
         const savedSaleDataForCallback = {
@@ -381,7 +388,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         router.push(`/invoices/${result.invoiceId}`);
       } else {
         console.error("PHP Script Error (Sale/Invoice):", result.message || "Unknown error from PHP script.");
-        // Removed throw new Error here to let the toast handle it.
+        // This error is now coming from the PHP script's JSON response
         toast({
             title: "Server Processing Error",
             description: result.message || "Failed to save sale/invoice. The server indicated an issue.",
@@ -434,7 +441,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                   <Label htmlFor="saleDate">Sale Date <span className="text-destructive">*</span></Label>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !saleDate && "text-muted-foreground")}>
+                      <Button variant={"outline"} className={cn("w-full justify-start text-left font-normal", !saleDate && "text-muted-foreground")} disabled={!hasMounted}>
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {hasMounted && saleDate ? format(saleDate, "PPP") : <span>Pick a date</span>}
                       </Button>
@@ -527,7 +534,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           </CardContent>
           <CardFooter className="flex items-center justify-end gap-2 mt-4">
             <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting || isLoadingLedgers || isLoadingProducts}>Cancel</Button>
-            <Button type="submit" disabled={!hasMounted || isSubmitting || isLoadingLedgers || isLoadingProducts || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
+            <Button type="submit" form="sale-form" disabled={!hasMounted || isSubmitting || isLoadingLedgers || isLoadingProducts || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
               {isSubmitting ? (existingSale ? 'Updating...' : 'Processing...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
             </Button>
           </CardFooter>
