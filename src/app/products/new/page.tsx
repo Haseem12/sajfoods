@@ -7,8 +7,6 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import ProductForm from '../ProductForm'; // Import the new ProductForm
 import type { Product } from '@/types';
-import { mockProducts } from '@/lib/mockData';
-
 
 export default function NewProductPage() {
   
