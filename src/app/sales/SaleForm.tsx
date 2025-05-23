@@ -22,6 +22,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
 import { useEffect, useState } from 'react';
+import { Switch } from "@/components/ui/switch";
 
 
 interface SaleFormProps {
@@ -56,7 +57,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     setHasMounted(true);
     if (existingSale?.saleDate) {
       try {
-        const parsedDate = new Date(existingSale.saleDate as any);
+        const parsedDate = new Date(existingSale.saleDate as any); // Assuming saleDate can be string from backend
         if (!isNaN(parsedDate.getTime())) {
           setSaleDate(parsedDate);
         } else {
@@ -67,7 +68,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         console.error("Error parsing existingSale.saleDate:", e);
         setSaleDate(new Date()); // Fallback
       }
-    } else if (!saleDate && !existingSale) {
+    } else if (!saleDate && !existingSale) { // Only set to new Date if it's a new sale and not yet set
       setSaleDate(new Date());
     }
   }, [existingSale]);
@@ -85,6 +86,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
   const [paymentMethod, setPaymentMethod] = useState<Sale['paymentMethod']>(existingSale?.paymentMethod || 'Cash');
   const [notes, setNotes] = useState(existingSale?.notes || '');
   const [discountAmount, setDiscountAmount] = useState(existingSale?.discountAmount || 0);
+  const [applyTax, setApplyTax] = useState(true); // Default to true (tax applied)
   const TAX_RATE = 0.075;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -114,6 +116,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
          console.warn("priceTiers for product", product.name, "is neither string nor valid array during price determination. Initializing as empty. Received type:", typeof product.priceTiers, "Value:", product.priceTiers);
          productPriceTiers = [];
     } else if (product.priceTiers === null || product.priceTiers === undefined) {
+        // Ensure it's an empty array if null or undefined
         productPriceTiers = [];
     }
 
@@ -140,6 +143,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             const errorText = await res.text().catch(() => "Failed to get error text from response.");
             console.error("Raw error response (Ledger Accounts Fetch):", errorText);
             throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${errorText.substring(0, 200)}`);
+        }
+        const contentType = res.headers.get("content-type");
+        if (!contentType || !contentType.includes("application/json")) {
+          const responseText = await res.text();
+          console.warn("Non-JSON response from getLedgerAccounts.php:", responseText.substring(0, 200) + "...");
+          throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
         }
         return res.json();
       })
@@ -171,16 +180,22 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             console.error("Raw error response (Products Fetch):", errorText);
             throw new Error(`HTTP error! Products status: ${res.status} - ${errorText.substring(0, 200)}`);
         }
+         const contentType = res.headers.get("content-type");
+        if (!contentType || !contentType.includes("application/json")) {
+          const responseText = await res.text();
+          console.warn("Non-JSON response from get_products.php:", responseText.substring(0, 200) + "...");
+          throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
+        }
         return res.json();
       })
-      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
+      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => { // Added Product[] to type
         console.log("Fetched Products API Response (SaleForm):", data);
         let productsToSet: Product[] = [];
-        if (Array.isArray(data)) { 
+        if (Array.isArray(data)) { // Direct array of products
             productsToSet = data;
-        } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) {
+        } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) { // {success: true, data: [...]}
             productsToSet = data.data;
-        } else if (data && typeof data === 'object' && 'data' in data && Array.isArray(data.data)) { // Handle cases where success might be implied or missing
+        } else if (data && typeof data === 'object' && 'data' in data && Array.isArray(data.data)) { // Handle cases where success might be implied or missing but data array is present
              productsToSet = data.data;
         } else if (data && typeof data === 'object' && 'message' in data) { // Handle explicit error messages from backend
             console.error("Error fetching products from API (SaleForm):", (data as any).message);
@@ -190,6 +205,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           toast({ title: "Error", description: `Failed to fetch products: Unexpected data format.`, variant: "destructive" });
         }
         
+        // Parse priceTiers for each product
         const parsedProducts = productsToSet.map(p => {
             let finalPriceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string' && p.priceTiers.trim() !== '') {
@@ -199,24 +215,40 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                         finalPriceTiers = parsed;
                     } else {
                          console.warn("Parsed priceTiers string for product", p.name, "is not a valid PriceTier[] array after fetch. Received:", parsed);
-                         finalPriceTiers = []; 
+                         finalPriceTiers = []; // Default to empty if not valid
                     }
                 } catch (e) { 
                   console.error("Failed to parse priceTiers for product during fetch:", p.name, p.priceTiers, e);
-                  finalPriceTiers = []; 
+                  finalPriceTiers = []; // Default to empty on parse error
                 }
             } else if (Array.isArray(p.priceTiers) && p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                // Already a valid array
                 finalPriceTiers = p.priceTiers;
             } else if (p.priceTiers && typeof p.priceTiers !== 'string' && !Array.isArray(p.priceTiers)) { 
+                // Handle unexpected type that is not string and not array but exists
                 console.warn("priceTiers for product", p.name, "is neither string nor valid array after fetch. Initializing as empty. Received type:", typeof p.priceTiers, "Value:", p.priceTiers);
                 finalPriceTiers = [];
             } else if (p.priceTiers === null || p.priceTiers === undefined) {
+                // Explicitly handle null or undefined as empty array
                 finalPriceTiers = [];
             }
+            // Further ensure 'id' is a non-empty string, else filter out or handle
+            if (!p.id || typeof p.id !== 'string' || p.id.trim() === '') {
+                console.warn("SaleForm (Product Fetch): Product found with invalid/empty ID and will be filtered out:", p);
+                return null; // Mark for filtering
+            }
             return { ...p, priceTiers: finalPriceTiers };
-        });
+        }).filter(p => p !== null) as Product[]; // Filter out nulls
+
         console.log("Parsed Products for SaleForm (before setting state):", parsedProducts);
-        setFetchedProducts(parsedProducts);
+        const strictlyValidProducts = parsedProducts.filter(p => {
+         if (p && p.hasOwnProperty('id') && typeof p.id === 'string' && p.id.trim().length > 0) {
+            return true;
+         }
+            console.warn("SaleForm (Fetch): Filtering out product with invalid/empty ID before setting state:", p);
+            return false;
+        });
+        setFetchedProducts(strictlyValidProducts);
       })
       .catch(error => {
         console.error("Fetch Error (Products - SaleForm):", error);
@@ -234,13 +266,15 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     if (selectedCustomerId) {
       const customer = fetchedLedgerAccounts.find(c => c.id === selectedCustomerId);
       setSelectedCustomer(customer || null);
-       console.log("Selected Customer in SaleForm:", customer);
+       console.log("Selected Customer in SaleForm:", customer); // Log selected customer
     } else {
       setSelectedCustomer(null);
     }
   }, [selectedCustomerId, fetchedLedgerAccounts]);
 
+  // Recalculate item prices when customer or products change
   useEffect(() => {
+    // Only proceed if products are loaded and either a customer is selected or no customer is needed (e.g. cash sale with standard pricing)
     if (fetchedProducts.length > 0 && (selectedCustomer || !selectedCustomerId)) {
       setItems(prevItems => prevItems.map(item => {
         if (item.productId) {
@@ -257,7 +291,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
             };
           }
         }
-        return item;
+        return item; // Return item as is if product not found or productId is missing
       }));
     }
   }, [selectedCustomer, selectedCustomerId, fetchedProducts, determinePriceDetails]);
@@ -265,6 +299,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const handleCustomerChange = (customerId: string) => {
     setSelectedCustomerId(customerId);
+    // Prices will recalculate via the useEffect hook above
   };
 
   const handleItemChange = (index: number, field: keyof SaleItem | 'productId' | 'appliedPriceLevel', value: string | number) => {
@@ -277,7 +312,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       if (product) {
           currentItem.productName = product.name;
           currentItem.unitOfMeasure = product.unitOfMeasure;
-          const priceDetails = determinePriceDetails(product, selectedCustomer);
+          const priceDetails = determinePriceDetails(product, selectedCustomer); // Recalculate price based on new product and current customer
           currentItem.unitPrice = priceDetails.price;
           currentItem.appliedPriceLevel = priceDetails.appliedPriceLevel;
       } else {
@@ -286,6 +321,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     } else if (field === 'quantity') {
       currentItem.quantity = Number(value) || 0;
     }
+    // Always recalculate total price
     currentItem.totalPrice = (currentItem.unitPrice || 0) * (currentItem.quantity || 0);
     updatedItems[index] = currentItem;
     setItems(updatedItems);
@@ -299,7 +335,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
   const subTotal = useMemo(() => items.reduce((sum, item) => sum + (item.totalPrice || 0), 0), [items]);
   const calculatedDiscountAmount = discountAmount || 0;
-  const taxAmount = useMemo(() => (subTotal - calculatedDiscountAmount) * TAX_RATE, [subTotal, calculatedDiscountAmount]);
+  const taxAmount = useMemo(() => applyTax ? (subTotal - calculatedDiscountAmount) * TAX_RATE : 0, [subTotal, calculatedDiscountAmount, TAX_RATE, applyTax]);
   const totalAmount = useMemo(() => subTotal - calculatedDiscountAmount + taxAmount, [subTotal, calculatedDiscountAmount, taxAmount]);
   const formatCurrency = (amount: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
 
@@ -320,11 +356,11 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         toast({ title: "Error", description: `Product ${item.productName || item.productId} not found.`, variant: "destructive" });
         stockSufficient = false; break;
       }
-      if (product.stock < (item.quantity || 0) && !existingSale) {
+      if (product.stock < (item.quantity || 0) && !existingSale) { // Check stock only for new sales
         toast({ title: "Insufficient Stock", description: `Not enough stock for ${product.name}. Available: ${product.stock}.`, variant: "destructive" });
         stockSufficient = false; break;
       }
-      const priceDetails = determinePriceDetails(product, selectedCustomer);
+      const priceDetails = determinePriceDetails(product, selectedCustomer); // Use the helper
       finalSaleItems.push({
         productId: item.productId!, productName: product.name, quantity: item.quantity!,
         unitPrice: priceDetails.price, totalPrice: priceDetails.price * item.quantity!, unitOfMeasure: product.unitOfMeasure!,
@@ -332,32 +368,32 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
     if (!stockSufficient) { setIsSubmitting(false); return; }
 
-    const clientGeneratedInvoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
+    const clientGeneratedInvoiceNumber = `INV-${Date.now().toString().slice(-6)}`; // Used if invoiceNumber not in payload
 
     const salePayload: any = {
-      id: existingSale?.id, 
+      id: existingSale?.id, // Will be undefined for new sales
       saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"),
       customerId: selectedCustomer.id,
-      customerName: selectedCustomer.name ?? null, 
-      customerEmail: selectedCustomer.phone ?? null, // Using phone as email placeholder
-      customerAddress: selectedCustomer.address ?? null, 
-      customerPriceLevel: selectedCustomer.priceLevel ?? null, 
+      customerName: selectedCustomer.name, // Ensure this is always sent
+      customerEmail: selectedCustomer.phone || null, // Using phone as email; ensure backend handles this or change to actual email if available
+      customerAddress: selectedCustomer.address || null,
+      customerPriceLevel: selectedCustomer.priceLevel || null, // Ensure this is always sent
       items: finalSaleItems,
       subTotal,
       discountAmount: discountAmount > 0 ? discountAmount : null,
-      taxAmount: taxAmount, 
+      taxAmount: taxAmount, // Will be 0 if applyTax is false
       totalAmount,
       paymentMethod,
-      status: (paymentMethod === 'Credit' && totalAmount > 0) ? 'Pending' : 'Completed', 
+      status: (paymentMethod === 'Credit' && totalAmount > 0) ? 'Pending' : 'Completed', // Based on payment method
       notes: notes || null,
       createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt as any), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       
-      // Fields for automatic invoice creation
-      invoiceNumber: existingSale?.invoiceId ? undefined : clientGeneratedInvoiceNumber, // Only for new sales
+      // Fields for automatic invoice creation (sent to save_sale_and_invoice.php)
+      invoiceNumber: existingSale?.invoiceId ? undefined : (clientGeneratedInvoiceNumber), // Only for new sales if not provided
       invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
-      invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent',
-      companyDetails: defaultCompanyDetails, // Defined in types/index.ts
+      invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent', // Based on payment
+      companyDetails: defaultCompanyDetails,
       existingInvoiceId: existingSale?.invoiceId // For updating existing linked invoice
     };
     
@@ -380,28 +416,30 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       console.log("Save Sale and Invoice Response:", result);
 
       if (result.success && result.saleId && result.invoiceId) {
+        // Only update local stock for NEW sales
         if (!existingSale) { 
+          // This is an optimistic update. For consistency, re-fetching product list or updating from server response is better.
           const updatedFetchedProducts = fetchedProducts.map(p => {
             const soldItem = finalSaleItems.find(si => si.productId === p.id);
             if (soldItem) return { ...p, stock: p.stock - soldItem.quantity };
             return p;
           });
-          setFetchedProducts(updatedFetchedProducts); // Optimistic update of local product stock
+          setFetchedProducts(updatedFetchedProducts);
         }
 
-        const savedSaleDataForCallback = {
-            ...salePayload, 
-            id: result.saleId, 
-            invoiceId: result.invoiceId, 
-            saleDate: new Date(salePayload.saleDate),
+        const savedSaleDataForCallback = { // Construct the Sale object for the callback
+            ...salePayload, // Spread the payload
+            id: result.saleId, // Use the ID returned from the server
+            invoiceId: result.invoiceId, // Use the invoice ID from the server
+            saleDate: new Date(salePayload.saleDate), // Convert string date back to Date object
             createdAt: new Date(salePayload.createdAt),
             updatedAt: new Date(salePayload.updatedAt),
-            customer: { 
+            customer: { // Reconstruct customer object as expected by Sale type
                 id: selectedCustomer.id,
                 name: selectedCustomer.name,
                 priceLevel: selectedCustomer.priceLevel
             }
-        } as Sale; 
+        } as Sale; // Assert as Sale type
         onSave(savedSaleDataForCallback, result.invoiceId); // Call the onSave prop passed from parent
 
         toast({
@@ -424,6 +462,18 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       setIsSubmitting(false);
     }
   };
+
+  const validProductsForDropdown = useMemo(() => {
+    return Array.isArray(fetchedProducts)
+      ? fetchedProducts.filter(p => {
+          if (p && typeof p.id === 'string' && p.id.trim() !== '') {
+            return true;
+          }
+          // console.warn("SaleForm (Dropdown Derivation): Product with invalid ID found in fetchedProducts:", p);
+          return false;
+        })
+      : [];
+  }, [fetchedProducts]);
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -495,26 +545,18 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                             >
                               <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading Products..." : "Select product"} /></SelectTrigger>
                               <SelectContent>
-                                {fetchedProducts
-                                  ?.filter(p => {
-                                    const isValidId = p && p.id && typeof p.id === 'string' && p.id.trim() !== '';
-                                    if (!isValidId) {
-                                      // console.warn("SaleForm Product Dropdown: Filtering out product with invalid ID:", p);
-                                    }
-                                    return isValidId;
-                                  })
-                                  .map(p => {
+                                {validProductsForDropdown.map(product => {
                                     // Final check before rendering SelectItem
-                                    if (p && p.id && typeof p.id === 'string' && p.id.trim() !== '') {
+                                    if (product && product.id && typeof product.id === 'string' && product.id.trim() !== '') {
                                       return (
-                                        <SelectItem key={p.id} value={p.id}>
-                                          {p.name} ({p.unitOfMeasure}
-                                          {p.litres ? ` - ${p.litres}L` : ''})
-                                          - Stock: {p.stock ?? 'N/A'}
+                                        <SelectItem key={product.id} value={product.id}>
+                                          {product.name} ({product.unitOfMeasure}
+                                          {product.litres ? ` - ${product.litres}L` : ''})
+                                          - Stock: {product.stock ?? 'N/A'}
                                         </SelectItem>
                                       );
                                     }
-                                    console.warn("SaleForm: Skipping product in dropdown due to invalid ID post-filter:", p);
+                                     console.warn("SaleForm: Skipping product in dropdown due to invalid ID post-filter:", product);
                                     return null; // Explicitly return null for invalid items
                                   })}
                               </SelectContent>
@@ -562,7 +604,18 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                         <Label htmlFor="discountAmount">Discount (NGN):</Label>
                         <Input id="discountAmount" type="number" value={discountAmount} onChange={(e) => setDiscountAmount(parseFloat(e.target.value) || 0)} className="w-32 text-right" placeholder="0.00" min="0"/>
                       </div>
-                      <div className="flex justify-between"><Label>Tax ({(TAX_RATE * 100).toFixed(1)}%):</Label><span>{formatCurrency(taxAmount)}</span></div>
+                       <div className="flex justify-between items-center py-2">
+                        <Label htmlFor="applyTax" className="flex flex-row items-center gap-2 cursor-pointer">
+                          Apply Tax ({(TAX_RATE * 100).toFixed(1)}%)
+                        </Label>
+                        <Switch
+                          id="applyTax"
+                          checked={applyTax}
+                          onCheckedChange={setApplyTax}
+                          aria-label="Apply Tax Toggle"
+                        />
+                      </div>
+                      <div className="flex justify-between"><Label>Tax:</Label><span>{formatCurrency(taxAmount)}</span></div>
                       <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2"><Label>Total Amount:</Label><span>{formatCurrency(totalAmount)}</span></div>
                     </CardContent>
                   </Card>
@@ -580,5 +633,3 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     </Tabs>
   );
 }
-
-      
