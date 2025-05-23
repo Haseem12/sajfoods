@@ -26,7 +26,7 @@ import {
   RefreshCw,
   Printer,
   FileText,
-  AlertTriangle, // Added AlertTriangle
+  AlertTriangle,
 } from "lucide-react"
 import { format } from "date-fns"
 import {
@@ -59,7 +59,7 @@ interface AccountActivity {
 interface LedgerAccount extends LedgerAccountTypeFromTypes {}
 
 // Fallback data for when API is unavailable
-const generateFallbackData = (accountId: string) => {
+const generateFallbackData = (accountId: string): any => { // Return type 'any' for flexibility with structure
   const fallbackAccount: LedgerAccount = {
     id: accountId,
     accountCode: `ACC-${accountId.padStart(4, "0")}`,
@@ -72,8 +72,8 @@ const generateFallbackData = (accountId: string) => {
     creditPeriod: 30,
     creditLimit: 500000,
     bankDetails: "First Bank Nigeria\nAccount: 1234567890\nSort Code: 011",
-    createdAt: "2024-01-15T10:30:00Z",
-    updatedAt: "2024-01-20T14:45:00Z",
+    createdAt: new Date("2024-01-15T10:30:00Z").toISOString(), // Ensure string for consistency
+    updatedAt: new Date("2024-01-20T14:45:00Z").toISOString(),
   }
 
   const fallbackInvoices = [
@@ -81,7 +81,7 @@ const generateFallbackData = (accountId: string) => {
       id: "inv-001",
       invoiceNumber: "INV-2024-001",
       issueDate: "2024-01-15T00:00:00Z",
-      customerName: fallbackAccount.name,
+      customerName: fallbackAccount.name, // Used by processActivities
       totalAmount: 150000,
       status: "Paid",
     },
@@ -100,9 +100,9 @@ const generateFallbackData = (accountId: string) => {
       id: "rec-001",
       receiptNumber: "REC-2024-001",
       receiptDate: "2024-01-18T00:00:00Z",
-      paymentMethod: "Bank Transfer",
+      paymentMethod: "Bank Transfer", // Used by processActivities
       amountReceived: 150000,
-      status: "Completed", // This status is not part of standard Receipt type, but present in fallback
+      status: "Completed", 
     },
   ]
 
@@ -111,20 +111,20 @@ const generateFallbackData = (accountId: string) => {
       id: "cn-001",
       creditNoteNumber: "CN-2024-001",
       creditNoteDate: "2024-01-22T00:00:00Z",
-      reason: "Product Return",
-      description: "Defective items returned",
+      reason: "Product Return", // Used by processActivities
+      description: "Defective items returned", // Used by processActivities
       amount: 25000,
-      status: "Approved", // This status is not part of standard CreditNote type, but present in fallback
+      status: "Approved", 
     },
   ]
 
-  const totalInvoiced = fallbackInvoices.reduce((sum, inv) => sum + inv.totalAmount, 0)
+  const totalInvoiced = fallbackInvoices.reduce((sum, inv) => sum + (inv.status !== 'Cancelled' ? inv.totalAmount : 0), 0)
   const totalReceived = fallbackReceipts.reduce((sum, rec) => sum + rec.amountReceived, 0)
   const totalCredited = fallbackCreditNotes.reduce((sum, cn) => sum + cn.amount, 0)
   const outstandingBalance = totalInvoiced - totalReceived - totalCredited
 
   return {
-    success: true,
+    success: true, // Mimic API success structure
     account: fallbackAccount,
     invoices: fallbackInvoices,
     receipts: fallbackReceipts,
@@ -149,7 +149,7 @@ export default function LedgerAccountDetailPage() {
   const [totalReceived, setTotalReceived] = useState(0)
   const [totalCredited, setTotalCredited] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null) // Error state
+  const [error, setError] = useState<string | null>(null)
   const [isUsingFallback, setIsUsingFallback] = useState(false)
 
   useEffect(() => {
@@ -164,94 +164,90 @@ export default function LedgerAccountDetailPage() {
       setError(null)
       setIsUsingFallback(false)
 
-      const apiEndpoints = [
-        `https://sajfoods.net/busa-api/database/get_ledger_account_d.php?id=${accountId}`,
-        `https://sajfoods.net/busa-api/database/get_ledger_account_detail.php?id=${accountId}`,
-        `https://sajfoods.net/busa-api/database/getLedgerAccountDetail.php?id=${accountId}`,
-      ]
+      // Primary endpoint
+      const primaryEndpoint = `https://sajfoods.net/busa-api/database/get_ledger_account_d.php?id=${accountId}`
+      let dataFetchedSuccessfully = false
+      
+      try {
+        console.log(`Attempting to fetch from: ${primaryEndpoint}`)
+        const controller = new AbortController()
+        const timeoutId = setTimeout(() => controller.abort(), 15000) // 15 second timeout for API
 
-      let lastError: Error | null = null;
-      let dataFetchedSuccessfully = false;
+        const res = await fetch(primaryEndpoint, {
+          signal: controller.signal,
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+        })
+        clearTimeout(timeoutId)
+        console.log(`Response status from ${primaryEndpoint}: ${res.status}`)
 
-      for (const endpoint of apiEndpoints) {
-        try {
-          console.log(`Attempting to fetch from: ${endpoint}`)
-
-          const controller = new AbortController()
-          const timeoutId = setTimeout(() => controller.abort(), 10000) // 10 second timeout
-
-          const res = await fetch(endpoint, {
-            signal: controller.signal,
-            headers: {
-              Accept: "application/json",
-              "Content-Type": "application/json",
-            },
-          })
-
-          clearTimeout(timeoutId)
-          console.log(`Response status from ${endpoint}: ${res.status}`)
-
-          if (!res.ok) {
-            let errorText = `HTTP ${res.status}: ${res.statusText}`;
-            try { 
-              const errJson = await res.json();
-              errorText = errJson.message || errorText;
-            } catch (e) { /* ignore if response body is not JSON */ }
-            throw new Error(errorText);
+        if (!res.ok) {
+          let errorText = `HTTP ${res.status}: ${res.statusText}`
+          let responseBody = ""
+          try { 
+            responseBody = await res.text()
+            const errJson = JSON.parse(responseBody)
+            errorText = errJson.message || errorText
+          } catch (e) { 
+            errorText = `${errorText} - Response: ${responseBody.substring(0,200)}...`
+            console.error("Raw error response (if not JSON):", responseBody)
           }
-
-          const contentType = res.headers.get("content-type");
-          if (!contentType || !contentType.includes("application/json")) {
-            const responseText = await res.text();
-            console.log(`Non-JSON response from ${endpoint}: ${responseText}`);
-            throw new Error(`Expected JSON response from ${endpoint}, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
-          }
-
-          const json = await res.json();
-          console.log("API Response from " + endpoint + ":", json);
-
-          if (!json.success || !json.account) { // Check if account data is present
-            throw new Error(json.message || "API returned unsuccessful response or missing account data.");
-          }
-          
-          setAccount(json.account as LedgerAccount); // Cast to LedgerAccount
-          setTotalInvoiced(Number.parseFloat(String(json.totalInvoiced ?? "0")) || 0);
-          setTotalReceived(Number.parseFloat(String(json.totalReceived ?? "0")) || 0);
-          setTotalCredited(Number.parseFloat(String(json.totalCredited ?? "0")) || 0);
-          setOutstandingBalance(Number.parseFloat(String(json.outstandingBalance ?? "0")) || 0);
-          
-          const allActivities = processActivities(json.invoices || [], json.receipts || [], json.creditNotes || [], json.account.name);
-          setActivities(allActivities);
-          dataFetchedSuccessfully = true;
-          break; 
-        } catch (apiError: any) {
-          console.warn(`Failed to fetch from ${endpoint}:`, apiError.message);
-          lastError = apiError;
+          throw new Error(errorText)
         }
+
+        const contentType = res.headers.get("content-type")
+        if (!contentType || !contentType.includes("application/json")) {
+          const responseText = await res.text()
+          console.warn(`Non-JSON response from ${primaryEndpoint}: ${responseText.substring(0, 200)}...`)
+          throw new Error(`Expected JSON response from ${primaryEndpoint}, got ${contentType}. Response body: ${responseText.substring(0,200)}...`)
+        }
+
+        const json = await res.json()
+        console.log("API Response from " + primaryEndpoint + ":", json)
+
+        if (!json.success || !json.account) {
+          throw new Error(json.message || "API returned unsuccessful response or missing account data.")
+        }
+        
+        setAccount(json.account as LedgerAccount)
+        setTotalInvoiced(Number.parseFloat(String(json.totalInvoiced ?? "0")) || 0)
+        setTotalReceived(Number.parseFloat(String(json.totalReceived ?? "0")) || 0)
+        setTotalCredited(Number.parseFloat(String(json.totalCredited ?? "0")) || 0)
+        setOutstandingBalance(Number.parseFloat(String(json.outstandingBalance ?? "0")) || 0)
+        
+        const allActivities = processActivities(json.invoices || [], json.receipts || [], json.creditNotes || [], json.account.name)
+        setActivities(allActivities)
+        dataFetchedSuccessfully = true
+      } catch (apiError: any) {
+        console.error(`Failed to fetch from ${primaryEndpoint}:`, apiError.message)
+        setError(`API Error: ${apiError.message}. `) // Set error to be used with fallback message
       }
+
 
       if (!dataFetchedSuccessfully) {
-        console.log("All API endpoints failed or returned invalid data, using fallback data.");
-        const fallbackData = generateFallbackData(accountId);
-        setAccount(fallbackData.account);
-        setTotalInvoiced(fallbackData.totalInvoiced);
-        setTotalReceived(fallbackData.totalReceived);
-        setTotalCredited(fallbackData.totalCredited);
-        setOutstandingBalance(fallbackData.outstandingBalance);
-        const allFallbackActivities = processActivities(fallbackData.invoices, fallbackData.receipts, fallbackData.creditNotes, fallbackData.account.name);
-        setActivities(allFallbackActivities);
-        setIsUsingFallback(true);
-        setError(lastError ? lastError.message : "Failed to connect to API after multiple attempts.");
+        console.log("API endpoint failed or returned invalid data, using fallback data.")
+        const fallbackData = generateFallbackData(accountId)
+        setAccount(fallbackData.account)
+        setTotalInvoiced(fallbackData.totalInvoiced)
+        setTotalReceived(fallbackData.totalReceived)
+        setTotalCredited(fallbackData.totalCredited)
+        setOutstandingBalance(fallbackData.outstandingBalance)
+        const allFallbackActivities = processActivities(fallbackData.invoices, fallbackData.receipts, fallbackData.creditNotes, fallbackData.account.name)
+        setActivities(allFallbackActivities)
+        setIsUsingFallback(true)
+        
+        const fallbackMessage = "Could not connect to the server or server returned an error. Displaying sample data for demonstration."
+        setError(prevError => prevError ? prevError + fallbackMessage : fallbackMessage)
         toast({
           title: "Using Demo Data",
-          description: "Could not connect to the server. Displaying sample data for demonstration.",
+          description: error || fallbackMessage, // Show API error if available, else generic fallback
           variant: "default",
-        });
+          duration: 7000,
+        })
       }
-      setLoading(false);
+      setLoading(false)
     }
-    loadAccountDetails();
-  }, [accountId, toast]);
+    loadAccountDetails()
+  }, [accountId, toast])
 
 
   const processActivities = (invoices: any[], receipts: any[], creditNotes: any[], accountName: string = "Customer"): AccountActivity[] => {
@@ -265,20 +261,20 @@ export default function LedgerAccountDetailPage() {
       docNumField: string
     ): AccountActivity | null => {
       try {
-        const dateValue = item[dateField] || item.date;
+        const dateValue = item[dateField] || item.date
         if (!dateValue) {
-          console.warn(`Missing date for ${type} ID ${item.id}`);
-          return null;
+          console.warn(`Missing date for ${type} ID ${item.id || 'unknown'}`)
+          return null
         }
-        const date = new Date(dateValue);
+        const date = new Date(dateValue)
         if (isNaN(date.getTime())) {
-          console.warn(`Invalid date for ${type} ID ${item.id}: ${dateValue}`);
-          return null;
+          console.warn(`Invalid date for ${type} ID ${item.id || 'unknown'}: ${dateValue}`)
+          return null
         }
-        const amount = Number.parseFloat(String(item[amountField] || "0"));
+        const amount = Number.parseFloat(String(item[amountField] || "0"))
         if (isNaN(amount)) {
-            console.warn(`Invalid amount for ${type} ID ${item.id}: ${item[amountField]}`);
-            return null;
+            console.warn(`Invalid amount for ${type} ID ${item.id || 'unknown'}: ${item[amountField]}`)
+            return null
         }
 
         return {
@@ -289,20 +285,20 @@ export default function LedgerAccountDetailPage() {
           description: descriptionFn(item, accountName),
           amount: amount,
           status: item.status || undefined,
-          detailsLink: `${linkPrefix}/${item.id}`,
-        };
-      } catch (err) {
-        console.error(`Error mapping ${type} item:`, err, item);
-        return null;
+          detailsLink: `${linkPrefix}/${item.id || 'no-id'}`, // Handle missing ID for link
+        }
+      } catch (err: any) {
+        console.error(`Error mapping ${type} item (ID: ${item?.id || 'unknown'}):`, err.message, item)
+        return null
       }
-    };
+    }
 
-    const mappedInvoices = invoices.map(inv => mapActivity(inv, "Invoice", "issueDate", "totalAmount", (item, accName) => `Invoice to ${item.customerName || accName}`, "/invoices", "invoiceNumber")).filter(Boolean) as AccountActivity[];
-    const mappedReceipts = receipts.map(r => mapActivity(r, "Receipt", "receiptDate", "amountReceived", item => `Payment via ${item.paymentMethod || "Unknown"}`, "/receipts", "receiptNumber")).filter(Boolean) as AccountActivity[];
-    const mappedCreditNotes = creditNotes.map(cn => mapActivity(cn, "Credit Note", "creditNoteDate", "amount", item => `${item.reason || "Credit"}: ${item.description || ""}`, "/credit-notes", "creditNoteNumber")).filter(Boolean) as AccountActivity[];
+    const mappedInvoices = invoices.map(inv => mapActivity(inv, "Invoice", "issueDate", "totalAmount", (item, accName) => `Invoice to ${item.customerName || accName}`, "/invoices", "invoiceNumber")).filter(Boolean) as AccountActivity[]
+    const mappedReceipts = receipts.map(r => mapActivity(r, "Receipt", "receiptDate", "amountReceived", (item, accName) => `Payment from ${item.ledgerAccountName || accName} via ${item.paymentMethod || "Unknown"}`, "/receipts", "receiptNumber")).filter(Boolean) as AccountActivity[]
+    const mappedCreditNotes = creditNotes.map(cn => mapActivity(cn, "Credit Note", "creditNoteDate", "amount", (item, accName) => `${item.reason || "Credit"}: ${item.description || ""}`, "/credit-notes", "creditNoteNumber")).filter(Boolean) as AccountActivity[]
 
-    return [...mappedInvoices, ...mappedReceipts, ...mappedCreditNotes].sort((a, b) => b.date.getTime() - a.date.getTime());
-  };
+    return [...mappedInvoices, ...mappedReceipts, ...mappedCreditNotes].sort((a, b) => b.date.getTime() - a.date.getTime())
+  }
 
   const formatCurrency = (amt: number | undefined | null) => {
     if (amt === undefined || amt === null || isNaN(amt)) return "₦0.00" 
@@ -382,7 +378,7 @@ export default function LedgerAccountDetailPage() {
     }
 
     const sortedActivities = [...activities].sort((a, b) => a.date.getTime() - b.date.getTime());
-    let runningBalance = 0; // This should ideally start from an opening balance if available
+    let runningBalance = 0; 
 
     const statementHTML = `
       <!DOCTYPE html>
@@ -401,8 +397,8 @@ export default function LedgerAccountDetailPage() {
           th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
           th { background-color: #f2f2f2; }
           .text-right { text-align: right; }
-          .debit { color: #c00; } /* Or your preferred color for debits */
-          .credit { color: green; } /* Or your preferred color for credits */
+          .debit { color: #c00; } 
+          .credit { color: green; }
           .balance-row td { font-weight: bold; border-top: 2px solid #000; }
           @media print {
             body { font-size: 9pt; margin: 10mm; }
@@ -457,7 +453,6 @@ export default function LedgerAccountDetailPage() {
             </tr>
           </thead>
           <tbody>
-            <!-- You might want to add an opening balance row here if applicable -->
             ${sortedActivities.map(activity => {
               let debit = 0;
               let credit = 0;
@@ -466,7 +461,7 @@ export default function LedgerAccountDetailPage() {
               } else if (activity.type === "Receipt" || activity.type === "Credit Note") {
                 credit = activity.amount;
               }
-              runningBalance = (activity.type === "Invoice") ? runningBalance + activity.amount : runningBalance - activity.amount;
+              runningBalance = (activity.type === "Invoice") ? runningBalance + activity.amount : runningBalance - activity.amount; 
               return `
                 <tr>
                   <td>${format(activity.date, "yyyy-MM-dd")}</td>
@@ -482,8 +477,12 @@ export default function LedgerAccountDetailPage() {
           </tbody>
           <tfoot>
              <tr class="balance-row">
-                <td colspan="6" class="text-right"><strong>Closing Balance:</strong></td>
+                <td colspan="6" class="text-right"><strong>Closing Balance (as per transactions listed):</strong></td>
                 <td class="text-right ${runningBalance >= 0 ? '' : 'credit'}"><strong>${formatCurrency(runningBalance)}</strong></td>
+             </tr>
+             <tr class="balance-row">
+                <td colspan="6" class="text-right"><strong>Overall Outstanding Balance:</strong></td>
+                <td class="text-right ${outstandingBalance >= 0 ? 'debit' : 'credit'}"><strong>${formatCurrency(outstandingBalance)}</strong></td>
              </tr>
           </tfoot>
         </table>
@@ -499,7 +498,7 @@ export default function LedgerAccountDetailPage() {
     printWindow.focus(); 
     setTimeout(() => {
         printWindow.print();
-    }, 500);
+    }, 500); 
   };
 
   if (loading) {
@@ -513,12 +512,12 @@ export default function LedgerAccountDetailPage() {
     )
   }
   
-  if (error && !account) { 
+  if (error && !account && !isUsingFallback) { 
     return (
-         <div className="flex flex-col justify-center items-center h-full text-center">
+         <div className="flex flex-col justify-center items-center h-full text-center p-4">
             <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
             <p className="text-xl font-semibold text-destructive mb-2">Error Loading Account</p>
-            <p className="text-muted-foreground mb-6">{error}</p>
+            <p className="text-muted-foreground mb-6 max-w-md">{error}</p>
             <Link href="/ledger-accounts">
             <Button variant="outline">
                 <ArrowLeft className="mr-2 h-4 w-4" />
@@ -529,13 +528,12 @@ export default function LedgerAccountDetailPage() {
     );
   }
 
-
-  if (!account) { // Should only be reached if loading is false, no error, but account is still null (e.g. not found by API and no fallback triggered)
+  if (!account && !loading && !isUsingFallback) { 
     return (
       <div className="flex flex-col justify-center items-center h-full text-center">
         <AlertCircle className="h-12 w-12 text-destructive mb-4" />
         <p className="text-xl font-semibold text-destructive mb-2">Ledger Account Not Found</p>
-        <p className="text-muted-foreground mb-6">The requested account could not be loaded or does not exist.</p>
+        <p className="text-muted-foreground mb-6">The requested account (ID: {accountId}) could not be loaded or does not exist.</p>
         <Link href="/ledger-accounts">
           <Button variant="outline">
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -545,6 +543,15 @@ export default function LedgerAccountDetailPage() {
       </div>
     )
   }
+  
+  if (!account) {
+      return (
+          <div className="flex justify-center items-center h-full">
+              <p>Preparing account details...</p>
+          </div>
+      );
+  }
+
 
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
@@ -556,8 +563,9 @@ export default function LedgerAccountDetailPage() {
             </div>
             <div className="ml-3">
               <p className="text-sm text-yellow-700">
-                <strong>Demo Data Mode:</strong> The application could not connect to the live database.
-                You are currently viewing sample data for demonstration purposes. Any changes made will not be saved.
+                <strong>Demo Data Mode:</strong> The application could not connect to the live database or the data was incomplete.
+                You are currently viewing sample data for demonstration purposes.
+                {error && <span className="block mt-1">Details: {error}</span>}
               </p>
             </div>
           </div>
@@ -584,7 +592,7 @@ export default function LedgerAccountDetailPage() {
           </Link>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="destructive">
+              <Button variant="destructive" disabled={isUsingFallback}>
                 <Trash2 className="mr-2 h-4 w-4" /> Delete
               </Button>
             </AlertDialogTrigger>
@@ -593,7 +601,7 @@ export default function LedgerAccountDetailPage() {
                 <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This action cannot be undone. This will permanently delete the ledger account for
-                  &quot;<strong>{account.name}</strong>&quot; and all related transaction history might become unlinked or orphaned depending on database constraints.
+                  &quot;<strong>{account.name}</strong>&quot;. Related transaction history might become unlinked or orphaned depending on database constraints.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -608,10 +616,10 @@ export default function LedgerAccountDetailPage() {
       </div>
 
       <Card className="overflow-hidden shadow-md">
-        <CardHeader className="bg-muted/30 border-b">
+        <CardHeader className="bg-muted/30 border-b p-4 sm:p-6">
           <div className="flex flex-col sm:flex-row justify-between items-start">
             <div>
-              <CardTitle className="text-2xl font-bold text-primary">{account.name}</CardTitle>
+              <CardTitle className="text-xl sm:text-2xl font-bold text-primary">{account.name}</CardTitle>
               <Badge
                 variant={
                   account.accountType === "Customer" || account.accountType === "Sales Rep" ? "default" : "secondary"
@@ -621,15 +629,16 @@ export default function LedgerAccountDetailPage() {
                 {account.accountType}
               </Badge>
             </div>
-            <div className="text-sm text-muted-foreground sm:text-right mt-2 sm:mt-0">
+            <div className="text-xs sm:text-sm text-muted-foreground sm:text-right mt-2 sm:mt-0">
               <p>
                 Code: <span className="font-medium text-foreground">{account.accountCode}</span>
               </p>
               {account.createdAt && <p>Date Created: {formatDate(account.createdAt)}</p>}
+              {account.updatedAt && <p>Last Updated: {formatDate(account.updatedAt)}</p>}
             </div>
           </div>
         </CardHeader>
-        <CardContent className="p-6 grid md:grid-cols-2 gap-x-8 gap-y-4">
+        <CardContent className="p-4 sm:p-6 grid md:grid-cols-2 gap-x-6 gap-y-3">
           <InfoItem icon={Phone} label="Phone Number" value={account.phone} />
           <InfoItem icon={MapPin} label="Address" value={account.address} fullWidth={!!account.address && account.address.length > 50} />
           <InfoItem icon={Tag} label="Assigned Price Level" value={account.priceLevel} />
@@ -641,20 +650,20 @@ export default function LedgerAccountDetailPage() {
       </Card>
 
       <Card className="shadow-md">
-        <CardHeader>
-          <CardTitle className="text-xl">Financial Summary</CardTitle>
+        <CardHeader  className="p-4 sm:p-6">
+          <CardTitle className="text-lg sm:text-xl">Financial Summary</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <CardContent className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SummaryItem icon={TrendingUp} label="Total Invoiced" value={formatCurrency(totalInvoiced)} colorClass="text-blue-600" />
           <SummaryItem icon={TrendingDown} label="Total Payments Received" value={formatCurrency(totalReceived)} colorClass="text-green-600" />
           <SummaryItem icon={NotebookPen} label="Total Credit Notes Issued" value={formatCurrency(totalCredited)} colorClass="text-purple-600"/>
           <Card className="shadow-sm border-l-4" style={{borderColor: creditStatus.color || 'hsl(var(--border))'}}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 pt-4 px-4">
               <CardTitle className="text-sm font-medium text-muted-foreground">Outstanding Balance</CardTitle>
               <AlertCircle className={cn("h-5 w-5", creditStatus.color || "text-muted-foreground")} />
             </CardHeader>
-            <CardContent>
-              <div className={cn("text-2xl font-bold", creditStatus.color || "text-foreground")}>{formatCurrency(outstandingBalance)}</div>
+            <CardContent className="pb-4 px-4">
+              <div className={cn("text-xl sm:text-2xl font-bold", creditStatus.color || "text-foreground")}>{formatCurrency(outstandingBalance)}</div>
               <p className={cn("text-xs mt-1", creditStatus.color || "text-muted-foreground")}>{creditStatus.msg}</p>
             </CardContent>
           </Card>
@@ -662,13 +671,13 @@ export default function LedgerAccountDetailPage() {
       </Card>
 
       <Card className="shadow-md">
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="p-4 sm:p-6 flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-xl">Transaction Activity Log</CardTitle>
+            <CardTitle className="text-lg sm:text-xl">Transaction Activity Log</CardTitle>
             <CardDescription>Invoices, receipts, and credit notes for this account.</CardDescription>
           </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent className="overflow-x-auto p-0 sm:p-2 md:p-4">
           {activities.length > 0 ? (
             <Table>
               <TableHeader>
@@ -685,21 +694,20 @@ export default function LedgerAccountDetailPage() {
               <TableBody>
                 {activities.map((activity) => (
                   <TableRow key={activity.id}>
-                    <TableCell>{format(activity.date, "dd MMM, yyyy")}</TableCell>
+                    <TableCell>{format(new Date(activity.date), "dd MMM, yyyy")}</TableCell>
                     <TableCell>
                       <Badge variant={ activity.type === "Invoice" ? "secondary" : activity.type === "Receipt" ? "default" : "destructive"} >
                         {activity.type}
                       </Badge>
                     </TableCell>
                     <TableCell className="font-medium">{activity.documentNumber}</TableCell>
-                    <TableCell className="max-w-[250px] truncate" title={activity.description}> {activity.description} </TableCell>
+                    <TableCell className="max-w-[200px] sm:max-w-[250px] truncate" title={activity.description}> {activity.description} </TableCell>
                     <TableCell
                       className={cn( "text-right font-semibold",
                         activity.type === "Receipt" && "text-green-600",
-                        activity.type === "Credit Note" && "text-orange-500",
+                        activity.type === "Credit Note" && "text-orange-500", 
                         activity.type === "Invoice" && "text-blue-600",
                       )} >
-                      {/* Amount is always positive; sign indicates effect on balance for this view */}
                       {activity.type === "Invoice" ? formatCurrency(activity.amount) : `-${formatCurrency(activity.amount)}`}
                     </TableCell>
                     <TableCell>
@@ -725,10 +733,10 @@ export default function LedgerAccountDetailPage() {
               </TableBody>
             </Table>
           ) : (
-            <p className="text-muted-foreground text-center py-8">No transaction activities found for this account.</p>
+            <p className="text-muted-foreground text-center py-8 px-4">No transaction activities found for this account.</p>
           )}
         </CardContent>
-        <CardFooter>
+        <CardFooter className="p-4 sm:p-6">
           <div className="text-xs text-muted-foreground">End of activity list.</div>
         </CardFooter>
       </Card>
@@ -746,9 +754,9 @@ interface InfoItemProps {
 }
 
 const InfoItem: React.FC<InfoItemProps> = ({ icon: Icon, label, value, className, fullWidth, isTextarea }) => (
-  <div className={cn("flex items-start gap-3 py-2 border-b border-dashed last:border-b-0", fullWidth ? "sm:col-span-2" : "")}>
+  <div className={cn("flex items-start gap-3 py-2 border-b border-dashed border-border/50 last:border-b-0", fullWidth ? "sm:col-span-2" : "")}>
     <Icon className="h-5 w-5 mt-1 text-primary flex-shrink-0" />
-    <div className="flex-1">
+    <div className="flex-1 min-w-0"> {}
       <p className="font-semibold text-sm text-muted-foreground">{label}</p>
       {isTextarea ? (
         <p className={cn("text-foreground whitespace-pre-wrap text-sm break-words", className)}>
@@ -771,17 +779,15 @@ interface SummaryItemProps {
 }
 const SummaryItem: React.FC<SummaryItemProps> = ({ icon: Icon, label, value, colorClass = "text-primary" }) => (
   <Card className="shadow-sm hover:shadow-md transition-shadow">
-    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 pt-4 px-4">
       <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
       <Icon className={cn("h-5 w-5", colorClass)} />
     </CardHeader>
-    <CardContent>
-      <div className={cn("text-2xl font-bold", colorClass)}>
+    <CardContent className="pb-4 px-4">
+      <div className={cn("text-xl sm:text-2xl font-bold", colorClass)}>
         {value !== undefined && value !== null ? String(value) : <span className="text-muted-foreground italic text-lg">N/A</span>}
       </div>
     </CardContent>
   </Card>
 )
-    
-
     
