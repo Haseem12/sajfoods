@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Printer,
   FileText,
+  AlertTriangle, // Added AlertTriangle
 } from "lucide-react"
 import { format } from "date-fns"
 import {
@@ -42,7 +43,7 @@ import {
 import { useToast } from "@/hooks/use-toast"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
-import type { LedgerAccount as LedgerAccountTypeFromTypes, Invoice, Receipt, CreditNote } from "@/types" // Added Invoice, Receipt, CreditNote types
+import type { LedgerAccount as LedgerAccountTypeFromTypes } from "@/types"
 
 interface AccountActivity {
   id: string
@@ -50,7 +51,7 @@ interface AccountActivity {
   type: "Invoice" | "Receipt" | "Credit Note"
   documentNumber: string
   description: string
-  amount: number // Always positive
+  amount: number
   status?: string
   detailsLink: string
 }
@@ -61,33 +62,33 @@ interface LedgerAccount extends LedgerAccountTypeFromTypes {}
 const generateFallbackData = (accountId: string) => {
   const fallbackAccount: LedgerAccount = {
     id: accountId,
-    accountCode: `ACC-${accountId.slice(-4).padStart(4, "0")}`,
-    name: `Demo Customer ${accountId.slice(-4)}`,
+    accountCode: `ACC-${accountId.padStart(4, "0")}`,
+    name: `Customer Account ${accountId}`,
     accountType: "Customer",
-    phone: "+234 800 000 0000",
-    address: "123 Demo Street, Demo City, Nigeria",
-    priceLevel: "R-RETAILER-Z1/RTL", // Example price level
-    zone: "Z1", // Example zone
+    phone: "+234 123 456 7890",
+    address: "123 Business Street, Lagos, Nigeria",
+    priceLevel: "Standard",
+    zone: "Lagos Zone",
     creditPeriod: 30,
     creditLimit: 500000,
-    bankDetails: "Demo Bank Plc\nAccount: 0012345678",
-    createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days ago
-    updatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), // 5 days ago
+    bankDetails: "First Bank Nigeria\nAccount: 1234567890\nSort Code: 011",
+    createdAt: "2024-01-15T10:30:00Z",
+    updatedAt: "2024-01-20T14:45:00Z",
   }
 
   const fallbackInvoices = [
     {
-      id: "inv-fb-001",
-      invoiceNumber: "INV-DEMO-001",
-      issueDate: new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString(), // 20 days ago
+      id: "inv-001",
+      invoiceNumber: "INV-2024-001",
+      issueDate: "2024-01-15T00:00:00Z",
       customerName: fallbackAccount.name,
       totalAmount: 150000,
       status: "Paid",
     },
     {
-      id: "inv-fb-002",
-      invoiceNumber: "INV-DEMO-002",
-      issueDate: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(), // 10 days ago
+      id: "inv-002",
+      invoiceNumber: "INV-2024-002",
+      issueDate: "2024-01-20T00:00:00Z",
       customerName: fallbackAccount.name,
       totalAmount: 200000,
       status: "Sent",
@@ -96,24 +97,24 @@ const generateFallbackData = (accountId: string) => {
 
   const fallbackReceipts = [
     {
-      id: "rec-fb-001",
-      receiptNumber: "REC-DEMO-001",
-      receiptDate: new Date(Date.now() - 18 * 24 * 60 * 60 * 1000).toISOString(), // 18 days ago
+      id: "rec-001",
+      receiptNumber: "REC-2024-001",
+      receiptDate: "2024-01-18T00:00:00Z",
       paymentMethod: "Bank Transfer",
       amountReceived: 150000,
-      // status: "Completed", // status not part of Receipt type typically
+      status: "Completed", // This status is not part of standard Receipt type, but present in fallback
     },
   ]
 
   const fallbackCreditNotes = [
     {
-      id: "cn-fb-001",
-      creditNoteNumber: "CN-DEMO-001",
-      creditNoteDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), // 5 days ago
+      id: "cn-001",
+      creditNoteNumber: "CN-2024-001",
+      creditNoteDate: "2024-01-22T00:00:00Z",
       reason: "Product Return",
-      description: "Demo: Defective items returned",
+      description: "Defective items returned",
       amount: 25000,
-      // status: "Approved", // status not part of CreditNote type typically
+      status: "Approved", // This status is not part of standard CreditNote type, but present in fallback
     },
   ]
 
@@ -148,70 +149,84 @@ export default function LedgerAccountDetailPage() {
   const [totalReceived, setTotalReceived] = useState(0)
   const [totalCredited, setTotalCredited] = useState(0)
   const [loading, setLoading] = useState(true)
-  // const [error, setError] = useState<string | null>(null); // setError was defined but not used
+  const [error, setError] = useState<string | null>(null) // Error state
   const [isUsingFallback, setIsUsingFallback] = useState(false)
 
   useEffect(() => {
     if (!accountId) {
-      // setError("Account ID is missing."); // No need to set error if redirecting
-      toast({ title: "Error", description: "Account ID is missing.", variant: "destructive" });
-      router.push("/ledger-accounts"); // Redirect if no account ID
-      return;
+      setError("Account ID is missing.")
+      setLoading(false)
+      return
     }
 
     async function loadAccountDetails() {
       setLoading(true)
-      // setError(null); // Reset error state
+      setError(null)
       setIsUsingFallback(false)
 
       const apiEndpoints = [
+        `https://sajfoods.net/busa-api/database/get_ledger_account_d.php?id=${accountId}`,
         `https://sajfoods.net/busa-api/database/get_ledger_account_detail.php?id=${accountId}`,
-        // Add other potential endpoints here if needed, e.g.
-        // `https://sajfoods.net/busa-api/database/getLedgerAccountDetail.php?id=${accountId}`,
+        `https://sajfoods.net/busa-api/database/getLedgerAccountDetail.php?id=${accountId}`,
       ]
 
+      let lastError: Error | null = null;
       let dataFetchedSuccessfully = false;
 
       for (const endpoint of apiEndpoints) {
         try {
           console.log(`Attempting to fetch from: ${endpoint}`)
+
           const controller = new AbortController()
-          const timeoutId = setTimeout(() => controller.abort(), 15000) // 15 second timeout
+          const timeoutId = setTimeout(() => controller.abort(), 10000) // 10 second timeout
 
           const res = await fetch(endpoint, {
             signal: controller.signal,
-            headers: { Accept: "application/json", "Content-Type": "application/json",},
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+            },
           })
-          clearTimeout(timeoutId);
+
+          clearTimeout(timeoutId)
+          console.log(`Response status from ${endpoint}: ${res.status}`)
 
           if (!res.ok) {
             let errorText = `HTTP ${res.status}: ${res.statusText}`;
-            try { const errJson = await res.json(); errorText = errJson.message || errorText; } catch (e) { /* ignore */ }
+            try { 
+              const errJson = await res.json();
+              errorText = errJson.message || errorText;
+            } catch (e) { /* ignore if response body is not JSON */ }
             throw new Error(errorText);
           }
 
-          const json = await res.json()
+          const contentType = res.headers.get("content-type");
+          if (!contentType || !contentType.includes("application/json")) {
+            const responseText = await res.text();
+            console.log(`Non-JSON response from ${endpoint}: ${responseText}`);
+            throw new Error(`Expected JSON response from ${endpoint}, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
+          }
+
+          const json = await res.json();
+          console.log("API Response from " + endpoint + ":", json);
+
+          if (!json.success || !json.account) { // Check if account data is present
+            throw new Error(json.message || "API returned unsuccessful response or missing account data.");
+          }
           
-          if (!json.success) {
-            throw new Error(json.message || "API returned unsuccessful response but was not an HTTP error.");
-          }
-          if (!json.account) { // Ensure account data is present
-            throw new Error("API success but no account data found.");
-          }
-
-          setAccount(json.account as LedgerAccount);
-          setTotalInvoiced(Number.parseFloat(String(json.totalInvoiced || "0")) || 0);
-          setTotalReceived(Number.parseFloat(String(json.totalReceived || "0")) || 0);
-          setTotalCredited(Number.parseFloat(String(json.totalCredited || "0")) || 0);
-          setOutstandingBalance(Number.parseFloat(String(json.outstandingBalance || "0")) || 0);
-
+          setAccount(json.account as LedgerAccount); // Cast to LedgerAccount
+          setTotalInvoiced(Number.parseFloat(String(json.totalInvoiced ?? "0")) || 0);
+          setTotalReceived(Number.parseFloat(String(json.totalReceived ?? "0")) || 0);
+          setTotalCredited(Number.parseFloat(String(json.totalCredited ?? "0")) || 0);
+          setOutstandingBalance(Number.parseFloat(String(json.outstandingBalance ?? "0")) || 0);
+          
           const allActivities = processActivities(json.invoices || [], json.receipts || [], json.creditNotes || [], json.account.name);
           setActivities(allActivities);
           dataFetchedSuccessfully = true;
-          break; // Success, exit the loop
+          break; 
         } catch (apiError: any) {
           console.warn(`Failed to fetch from ${endpoint}:`, apiError.message);
-          // setError(apiError.message || "Failed to connect or parse response."); // Update error state
+          lastError = apiError;
         }
       }
 
@@ -226,16 +241,17 @@ export default function LedgerAccountDetailPage() {
         const allFallbackActivities = processActivities(fallbackData.invoices, fallbackData.receipts, fallbackData.creditNotes, fallbackData.account.name);
         setActivities(allFallbackActivities);
         setIsUsingFallback(true);
+        setError(lastError ? lastError.message : "Failed to connect to API after multiple attempts.");
         toast({
           title: "Using Demo Data",
-          description: "Could not connect to the server. Displaying sample data.",
+          description: "Could not connect to the server. Displaying sample data for demonstration.",
           variant: "default",
         });
       }
       setLoading(false);
     }
     loadAccountDetails();
-  }, [accountId, toast, router]);
+  }, [accountId, toast]);
 
 
   const processActivities = (invoices: any[], receipts: any[], creditNotes: any[], accountName: string = "Customer"): AccountActivity[] => {
@@ -288,14 +304,13 @@ export default function LedgerAccountDetailPage() {
     return [...mappedInvoices, ...mappedReceipts, ...mappedCreditNotes].sort((a, b) => b.date.getTime() - a.date.getTime());
   };
 
-
   const formatCurrency = (amt: number | undefined | null) => {
-    if (amt === undefined || amt === null || isNaN(amt)) return "₦0.00" // Default for invalid numbers
+    if (amt === undefined || amt === null || isNaN(amt)) return "₦0.00" 
     return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(amt)
   }
 
   const creditStatus = useMemo(() => {
-    if (!account || account.creditLimit === undefined || account.creditLimit === null || account.creditLimit <= 0) { // Check for <=0
+    if (!account || account.creditLimit === undefined || account.creditLimit === null || account.creditLimit <= 0) {
       return { color: "text-muted-foreground", msg: "No credit limit set or N/A." }
     }
     const limit = account.creditLimit
@@ -317,7 +332,7 @@ export default function LedgerAccountDetailPage() {
         description: "Delete functionality is disabled in demo mode.",
         variant: "default",
       })
-      router.push("/ledger-accounts") // Or simply close dialog
+      router.push("/ledger-accounts")
       return
     }
 
@@ -481,13 +496,11 @@ export default function LedgerAccountDetailPage() {
     `;
     printWindow.document.write(statementHTML);
     printWindow.document.close();
-    printWindow.focus(); // Required for some browsers
-    // Delay print to ensure content is loaded, especially images/styles if any were external
+    printWindow.focus(); 
     setTimeout(() => {
         printWindow.print();
     }, 500);
   };
-
 
   if (loading) {
     return (
@@ -499,18 +512,30 @@ export default function LedgerAccountDetailPage() {
       </div>
     )
   }
-  // Error state was removed, if needed, add it back here
-  // if (error && !account) { // Show error only if no account data could be loaded (even fallback)
-  //   return <div className="flex justify-center items-center h-full text-destructive"><p>Error: {error}</p></div>;
-  // }
+  
+  if (error && !account) { 
+    return (
+         <div className="flex flex-col justify-center items-center h-full text-center">
+            <AlertTriangle className="h-12 w-12 text-destructive mb-4" />
+            <p className="text-xl font-semibold text-destructive mb-2">Error Loading Account</p>
+            <p className="text-muted-foreground mb-6">{error}</p>
+            <Link href="/ledger-accounts">
+            <Button variant="outline">
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back to All Accounts
+            </Button>
+            </Link>
+        </div>
+    );
+  }
 
 
-  if (!account) {
+  if (!account) { // Should only be reached if loading is false, no error, but account is still null (e.g. not found by API and no fallback triggered)
     return (
       <div className="flex flex-col justify-center items-center h-full text-center">
         <AlertCircle className="h-12 w-12 text-destructive mb-4" />
         <p className="text-xl font-semibold text-destructive mb-2">Ledger Account Not Found</p>
-        <p className="text-muted-foreground mb-6">The requested account could not be loaded. It might have been deleted or the ID is incorrect.</p>
+        <p className="text-muted-foreground mb-6">The requested account could not be loaded or does not exist.</p>
         <Link href="/ledger-accounts">
           <Button variant="outline">
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -757,4 +782,6 @@ const SummaryItem: React.FC<SummaryItemProps> = ({ icon: Icon, label, value, col
     </CardContent>
   </Card>
 )
+    
+
     
