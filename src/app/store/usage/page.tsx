@@ -9,24 +9,74 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from '@/components/ui/date-picker';
-import { Search, PlusCircle, Download, Filter } from 'lucide-react';
+import { Search, PlusCircle, Download, Filter, RefreshCw } from 'lucide-react';
 import type { RawMaterialUsageLog, RawMaterial, UsageDepartment } from '@/types';
-import { mockRawMaterialUsageLogs, mockRawMaterials } from '@/lib/mockData';
 import { usageDepartments } from '@/types';
-import { format, startOfDay, endOfDay, isValid } from 'date-fns';
+import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
+import { useToast } from '@/hooks/use-toast';
 
 export default function MaterialUsageLogPage() {
   const [usageLogs, setUsageLogs] = useState<RawMaterialUsageLog[]>([]);
+  const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [fromDate, setFromDate] = useState<Date | undefined>(undefined);
   const [toDate, setToDate] = useState<Date | undefined>(undefined);
   const [materialFilter, setMaterialFilter] = useState<string>('All');
   const [departmentFilter, setDepartmentFilter] = useState<UsageDepartment | 'All'>('All');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { toast } = useToast();
+
+  const fetchData = async () => {
+    setIsLoading(true);
+    try {
+      const [logsRes, materialsRes] = await Promise.all([
+        fetch('https://sajfoods.net/busa-api/database/get_raw_material_usage_logs.php'),
+        fetch('https://sajfoods.net/busa-api/database/get_raw_materials.php')
+      ]);
+
+      if (!logsRes.ok) throw new Error(`Failed to fetch usage logs: ${logsRes.status}`);
+      const logsData = await logsRes.json();
+      if (logsData.success && Array.isArray(logsData.data)) {
+        setUsageLogs(logsData.data.map((log:any) => ({
+          ...log,
+          usageDate: log.usageDate ? parseISO(log.usageDate) : new Date(), // Ensure date parsing
+          quantityUsed: Number(log.quantityUsed || 0)
+        })));
+      } else {
+        setUsageLogs([]);
+        toast({title: "Error", description: logsData.message || "Could not load usage logs.", variant: "destructive"});
+      }
+
+      if (!materialsRes.ok) throw new Error(`Failed to fetch raw materials: ${materialsRes.status}`);
+      const materialsData = await materialsRes.json();
+      if (materialsData.success && Array.isArray(materialsData.data)) {
+        setRawMaterials(materialsData.data);
+      } else {
+        setRawMaterials([]);
+        // Optionally toast if material fetching is critical for filters
+        console.warn("Could not load raw materials for filter:", materialsData.message);
+      }
+
+    } catch (error: any) {
+      toast({title: "Fetch Error", description: error.message, variant: "destructive"});
+      setUsageLogs([]);
+      setRawMaterials([]);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
 
   useEffect(() => {
-    // Simulate fetching data
-    setUsageLogs([...mockRawMaterialUsageLogs]);
+    fetchData();
   }, []);
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    fetchData();
+    toast({title: "Refreshed", description: "Usage log updated."});
+  };
 
   const filteredUsageLogs = useMemo(() => {
     let logs = [...usageLogs];
@@ -41,12 +91,12 @@ export default function MaterialUsageLogPage() {
 
     if (fromDate && isValid(fromDate)) {
       const startDate = startOfDay(fromDate);
-      logs = logs.filter(log => new Date(log.usageDate) >= startDate);
+      logs = logs.filter(log => log.usageDate && isValid(log.usageDate) && new Date(log.usageDate) >= startDate);
     }
 
     if (toDate && isValid(toDate)) {
       const endDate = endOfDay(toDate);
-      logs = logs.filter(log => new Date(log.usageDate) <= endDate);
+      logs = logs.filter(log => log.usageDate && isValid(log.usageDate) && new Date(log.usageDate) <= endDate);
     }
 
     if (materialFilter !== 'All') {
@@ -57,7 +107,12 @@ export default function MaterialUsageLogPage() {
       logs = logs.filter(log => log.department === departmentFilter);
     }
     
-    logs.sort((a,b) => new Date(b.usageDate).getTime() - new Date(a.usageDate).getTime());
+    logs.sort((a,b) => {
+        const dateA = a.usageDate && isValid(new Date(a.usageDate)) ? new Date(a.usageDate).getTime() : 0;
+        const dateB = b.usageDate && isValid(new Date(b.usageDate)) ? new Date(b.usageDate).getTime() : 0;
+        return dateB - dateA;
+    });
+
 
     return logs;
   }, [usageLogs, searchTerm, fromDate, toDate, materialFilter, departmentFilter]);
@@ -66,14 +121,41 @@ export default function MaterialUsageLogPage() {
     setSearchTerm(event.target.value);
   };
 
+  const formatDateSafe = (dateInput: Date | string | null | undefined) => {
+    if (!dateInput) return "N/A";
+    const date = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
+    if (!date || !isValid(date)) return "Invalid Date";
+    return format(date, 'PP');
+  };
+  
+  /*
+  PHP SCRIPT: get_raw_material_usage_logs.php
+  <?php
+  // header("Access-Control-Allow-Origin: *"); header("Content-Type: application/json");
+  // ... (database connection $conn) ...
+  // $sql = "SELECT id, usageNumber, rawMaterialId, rawMaterialName, quantityUsed, unitOfMeasure, department, usageDate, notes, recordedBy, createdAt FROM raw_material_usage_logs ORDER BY usageDate DESC, createdAt DESC";
+  // $result = $conn->query($sql);
+  // $logs = [];
+  // if ($result) { while ($row = $result->fetch_assoc()) { $logs[] = $row; } }
+  // echo json_encode(["success" => true, "data" => $logs]); // Or handle error
+  // $conn->close();
+  ?>
+  */
+
+  if (isLoading && !isRefreshing) {
+    return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2" /> Loading usage logs...</div>;
+  }
+
   return (
     <div className="flex flex-col h-full space-y-6">
       <header className="flex items-center justify-between pb-4 border-b">
         <h1 className="text-2xl font-semibold">Raw Material Usage Log</h1>
         <div className="flex items-center gap-2">
-          <Button variant="outline">
-            <Download className="mr-2 h-4 w-4" /> Export Log
+          <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
+            Refresh
           </Button>
+          {/* <Button variant="outline"> <Download className="mr-2 h-4 w-4" /> Export Log </Button> */}
           <Link href="/store/usage/new">
             <Button>
               <PlusCircle className="mr-2 h-4 w-4" /> Record Usage
@@ -97,13 +179,13 @@ export default function MaterialUsageLogPage() {
           </div>
           <div>
             <label htmlFor="materialFilter" className="text-sm font-medium">Material</label>
-            <Select value={materialFilter} onValueChange={setMaterialFilter}>
+            <Select value={materialFilter} onValueChange={setMaterialFilter} disabled={isLoadingMaterials}>
               <SelectTrigger id="materialFilter">
-                <SelectValue placeholder="All Materials" />
+                <SelectValue placeholder={isLoadingMaterials ? "Loading..." : "All Materials"} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All">All Materials</SelectItem>
-                {mockRawMaterials.map(material => (
+                {rawMaterials.map(material => (
                   <SelectItem key={material.id} value={material.id}>{material.name} ({material.sku})</SelectItem>
                 ))}
               </SelectContent>
@@ -161,12 +243,12 @@ export default function MaterialUsageLogPage() {
                 filteredUsageLogs.map((log) => (
                   <TableRow key={log.id}>
                     <TableCell className="font-medium">{log.usageNumber}</TableCell>
-                    <TableCell>{format(new Date(log.usageDate), 'PP')}</TableCell>
+                    <TableCell>{formatDateSafe(log.usageDate)}</TableCell>
                     <TableCell>{log.rawMaterialName}</TableCell>
                     <TableCell className="text-right">{log.quantityUsed}</TableCell>
                     <TableCell>{log.unitOfMeasure}</TableCell>
                     <TableCell>{log.department}</TableCell>
-                    <TableCell className="max-w-xs truncate" title={log.notes}>{log.notes || '-'}</TableCell>
+                    <TableCell className="max-w-xs truncate" title={log.notes || undefined}>{log.notes || '-'}</TableCell>
                   </TableRow>
                 ))
               ) : (
@@ -188,3 +270,5 @@ export default function MaterialUsageLogPage() {
     </div>
   );
 }
+
+    

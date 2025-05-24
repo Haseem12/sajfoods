@@ -6,17 +6,11 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import PurchaseOrderForm from '../PurchaseOrderForm';
-import type { PurchaseOrder } from '@/types';
-import { mockPurchaseOrders } from '@/lib/mockData';
+// mockPurchaseOrders import removed
 
 export default function NewPurchaseOrderPage() {
-  
-  const handleSaveNewPurchaseOrder = (po: PurchaseOrder) => {
-    mockPurchaseOrders.push(po);
-    console.log("New purchase order added (mock):", po);
-    // The PurchaseOrderForm will handle toast and redirection.
-  };
-
+  // PurchaseOrderForm now handles its own submission to the backend.
+  // onSave prop is no longer needed here.
   return (
     <div className="flex flex-col h-full">
       <header className="flex items-center gap-4 pb-4 mb-4 border-b">
@@ -31,7 +25,9 @@ export default function NewPurchaseOrderPage() {
         </h1>
       </header>
       
-      <PurchaseOrderForm onSave={handleSaveNewPurchaseOrder} />
+      <PurchaseOrderForm /> {/* onSave prop removed */}
     </div>
   );
 }
+
+    

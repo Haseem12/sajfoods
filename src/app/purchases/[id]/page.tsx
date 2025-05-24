@@ -8,28 +8,61 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Edit, ShoppingBag, CalendarDays, DollarSign, Info, Hash, Truck, AlertCircle, CheckCircle2, Box, User } from 'lucide-react';
+import { ArrowLeft, Printer, Edit, Truck, User, RefreshCw, Trash2 } from 'lucide-react';
 import type { PurchaseOrder, PurchaseItem } from '@/types';
-import { defaultCompanyDetails } from '@/types'; // Import from @/types
-import { mockPurchaseOrders } from '@/lib/mockData'; 
+import { defaultCompanyDetails } from '@/types'; 
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+
 
 export default function PurchaseOrderDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { toast } = useToast();
   const [purchaseOrder, setPurchaseOrder] = useState<PurchaseOrder | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isReceiving, setIsReceiving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const poId = params.id as string;
 
   useEffect(() => {
     if (poId) {
-      const foundPO = mockPurchaseOrders.find(po => po.id === poId);
-      setPurchaseOrder(foundPO || null);
-      setIsLoading(false);
+      setIsLoading(true);
+      setError(null);
+      fetch(`https://sajfoods.net/busa-api/database/get_purchase_order.php?id=${poId}`)
+        .then(async res => {
+          if (!res.ok) {
+            const errorText = await res.text().catch(() => "Failed to read error from server.");
+            throw new Error(`HTTP error! status: ${res.status} - ${errorText}`);
+          }
+          return res.json();
+        })
+        .then(data => {
+          if (data.success && data.data) {
+             const fetchedPO = {
+              ...data.data,
+              orderDate: new Date(data.data.orderDate),
+              expectedDeliveryDate: data.data.expectedDeliveryDate ? new Date(data.data.expectedDeliveryDate) : undefined,
+              createdAt: data.data.createdAt ? new Date(data.data.createdAt) : new Date(),
+              updatedAt: data.data.updatedAt ? new Date(data.data.updatedAt) : new Date(),
+              items: Array.isArray(data.data.items) ? data.data.items : [], // Ensure items is an array
+              supplier: data.data.supplier || {id: data.data.supplierId, name: data.data.supplierName || 'Unknown Supplier'} // Handle supplier object
+            };
+            setPurchaseOrder(fetchedPO);
+          } else {
+            setError(data.message || "Failed to fetch PO details.");
+          }
+        })
+        .catch(err => {
+            setError(err.message || "Error fetching PO.");
+            toast({title: "Error", description: `Failed to load PO: ${err.message}`, variant: "destructive"});
+        })
+        .finally(() => setIsLoading(false));
     }
-  }, [poId]);
+  }, [poId, toast]);
   
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
@@ -46,29 +79,118 @@ export default function PurchaseOrderDetailPage() {
     }
   };
 
-  const handleReceiveItems = () => {
+  const handleReceiveItems = async () => {
     if (!purchaseOrder) return;
-    const updatedPO = { ...purchaseOrder, status: 'Received' as PurchaseOrder['status'], updatedAt: new Date() };
-    const index = mockPurchaseOrders.findIndex(p => p.id === poId);
-    if (index !== -1) {
-      mockPurchaseOrders[index] = updatedPO;
+    setIsReceiving(true);
+    try {
+      // This endpoint should update PO status AND raw material stock
+      const response = await fetch('https://sajfoods.net/busa-api/database/receive_purchase_order_items.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ purchaseOrderId: purchaseOrder.id }),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Server error marking PO as received: ${errorText}`);
+      }
+      const result = await response.json();
+      if (result.success) {
+        setPurchaseOrder(prev => prev ? ({ ...prev, status: 'Received', updatedAt: new Date() }) : null);
+        toast({ title: "Items Received", description: `PO ${purchaseOrder.poNumber} marked as received and stock updated.`});
+      } else {
+        throw new Error(result.message || "Failed to mark PO as received.");
+      }
+    } catch (error: any) {
+      toast({ title: "Error Receiving Items", description: error.message, variant: "destructive" });
+    } finally {
+      setIsReceiving(false);
     }
-    setPurchaseOrder(updatedPO);
-    router.refresh(); 
+  };
+  /*
+  PHP SCRIPT: receive_purchase_order_items.php
+  <?php
+  // header("Access-Control-Allow-Origin: *"); ... (all CORS)
+  // header("Content-Type: application/json");
+  // ... (database connection $conn) ...
+  // $data = json_decode(file_get_contents("php://input"));
+  // if (!isset($data->purchaseOrderId)) { echo json_encode(["success" => false, "message" => "PO ID required"]); exit; }
+  // $poId = $data->purchaseOrderId;
+  //
+  // $conn->begin_transaction();
+  // try {
+  //   // 1. Fetch items for the PO
+  //   $stmtItems = $conn->prepare("SELECT productId, quantity FROM purchase_items WHERE purchaseOrderId = ?");
+  //   $stmtItems->bind_param("s", $poId);
+  //   $stmtItems->execute();
+  //   $resultItems = $stmtItems->get_result();
+  //   $items = [];
+  //   while($row = $resultItems->fetch_assoc()) { $items[] = $row; }
+  //   $stmtItems->close();
+  //   if (empty($items)) { throw new Exception("No items found for this PO or PO already processed."); }
+  //
+  //   // 2. Update raw_material stock for each item
+  //   $stmtUpdateStock = $conn->prepare("UPDATE raw_materials SET stock = stock + ? WHERE id = ?");
+  //   foreach ($items as $item) {
+  //       $stmtUpdateStock->bind_param("ds", $item['quantity'], $item['productId']); // Assuming quantity can be decimal
+  //       if (!$stmtUpdateStock->execute()) throw new Exception("Stock update failed for material " . $item['productId']);
+  //   }
+  //   $stmtUpdateStock->close();
+  //
+  //   // 3. Update PO status to 'Received'
+  //   $stmtUpdatePO = $conn->prepare("UPDATE purchase_orders SET status = 'Received', updatedAt = NOW() WHERE id = ?");
+  //   $stmtUpdatePO->bind_param("s", $poId);
+  //   if (!$stmtUpdatePO->execute()) throw new Exception("Failed to update PO status.");
+  //   $stmtUpdatePO->close();
+  //
+  //   $conn->commit();
+  //   echo json_encode(["success" => true, "message" => "PO items received and stock updated."]);
+  // } catch (Exception $e) {
+  //   $conn->rollback();
+  //   error_log("Receive PO Items Failed: " . $e->getMessage());
+  //   echo json_encode(["success" => false, "message" => $e->getMessage()]);
+  // }
+  // $conn->close();
+  ?>
+  */
+
+  const handleDeletePurchaseOrder = async () => {
+    if (!purchaseOrder) return;
+    try {
+      const response = await fetch('https://sajfoods.net/busa-api/database/delete_purchase_order.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: purchaseOrder.id }),
+      });
+      const result = await response.json();
+      if (result.success) {
+        toast({ title: "Purchase Order Deleted", description: `PO "${purchaseOrder.poNumber}" has been removed.`});
+        router.push('/purchases');
+      } else {
+        throw new Error(result.message || "Failed to delete PO from server.");
+      }
+    } catch (error: any) {
+      toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+    }
   };
 
-
   if (isLoading) {
-    return <div className="flex items-center justify-center h-full"><p>Loading purchase order details...</p></div>;
+    return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2" /> Loading purchase order details...</div>;
   }
 
+  if (error) {
+    return (
+       <div className="flex flex-col items-center justify-center h-full">
+        <p className="text-destructive mb-4">Error: {error}</p>
+        <Link href="/purchases" passHref><Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Purchase Orders</Button></Link>
+      </div>
+    );
+  }
+  
   if (!purchaseOrder) {
     return (
        <div className="flex flex-col items-center justify-center h-full">
         <p className="mb-4">Purchase Order not found.</p>
-        <Link href="/purchases" passHref>
-          <Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" /> Go Back to Purchase Orders</Button>
-        </Link>
+        <Link href="/purchases" passHref><Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" /> Back to Purchase Orders</Button></Link>
       </div>
     );
   }
@@ -86,12 +208,20 @@ export default function PurchaseOrderDetailPage() {
           <Link href={`/purchases/${purchaseOrder.id}/edit`} passHref>
             <Button variant="outline"><Edit className="mr-2 h-4 w-4" /> Edit</Button>
           </Link>
-          <Button variant="outline"><Printer className="mr-2 h-4 w-4" /> Print</Button>
-          {purchaseOrder.status === 'Ordered' || purchaseOrder.status === 'Partially Received' ? (
-            <Button onClick={handleReceiveItems}><Truck className="mr-2 h-4 w-4" /> Mark as Received</Button>
-          ) : purchaseOrder.status === 'Received' ? (
-            <Button variant="ghost" disabled className="text-green-600"><CheckCircle2 className="mr-2 h-4 w-4" /> Fully Received</Button>
-          ): null}
+          {/* <Button variant="outline"><Printer className="mr-2 h-4 w-4" /> Print</Button> */}
+           {(purchaseOrder.status === 'Ordered' || purchaseOrder.status === 'Partially Received') && (
+            <Button onClick={handleReceiveItems} disabled={isReceiving}>
+              {isReceiving ? <RefreshCw className="mr-2 h-4 w-4 animate-spin"/> : <Truck className="mr-2 h-4 w-4" />}
+              {isReceiving ? 'Processing...' : 'Mark as Received'}
+            </Button>
+          )}
+           <AlertDialog>
+            <AlertDialogTrigger asChild><Button variant="destructive"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button></AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This will permanently delete PO "{purchaseOrder.poNumber}". This action cannot be undone and will not adjust stock if items were already received.</AlertDialogDescription></AlertDialogHeader>
+              <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={handleDeletePurchaseOrder}>Delete</AlertDialogAction></AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </div>
 
@@ -190,3 +320,4 @@ export default function PurchaseOrderDetailPage() {
   );
 }
 
+    

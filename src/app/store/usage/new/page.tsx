@@ -6,17 +6,11 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import RecordUsageForm from '../RecordUsageForm';
-import type { RawMaterialUsageLog } from '@/types';
-import { mockRawMaterialUsageLogs } from '@/lib/mockData';
+// Mock data import removed
 
 export default function NewMaterialUsagePage() {
-  
-  const handleSaveNewUsage = (usageLog: RawMaterialUsageLog) => {
-    mockRawMaterialUsageLogs.push(usageLog);
-    console.log("New material usage recorded (mock):", usageLog);
-    // The RecordUsageForm will handle toast and redirection.
-  };
-
+  // The RecordUsageForm now handles its own submission.
+  // The onSave prop is no longer needed here.
   return (
     <div className="flex flex-col h-full">
       <header className="flex items-center gap-4 pb-4 mb-4 border-b">
@@ -31,7 +25,9 @@ export default function NewMaterialUsagePage() {
         </h1>
       </header>
       
-      <RecordUsageForm onSave={handleSaveNewUsage} />
+      <RecordUsageForm /> {/* onSave prop removed */}
     </div>
   );
 }
+
+    

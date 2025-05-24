@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -9,52 +10,83 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Upload } from 'lucide-react';
+import { ArrowLeft, Upload, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { RawMaterial, RawMaterialCategory, UnitOfMeasure, LedgerAccount } from '@/types';
 import { rawMaterialCategories, unitsOfMeasure } from '@/types';
-import { uploadFileToFirebase } from '@/lib/storageUtils';
+import { uploadFileToServer } from '@/lib/storageUtils'; // Use server upload
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
-import { mockLedgerAccounts } from '@/lib/mockData'; // Import mockLedgerAccounts
 
 interface RawMaterialFormProps {
   rawMaterial?: RawMaterial;
-  onSave: (material: RawMaterial) => void;
+  // onSave prop is no longer needed as form will handle submission directly
 }
 
-const NO_SUPPLIER_VALUE = "_NONE_"; // Define a constant for clarity
+const NO_SUPPLIER_VALUE = "_NONE_";
 
-export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialFormProps) {
+export default function RawMaterialForm({ rawMaterial: existingMaterial }: RawMaterialFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [formData, setFormData] = useState<Partial<RawMaterial>>({
-    name: rawMaterial?.name || '',
-    description: rawMaterial?.description || '',
-    category: rawMaterial?.category || rawMaterialCategories[0],
-    sku: rawMaterial?.sku || '',
-    unitOfMeasure: rawMaterial?.unitOfMeasure || unitsOfMeasure[0],
-    litres: rawMaterial?.litres || 0,
-    stock: rawMaterial?.stock || 0,
-    costPrice: rawMaterial?.costPrice || 0,
-    lowStockThreshold: rawMaterial?.lowStockThreshold || 10,
-    imageUrl: rawMaterial?.imageUrl || '',
-    supplierId: rawMaterial?.supplierId || undefined,
+    name: '',
+    description: '',
+    category: rawMaterialCategories[0],
+    sku: '',
+    unitOfMeasure: unitsOfMeasure[0],
+    litres: 0,
+    stock: 0,
+    costPrice: 0,
+    lowStockThreshold: 10,
+    imageUrl: '',
+    supplierId: undefined,
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetchingSuppliers, setIsFetchingSuppliers] = useState(true);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(rawMaterial?.imageUrl || null);
-
-  const supplierAccounts = useMemo(() => {
-    return mockLedgerAccounts.filter(acc => acc.accountType === 'Supplier');
-  }, []);
-
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [supplierAccounts, setSupplierAccounts] = useState<LedgerAccount[]>([]);
 
   useEffect(() => {
-    if (rawMaterial?.imageUrl && !selectedFile) {
-      setImagePreviewUrl(rawMaterial.imageUrl);
+    setIsFetchingSuppliers(true);
+    fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
+      .then(res => {
+        if (!res.ok) throw new Error(`Failed to fetch suppliers: ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        if (data.success && Array.isArray(data.data)) {
+          setSupplierAccounts(data.data.filter((acc: LedgerAccount) => acc.accountType === 'Supplier'));
+        } else {
+          toast({ title: "Error", description: "Could not load supplier accounts.", variant: "destructive" });
+        }
+      })
+      .catch(error => {
+        toast({ title: "Fetch Error", description: `Suppliers: ${error.message}`, variant: "destructive" });
+      })
+      .finally(() => setIsFetchingSuppliers(false));
+  }, [toast]);
+
+  useEffect(() => {
+    if (existingMaterial) {
+      setFormData({
+        name: existingMaterial.name || '',
+        description: existingMaterial.description || '',
+        category: existingMaterial.category || rawMaterialCategories[0],
+        sku: existingMaterial.sku || '',
+        unitOfMeasure: existingMaterial.unitOfMeasure || unitsOfMeasure[0],
+        litres: existingMaterial.litres || 0,
+        stock: existingMaterial.stock || 0,
+        costPrice: existingMaterial.costPrice || 0,
+        lowStockThreshold: existingMaterial.lowStockThreshold || 10,
+        imageUrl: existingMaterial.imageUrl || '',
+        supplierId: existingMaterial.supplierId || undefined,
+      });
+      if (existingMaterial.imageUrl) {
+        setImagePreviewUrl(existingMaterial.imageUrl);
+      }
     }
-  }, [rawMaterial, selectedFile]);
+  }, [existingMaterial]);
 
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -111,54 +143,125 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
 
     if (selectedFile) { 
       try {
-        imageUrlToSave = await uploadFileToFirebase(selectedFile, 'raw-materials-images');
-      } catch (error) {
+        imageUrlToSave = await uploadFileToServer(selectedFile, 'raw-materials-images');
+      } catch (error: any) {
         toast({
           title: "Image Upload Failed",
-          description: "Could not upload the image. Please try again.",
+          description: `Could not upload image: ${error.message}`,
           variant: "destructive",
         });
         setIsLoading(false);
         return;
       }
-    } else if (!imagePreviewUrl && rawMaterial?.imageUrl) {
-        imageUrlToSave = '';
+    } else if (!imagePreviewUrl && existingMaterial?.imageUrl) { // If preview was cleared and there was an existing image
+        imageUrlToSave = ''; // Explicitly set to empty to remove image
     }
 
 
-    const newOrUpdatedMaterial: RawMaterial = {
-      id: rawMaterial?.id || `raw_${Date.now()}`,
-      createdAt: rawMaterial?.createdAt || new Date(),
-      updatedAt: new Date(),
+    const materialPayload: any = {
       ...formData,
-      name: formData.name!,
-      category: formData.category!,
-      sku: formData.sku!,
-      unitOfMeasure: formData.unitOfMeasure!,
-      stock: formData.stock!,
-      costPrice: formData.costPrice!,
+      id: existingMaterial?.id, // Will be undefined for new materials
       imageUrl: imageUrlToSave,
-      supplierId: formData.supplierId, // Already handles undefined correctly
+      // Ensure numeric fields are numbers
+      stock: Number(formData.stock || 0),
+      costPrice: Number(formData.costPrice || 0),
+      lowStockThreshold: Number(formData.lowStockThreshold || 0),
+      litres: Number(formData.litres || 0),
+      // Ensure dates are in string format for PHP
+      createdAt: existingMaterial?.createdAt ? (new Date(existingMaterial.createdAt as any)).toISOString() : new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
-    
-    onSave(newOrUpdatedMaterial);
-    
-    toast({
-      title: rawMaterial ? "Raw Material Updated" : "Raw Material Added",
-      description: `"${newOrUpdatedMaterial.name}" has been successfully ${rawMaterial ? 'updated' : 'added to inventory'}.`,
-    });
-    router.push('/store');
-    setIsLoading(false);
+     if (!existingMaterial?.id) { 
+      delete materialPayload.id; // Remove id for new entries if PHP expects auto-increment or generates it
+    }
+
+
+    try {
+      const response = await fetch('https://sajfoods.net/busa-api/database/save_raw_material.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(materialPayload),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => "Failed to read error from server.");
+        throw new Error(`Server error: ${response.status} - ${errorText}`);
+      }
+      const result = await response.json();
+
+      if (result.success && result.id) {
+        toast({
+          title: existingMaterial ? "Raw Material Updated" : "Raw Material Added",
+          description: `"${materialPayload.name}" has been successfully ${existingMaterial ? 'updated' : 'added'}.`,
+        });
+        router.push('/store'); 
+        // router.push(`/store/${result.id}`); // Or redirect to detail page
+      } else {
+        throw new Error(result.message || "Failed to save raw material. No ID returned.");
+      }
+    } catch (error: any) {
+      toast({ title: "Save Failed", description: error.message, variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
   };
+  /*
+  PHP SCRIPT: save_raw_material.php
+  <?php
+  // header("Access-Control-Allow-Origin: *"); ... (all CORS headers) ...
+  // header("Content-Type: application/json");
+  // ... (database connection $conn) ...
+  // $data = json_decode(file_get_contents("php://input"));
+  // ... (input validation: name, sku, category, unitOfMeasure, stock, costPrice are crucial) ...
+
+  // $id = $data->id ?? "raw_" . uniqid("", true); // Use client ID if updating, else generate
+  // $name = $data->name;
+  // $description = $data->description ?? null;
+  // $category = $data->category;
+  // $sku = $data->sku;
+  // $unitOfMeasure = $data->unitOfMeasure;
+  // $litres = isset($data->litres) ? (float)$data->litres : null;
+  // $stock = (float)$data->stock; // Make sure this is decimal in DB if needed
+  // $costPrice = (float)$data->costPrice;
+  // $lowStockThreshold = isset($data->lowStockThreshold) ? (float)$data->lowStockThreshold : null;
+  // $imageUrl = $data->imageUrl ?? null;
+  // $supplierId = $data->supplierId ?? null;
+  // if ($supplierId === "_NONE_") $supplierId = null;
+
+  // $currentTime = date("Y-m-d H:i:s");
+
+  // if (isset($data->id) && !empty($data->id)) { // Update
+  //     $updatedAt = $data->updatedAt ?? $currentTime;
+  //     $stmt = $conn->prepare("UPDATE raw_materials SET name=?, description=?, category=?, sku=?, unitOfMeasure=?, litres=?, stock=?, costPrice=?, lowStockThreshold=?, imageUrl=?, supplierId=?, updatedAt=? WHERE id=?");
+  //     // Bind types: s,s,s,s,s, d,d,d,d, s,s,s, s (13 for set + 1 for where id)
+  //     $stmt->bind_param("sssssddddisss", $name, $description, $category, $sku, $unitOfMeasure, $litres, $stock, $costPrice, $lowStockThreshold, $imageUrl, $supplierId, $updatedAt, $id);
+  // } else { // Insert
+  //     $createdAt = $data->createdAt ?? $currentTime;
+  //     $updatedAt = $createdAt;
+  //     $stmt = $conn->prepare("INSERT INTO raw_materials (id, name, description, category, sku, unitOfMeasure, litres, stock, costPrice, lowStockThreshold, imageUrl, supplierId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  //     // Bind types: s,s,s,s,s,s, d,d,d,d, s,s,s,s (14 params)
+  //     $stmt->bind_param("ssssssddddisss", $id, $name, $description, $category, $sku, $unitOfMeasure, $litres, $stock, $costPrice, $lowStockThreshold, $imageUrl, $supplierId, $createdAt, $updatedAt);
+  // }
+  //
+  // if ($stmt->execute()) {
+  //     echo json_encode(["success" => true, "message" => "Raw Material saved.", "id" => $id]);
+  // } else {
+  //     error_log("Raw Material save failed: " . $stmt->error);
+  //     echo json_encode(["success" => false, "message" => "Database error: " . $stmt->error]);
+  // }
+  // $stmt->close();
+  // $conn->close();
+  ?>
+  */
 
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="grid auto-rows-max gap-4 lg:col-span-2">
         <Card>
           <CardHeader>
-            <CardTitle>{rawMaterial ? 'Edit Raw Material' : 'Add New Raw Material'}</CardTitle>
+            <CardTitle>{existingMaterial ? 'Edit Raw Material/Store Item' : 'Add New Raw Material/Store Item'}</CardTitle>
             <CardDescription>
-              {rawMaterial ? `Editing ${rawMaterial.name}` : 'Fill in the information for the new raw material/store item.'}
+              {existingMaterial ? `Editing ${existingMaterial.name}` : 'Fill in the information for the new item.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-6">
@@ -212,7 +315,7 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="grid gap-3">
-                <Label htmlFor="stock">Stock Quantity <span className="text-destructive">*</span></Label>
+                <Label htmlFor="stock">Initial Stock Quantity <span className="text-destructive">*</span></Label>
                 <Input id="stock" name="stock" type="number" value={formData.stock} onChange={handleInputChange} required />
               </div>
               <div className="grid gap-3">
@@ -223,9 +326,9 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
 
             <div className="grid gap-3">
               <Label htmlFor="supplierId">Supplier (Optional)</Label>
-              <Select name="supplierId" onValueChange={handleSupplierChange} value={formData.supplierId || ''}>
+              <Select name="supplierId" onValueChange={handleSupplierChange} value={formData.supplierId || NO_SUPPLIER_VALUE} disabled={isFetchingSuppliers}>
                 <SelectTrigger id="supplierId">
-                  <SelectValue placeholder="Select supplier" />
+                  <SelectValue placeholder={isFetchingSuppliers ? "Loading suppliers..." : "Select supplier (optional)"} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NO_SUPPLIER_VALUE}>None</SelectItem>
@@ -245,13 +348,13 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
         <Card className="overflow-hidden">
           <CardHeader>
             <CardTitle>Item Image</CardTitle>
-            <CardDescription>Upload an image for the raw material.</CardDescription>
+            <CardDescription>Upload an image for the raw material/store item.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid gap-4">
               <div className="relative aspect-square w-full max-w-[200px] mx-auto rounded-md border border-dashed bg-muted/20 overflow-hidden flex items-center justify-center">
                 {imagePreviewUrl ? (
-                  <Image src={imagePreviewUrl} alt="New image preview" layout="fill" objectFit="cover" data-ai-hint="item image" />
+                  <Image src={imagePreviewUrl} alt="New image preview" layout="fill" objectFit="cover" data-ai-hint="item image store" />
                 ) : (
                   <div className="text-center p-4">
                     <Upload className="mx-auto h-10 w-10 text-muted-foreground" />
@@ -290,12 +393,14 @@ export default function RawMaterialForm({ rawMaterial, onSave }: RawMaterialForm
 
       <div className="flex items-center justify-end gap-2 lg:col-span-3">
         <Link href="/store" passHref>
-          <Button type="button" variant="outline" disabled={isLoading}>Cancel</Button>
+          <Button type="button" variant="outline" disabled={isLoading || isFetchingSuppliers}>Cancel</Button>
         </Link>
-        <Button type="submit" disabled={isLoading}>
-          {isLoading ? (rawMaterial ? 'Saving...' : 'Adding...') : (rawMaterial ? 'Save Changes' : 'Add Raw Material')}
+        <Button type="submit" disabled={isLoading || isFetchingSuppliers}>
+          {isLoading ? (existingMaterial ? 'Saving...' : 'Adding...') : (existingMaterial ? 'Save Changes' : 'Add Item to Store')}
         </Button>
       </div>
     </form>
   );
 }
+
+    
