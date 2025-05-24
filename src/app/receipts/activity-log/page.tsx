@@ -1,16 +1,15 @@
 
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-// Input and Label are not used for search in this version
+import { Label } from '@/components/ui/label'; // Added import for Label
 import type { Receipt, ReceiptPaymentMethod } from '@/types';
-// mockReceipts, mockLedgerAccounts removed
-import { format, startOfDay, endOfDay, isValid } from 'date-fns';
+import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
 import { Download, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
@@ -26,17 +25,47 @@ export default function ReceiptActivityLogPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { toast } = useToast();
 
-  const fetchReceiptsForLog = async () => {
+  const fetchReceiptsForLog = useCallback(async () => {
+    console.log("[ReceiptLog Fetch] Starting fetch...");
     setIsLoading(true);
     try {
       const response = await fetch('https://sajfoods.net/busa-api/database/get_receipts.php');
       if (!response.ok) {
-        const errorText = await response.text();
+        const errorText = await response.text().catch(() => "Failed to read error text.");
         throw new Error(`HTTP error! status: ${response.status} - ${errorText}`);
       }
       const data = await response.json();
+      console.log("[ReceiptLog Fetch] Raw API data:", data);
+
       if (data.success && Array.isArray(data.data)) {
-        setAllReceipts(data.data.map((r: any) => ({ ...r, receiptDate: new Date(r.receiptDate), createdAt: new Date(r.createdAt) })));
+        const parsedReceipts = data.data.map((r: any) => {
+          let receiptDate = null;
+          let createdAt = null;
+
+          if (r.receiptDate) {
+            const parsed = r.receiptDate.includes(" ") ? parseISO(r.receiptDate.replace(" ", "T")) : parseISO(r.receiptDate);
+            if (isValid(parsed)) receiptDate = parsed;
+            else console.warn(`[ReceiptLog Parse] Invalid receiptDate for ${r.id}:`, r.receiptDate);
+          } else {
+            console.warn(`[ReceiptLog Parse] Missing receiptDate for ${r.id}`);
+          }
+          
+          if (r.createdAt) {
+            const parsed = r.createdAt.includes(" ") ? parseISO(r.createdAt.replace(" ", "T")) : parseISO(r.createdAt);
+            if (isValid(parsed)) createdAt = parsed;
+            else console.warn(`[ReceiptLog Parse] Invalid createdAt for ${r.id}:`, r.createdAt);
+          } else {
+             console.warn(`[ReceiptLog Parse] Missing createdAt for ${r.id}`);
+          }
+
+          return { 
+            ...r, 
+            receiptDate: receiptDate, // Can be null
+            createdAt: createdAt // Can be null
+          };
+        });
+        setAllReceipts(parsedReceipts);
+        console.log("[ReceiptLog Fetch] Parsed receipts count:", parsedReceipts.length);
       } else {
         toast({ title: "Error", description: data.message || "Failed to fetch receipts log: Unexpected data format.", variant: "destructive" });
         setAllReceipts([]);
@@ -48,23 +77,24 @@ export default function ReceiptActivityLogPage() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  };
+  }, [toast]);
   
   useEffect(() => {
     fetchReceiptsForLog();
-  }, [toast]); // Added toast to dependency array
+  }, [fetchReceiptsForLog]);
 
   useEffect(() => {
+    console.log("[ReceiptLog Filter] Applying filters. Current allReceipts count:", allReceipts.length);
     let receipts = [...allReceipts];
 
     if (fromDate && isValid(fromDate)) {
       const startDate = startOfDay(fromDate);
-      receipts = receipts.filter(r => new Date(r.receiptDate) >= startDate);
+      receipts = receipts.filter(r => r.receiptDate && new Date(r.receiptDate) >= startDate);
     }
 
     if (toDate && isValid(toDate)) {
       const endDate = endOfDay(toDate);
-      receipts = receipts.filter(r => new Date(r.receiptDate) <= endDate);
+      receipts = receipts.filter(r => r.receiptDate && new Date(r.receiptDate) <= endDate);
     }
 
     if (paymentMethodFilter === 'Cash') {
@@ -74,13 +104,18 @@ export default function ReceiptActivityLogPage() {
       receipts = receipts.filter(r => bankPaymentMethods.includes(r.paymentMethod));
     }
     
-    receipts.sort((a, b) => new Date(b.receiptDate).getTime() - new Date(a.receiptDate).getTime());
+    receipts.sort((a, b) => {
+        const dateA = a.receiptDate ? new Date(a.receiptDate).getTime() : 0;
+        const dateB = b.receiptDate ? new Date(b.receiptDate).getTime() : 0;
+        return dateB - dateA;
+    });
     setFilteredReceipts(receipts);
+    console.log("[ReceiptLog Filter] Filtered receipts count:", receipts.length);
   }, [allReceipts, fromDate, toDate, paymentMethodFilter]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
-    fetchReceiptsForLog();
+    fetchReceiptsForLog(); // fetchReceiptsForLog now sets isLoading to false
     toast({ title: "Refreshed", description: "Receipt log updated." });
   };
 
@@ -104,6 +139,13 @@ export default function ReceiptActivityLogPage() {
       .filter(r => bankPaymentMethods.includes(r.paymentMethod))
       .reduce((sum, receipt) => sum + receipt.amountReceived, 0);
   }, [filteredReceipts]);
+
+  const formatDateSafe = (dateInput: Date | null | undefined) => {
+    if (!dateInput || !isValid(new Date(dateInput))) {
+      return "N/A";
+    }
+    return format(new Date(dateInput), 'PP');
+  };
 
   if (isLoading && !isRefreshing) {
     return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2" /> Loading receipt activity...</div>;
@@ -199,7 +241,7 @@ export default function ReceiptActivityLogPage() {
                 filteredReceipts.map((receipt) => (
                   <TableRow key={receipt.id}>
                     <TableCell className="font-medium">{receipt.receiptNumber}</TableCell>
-                    <TableCell>{receipt.receiptDate ? format(new Date(receipt.receiptDate), 'PP') : 'N/A'}</TableCell>
+                    <TableCell>{formatDateSafe(receipt.receiptDate)}</TableCell>
                     <TableCell>{receipt.ledgerAccountName || 'N/A'}</TableCell>
                     <TableCell>{receipt.paymentMethod}</TableCell>
                     <TableCell>{receipt.bankName || '-'}</TableCell>
@@ -227,4 +269,6 @@ export default function ReceiptActivityLogPage() {
   );
 }
     
+    
+
     
