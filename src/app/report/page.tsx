@@ -4,7 +4,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Download, FileText as ReportIcon } from "lucide-react";
-// Link component is not used here, but good to keep if needed
 
 export default function ApplicationReportPage() {
   const handlePrint = () => {
@@ -13,7 +12,7 @@ export default function ApplicationReportPage() {
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
-      <header className="flex items-center justify-between pb-4 mb-4 border-b">
+      <header className="flex items-center justify-between pb-4 mb-4 border-b print:hidden">
         <h1 className="text-3xl font-semibold tracking-tight flex items-center">
           <ReportIcon className="mr-3 h-7 w-7" />
           Application Report
@@ -26,7 +25,7 @@ export default function ApplicationReportPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-2xl">SAJ Foods Database Application Report</CardTitle>
+          <CardTitle className="text-2xl text-center">SAJ Foods Database Application Report</CardTitle>
         </CardHeader>
         <CardContent className="prose prose-sm sm:prose lg:prose-lg xl:prose-xl max-w-none dark:prose-invert">
           <section className="mb-6">
@@ -60,7 +59,19 @@ export default function ApplicationReportPage() {
           <section className="mb-6">
             <h2 className="text-xl font-semibold mt-4 mb-2">4. About the Developers (SageNet International)</h2>
             <p>
-              This application, the SAJ Foods Database, is developed and maintained by <strong>SageNet International</strong>, a technology solutions provider based in Abuja, Nigeria. SageNet International specializes in creating custom software solutions to meet the unique requirements of businesses, leveraging modern technologies to deliver efficient and scalable applications.
+              This application, the SAJ Foods Database, is developed and maintained by <strong>SageNet International</strong>, a technology solutions provider based in Abuja, Nigeria. SageNet International is dedicated to empowering businesses through innovative and tailored technology services. Their expertise spans a wide range of tech solutions, including:
+            </p>
+            <ul className="list-disc pl-6 space-y-1">
+              <li><strong>Custom Software Development:</strong> Designing and building bespoke software applications (web, desktop, and enterprise) to meet specific client needs and streamline complex business processes.</li>
+              <li><strong>Web Application Development:</strong> Creating modern, responsive, and scalable web applications using cutting-edge frameworks and technologies, focusing on user experience and robust functionality.</li>
+              <li><strong>Mobile Application Development:</strong> Developing native and cross-platform mobile apps for iOS and Android to extend business reach and enhance customer engagement.</li>
+              <li><strong>Cloud Solutions &amp; Services:</strong> Assisting businesses with cloud migration, infrastructure setup (IaaS, PaaS, SaaS), and management on platforms like AWS, Azure, and Google Cloud to improve scalability, reliability, and cost-efficiency.</li>
+              <li><strong>Data Analytics & Business Intelligence:</strong> Helping organizations harness the power of their data through advanced analytics, data visualization, and BI tools to drive insights and informed decision-making.</li>
+              <li><strong>IT Consulting &amp; Strategy:</strong> Providing expert advice and strategic planning to help businesses leverage technology effectively, optimize IT infrastructure, and achieve their digital transformation goals.</li>
+              <li><strong>Cybersecurity Solutions:</strong> Offering services to protect business assets from cyber threats, including security assessments, network security, and data protection strategies.</li>
+            </ul>
+            <p>
+              SageNet International prides itself on understanding the unique challenges faced by businesses and leveraging modern technologies to deliver efficient, scalable, and impactful solutions.
             </p>
           </section>
 
@@ -113,7 +124,7 @@ export default function ApplicationReportPage() {
             </ul>
             <h3 className="text-lg font-medium mt-3 mb-1">Database:</h3>
             <ul className="list-disc pl-6 space-y-1">
-              <li>MySQL (as per provided schemas and PHP scripts).</li>
+             <li>MySQL (as per provided schemas and PHP scripts).</li>
             </ul>
           </section>
 
