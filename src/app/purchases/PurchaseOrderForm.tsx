@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from '@/components/ui/card';
@@ -13,31 +13,34 @@ import { DatePickerComponent } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { PurchaseOrder, PurchaseItem, RawMaterial, LedgerAccount, UnitOfMeasure } from '@/types';
-import { purchaseOrderStatuses } from '@/types';
-// Mock data imports removed
+import type { PurchaseOrder, PurchaseItem, LedgerAccount, UnitOfMeasure, RawMaterialCategory } from '@/types';
+import { purchaseOrderStatuses, rawMaterialCategories, unitsOfMeasure as allUnitsOfMeasure } from '@/types'; // Added rawMaterialCategories
 
 interface PurchaseOrderFormProps {
   purchaseOrder?: PurchaseOrder;
-  // onSave prop removed
 }
 
-const newEmptyPurchaseItem = (): Omit<PurchaseItem, 'productName' | 'unitCost' | 'totalCost'> & { productId: string } => ({
-  productId: '', 
+// Updated newEmptyPurchaseItem to reflect typed fields
+const newEmptyPurchaseItem = (): Partial<PurchaseItem> & { typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure } => ({
+  typedProductName: '', // For user input of product name
+  category: rawMaterialCategories[0], // Default category
   quantity: 1,
+  unitCost: 0,
+  totalCost: 0,
+  unitOfMeasure: allUnitsOfMeasure[0], // Default unit
 });
+
 
 export default function PurchaseOrderForm({ purchaseOrder: existingPO }: PurchaseOrderFormProps) {
   const router = useRouter();
   const { toast } = useToast();
 
   const [fetchedSuppliers, setFetchedSuppliers] = useState<LedgerAccount[]>([]);
-  const [fetchedRawMaterials, setFetchedRawMaterials] = useState<RawMaterial[]>([]);
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(true);
-  const [isLoadingMaterials, setIsLoadingMaterials] = useState(true);
+  // Removed fetchedRawMaterials and isLoadingMaterials
 
   const [poNumber, setPoNumber] = useState(existingPO?.poNumber || `PO-${new Date().getFullYear()}-${String(Math.floor(Math.random()*9000)+1000).padStart(4, '0')}`);
-  const [selectedSupplierId, setSelectedSupplierId] = useState<string | undefined>(existingPO?.supplier.id);
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string | undefined>(existingPO?.supplier?.id); // Ensure existingPO.supplier.id is accessed safely
   const [selectedSupplier, setSelectedSupplier] = useState<LedgerAccount | null>(null);
   
   const [orderDate, setOrderDate] = useState<Date | undefined>(existingPO ? new Date(existingPO.orderDate) : new Date());
@@ -45,8 +48,17 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
     existingPO?.expectedDeliveryDate ? new Date(existingPO.expectedDeliveryDate) : undefined
   );
   
-  const [items, setItems] = useState<Array<Partial<PurchaseItem> & { productId: string }>>(
-    existingPO?.items.map(item => ({ ...item, productId: item.productId, unitOfMeasure: item.unitOfMeasure as UnitOfMeasure | undefined })) || [newEmptyPurchaseItem()]
+  // Updated items state structure
+  const [items, setItems] = useState<Array<Partial<PurchaseItem> & { typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure }>>(
+    existingPO?.items.map(item => ({
+        typedProductName: item.productName, // Use productName for existing items
+        category: item.category || rawMaterialCategories[0],
+        quantity: item.quantity,
+        unitCost: item.unitCost,
+        totalCost: item.totalCost,
+        unitOfMeasure: item.unitOfMeasure || allUnitsOfMeasure[0],
+        productId: item.productId // Retain productId if it exists from backend
+    })) || [newEmptyPurchaseItem()]
   );
   
   const [status, setStatus] = useState<PurchaseOrder['status']>(existingPO?.status || 'Draft');
@@ -58,40 +70,20 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
 
   useEffect(() => {
     setIsLoadingSuppliers(true);
-    fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php') // Assuming type filter can be added if needed
+    fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
       .then(res => {
-        if (!res.ok) throw new Error(`Failed to fetch suppliers: ${res.status}`);
+        if (!res.ok) throw new Error(`Failed to fetch suppliers: ${res.status} ${res.statusText}`);
         return res.json();
       })
       .then(data => {
         if (data.success && Array.isArray(data.data)) {
           setFetchedSuppliers(data.data.filter((acc: LedgerAccount) => acc.accountType === 'Supplier'));
         } else {
-          toast({ title: "Error", description: "Could not load supplier accounts.", variant: "destructive" });
+          toast({ title: "Error", description: data.message || "Could not load supplier accounts.", variant: "destructive" });
         }
       })
       .catch(error => toast({ title: "Fetch Error", description: `Suppliers: ${error.message}`, variant: "destructive" }))
       .finally(() => setIsLoadingSuppliers(false));
-
-    setIsLoadingMaterials(true);
-    fetch('https://sajfoods.net/busa-api/database/get_raw_materials.php')
-      .then(res => {
-        if (!res.ok) throw new Error(`Failed to fetch raw materials: ${res.status}`);
-        return res.json();
-      })
-      .then(data => {
-        if (data.success && Array.isArray(data.data)) {
-          setFetchedRawMaterials(data.data);
-        } else {
-          toast({ title: "Error", description: data.message || "Could not load raw materials.", variant: "destructive" });
-          setFetchedRawMaterials([]);
-        }
-      })
-      .catch(error => {
-        toast({ title: "Fetch Error", description: `Raw Materials: ${error.message}`, variant: "destructive" });
-        setFetchedRawMaterials([]);
-      })
-      .finally(() => setIsLoadingMaterials(false));
   }, [toast]);
 
   useEffect(() => {
@@ -103,32 +95,26 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
     }
   }, [selectedSupplierId, fetchedSuppliers]);
 
-  const handleItemChange = (index: number, field: keyof PurchaseItem | 'productId', value: string | number) => {
+  // Updated handleItemChange for typed inputs
+  const handleItemChange = (
+    index: number,
+    field: keyof (Partial<PurchaseItem> & { typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure }),
+    value: string | number | RawMaterialCategory | UnitOfMeasure
+  ) => {
     const updatedItems = [...items];
     const currentItem = { ...updatedItems[index] };
 
-    if (field === 'productId') {
-      currentItem.productId = value as string; 
-      const rawMaterial = fetchedRawMaterials.find(p => p.id === currentItem.productId); 
-      if (rawMaterial) {
-        currentItem.productName = rawMaterial.name;
-        currentItem.unitCost = rawMaterial.costPrice || 0; 
-        currentItem.unitOfMeasure = rawMaterial.unitOfMeasure;
-      } else {
-         currentItem.productName = '';
-         currentItem.unitCost = 0;
-         currentItem.unitOfMeasure = undefined;
-      }
-    } else if (field === 'quantity') {
-      currentItem.quantity = Number(value) || 0;
-    } else if (field === 'unitCost') {
-      currentItem.unitCost = Number(value) || 0;
+    if (field === 'typedProductName' || field === 'category' || field === 'unitOfMeasure') {
+        (currentItem as any)[field] = value as string;
+    } else if (field === 'quantity' || field === 'unitCost') {
+        (currentItem as any)[field] = Number(value) || 0;
     }
     
     currentItem.totalCost = (currentItem.unitCost || 0) * (currentItem.quantity || 0);
     updatedItems[index] = currentItem;
     setItems(updatedItems);
   };
+
 
   const addItem = () => {
     setItems([...items, newEmptyPurchaseItem()]);
@@ -150,38 +136,39 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
     e.preventDefault();
     setIsSubmitting(true);
 
-    if (!selectedSupplier || !orderDate || !status || items.some(item => !item.productId || item.quantity === undefined || item.quantity <= 0)) {
+    if (!selectedSupplier || !orderDate || !status || items.some(item => !item.typedProductName || item.quantity === undefined || item.quantity <= 0 || item.unitCost === undefined )) {
       toast({
         title: "Missing Information",
-        description: "Please select a supplier, set order date, status, and ensure all items have a material and quantity.",
+        description: "Please select a supplier, set order date, status, and ensure all items have a name, quantity and unit cost.",
         variant: "destructive",
       });
       setIsSubmitting(false);
       return;
     }
 
+    // Construct finalItems based on typed inputs
     const finalItems: PurchaseItem[] = items.map(item => {
-      const rawMaterial = fetchedRawMaterials.find(p => p.id === item.productId); 
-      if (!rawMaterial) throw new Error("Invalid raw material in items."); // Should not happen if UI is correct
-      const unitCost = item.unitCost || rawMaterial.costPrice || 0;
+      const unitCost = item.unitCost || 0;
+      const quantity = item.quantity || 0;
       return {
-        productId: item.productId!,
-        productName: rawMaterial.name,
-        quantity: item.quantity!,
+        // productId will be handled by backend (lookup or new if it doesn't exist)
+        productName: item.typedProductName!, // We've validated this is present
+        category: item.category, // Send the selected category
+        quantity: quantity,
         unitCost: unitCost,
-        totalCost: unitCost * item.quantity!,
-        unitOfMeasure: rawMaterial.unitOfMeasure as UnitOfMeasure,
+        totalCost: unitCost * quantity,
+        unitOfMeasure: item.unitOfMeasure as UnitOfMeasure,
       };
     });
 
     const poPayload: any = {
       id: existingPO?.id,
       poNumber,
-      orderDate: orderDate.toISOString().split('T')[0], // Format as YYYY-MM-DD
+      orderDate: orderDate.toISOString().split('T')[0],
       expectedDeliveryDate: expectedDeliveryDate ? expectedDeliveryDate.toISOString().split('T')[0] : null,
       supplierId: selectedSupplier.id,
-      supplierName: selectedSupplier.name, // Denormalize for easier display later
-      items: finalItems,
+      supplierName: selectedSupplier.name,
+      items: finalItems, // Use the items with typed names and categories
       subTotal,
       shippingCost: Number(shippingCost) || 0,
       otherCharges: Number(otherCharges) || 0,
@@ -222,53 +209,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
       setIsSubmitting(false);
     }
   };
-  /*
-  PHP SCRIPT: save_purchase_order.php
-  <?php
-  // ... (CORS headers, DB connection $conn) ...
-  // $data = json_decode(file_get_contents("php://input"));
-  // ... (input validation for orderDate, supplierId, items array etc.) ...
 
-  // $conn->begin_transaction();
-  // try {
-  //   $poId = $data->id ?? "po_" . uniqid("", true);
-  //   $isExistingPO = isset($data->id) && !empty($data->id);
-  //   $currentTime = date("Y-m-d H:i:s");
-
-  //   if ($isExistingPO) {
-  //       $stmtPO = $conn->prepare("UPDATE purchase_orders SET poNumber=?, orderDate=?, expectedDeliveryDate=?, supplierId=?, supplierName=?, subTotal=?, shippingCost=?, otherCharges=?, totalCost=?, status=?, notes=?, updatedAt=? WHERE id=?");
-  //       $stmtPO->bind_param("sssssddddssss", $data->poNumber, $data->orderDate, $data->expectedDeliveryDate, $data->supplierId, $data->supplierName, $data->subTotal, $data->shippingCost, $data->otherCharges, $data->totalCost, $data->status, $data->notes, ($data->updatedAt ?? $currentTime), $poId);
-  //   } else {
-  //       $stmtPO = $conn->prepare("INSERT INTO purchase_orders (id, poNumber, orderDate, expectedDeliveryDate, supplierId, supplierName, subTotal, shippingCost, otherCharges, totalCost, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  //       $stmtPO->bind_param("ssssssddddssss", $poId, $data->poNumber, $data->orderDate, $data->expectedDeliveryDate, $data->supplierId, $data->supplierName, $data->subTotal, $data->shippingCost, $data->otherCharges, $data->totalCost, $data->status, $data->notes, ($data->createdAt ?? $currentTime), ($data->updatedAt ?? $currentTime));
-  //   }
-  //   if (!$stmtPO->execute()) throw new Exception("PO save failed: " . $stmtPO->error);
-  //   $stmtPO->close();
-
-  //   // Handle items: Delete old items if updating, then insert new ones
-  //   if ($isExistingPO) {
-  //       $stmtDelItems = $conn->prepare("DELETE FROM purchase_items WHERE purchaseOrderId = ?");
-  //       $stmtDelItems->bind_param("s", $poId);
-  //       $stmtDelItems->execute();
-  //       $stmtDelItems->close();
-  //   }
-  //   $stmtItem = $conn->prepare("INSERT INTO purchase_items (purchaseOrderId, productId, productName, quantity, unitCost, totalCost, unitOfMeasure) VALUES (?, ?, ?, ?, ?, ?, ?)");
-  //   foreach ($data->items as $item) {
-  //       $stmtItem->bind_param("sssddds", $poId, $item->productId, $item->productName, $item->quantity, $item->unitCost, $item->totalCost, $item->unitOfMeasure);
-  //       if (!$stmtItem->execute()) throw new Exception("PO item save failed: " . $stmtItem->error);
-  //   }
-  //   $stmtItem->close();
-  //
-  //   $conn->commit();
-  //   echo json_encode(["success" => true, "message" => "Purchase Order saved.", "id" => $poId]);
-  // } catch (Exception $e) {
-  //   $conn->rollback();
-  //   error_log("Save PO Failed: " . $e->getMessage());
-  //   echo json_encode(["success" => false, "message" => $e->getMessage()]);
-  // }
-  // $conn->close();
-  ?>
-  */
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
@@ -285,7 +226,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
               <Label htmlFor="supplier">Supplier (Ledger Account) <span className="text-destructive">*</span></Label>
               <Select onValueChange={setSelectedSupplierId} value={selectedSupplierId} required disabled={isLoadingSuppliers}>
                 <SelectTrigger id="supplier">
-                  <SelectValue placeholder={isLoadingSuppliers ? "Loading suppliers..." : "Select supplier account"} />
+                  <SelectValue placeholder={isLoadingSuppliers ? <span className="flex items-center gap-2"><RefreshCw className="h-4 w-4 animate-spin" />Loading...</span> : "Select supplier account"} />
                 </SelectTrigger>
                 <SelectContent>
                   {fetchedSuppliers.map(acc => (
@@ -336,7 +277,8 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[35%]">Item</TableHead>
+                <TableHead className="w-[30%]">Item Name</TableHead>
+                <TableHead className="w-[20%]">Category</TableHead>
                 <TableHead>Quantity</TableHead>
                 <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Unit Cost (NGN)</TableHead>
@@ -348,21 +290,25 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
               {items.map((item, index) => (
                 <TableRow key={index}>
                   <TableCell>
+                    <Input
+                      type="text"
+                      placeholder="Type item name..."
+                      value={item.typedProductName}
+                      onChange={(e) => handleItemChange(index, 'typedProductName', e.target.value)}
+                      required
+                    />
+                  </TableCell>
+                  <TableCell>
                     <Select
-                      value={item.productId} 
-                      onValueChange={(value) => handleItemChange(index, 'productId', value)}
-                      disabled={isLoadingMaterials}
+                        value={item.category}
+                        onValueChange={(value) => handleItemChange(index, 'category', value as RawMaterialCategory)}
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder={isLoadingMaterials ? "Loading items..." : "Select item"} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {fetchedRawMaterials.map(material => ( 
-                          <SelectItem key={material.id} value={material.id}>
-                            {material.name} ({material.unitOfMeasure}{material.unitOfMeasure === 'Litres' && material.litres ? ` - ${material.litres}L` : ''}) - Cost: {formatCurrency(material.costPrice || 0)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
+                        <SelectTrigger><SelectValue placeholder="Select category"/></SelectTrigger>
+                        <SelectContent>
+                            {rawMaterialCategories.map(cat => (
+                                <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                            ))}
+                        </SelectContent>
                     </Select>
                   </TableCell>
                   <TableCell>
@@ -372,10 +318,22 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
                       onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
                       min="0.01"
                       step="any"
-                      disabled={!item.productId}
+                      required
                     />
                   </TableCell>
-                  <TableCell>{item.unitOfMeasure || 'N/A'}</TableCell>
+                  <TableCell>
+                     <Select
+                        value={item.unitOfMeasure}
+                        onValueChange={(value) => handleItemChange(index, 'unitOfMeasure', value as UnitOfMeasure)}
+                     >
+                        <SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger>
+                        <SelectContent>
+                            {allUnitsOfMeasure.map(unit => (
+                                <SelectItem key={unit} value={unit}>{unit}</SelectItem>
+                            ))}
+                        </SelectContent>
+                     </Select>
+                  </TableCell>
                    <TableCell>
                     <Input
                         type="number"
@@ -384,12 +342,12 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
                         min="0"
                         step="0.01"
                         className="text-right"
-                        disabled={!item.productId}
+                        required
                     />
                   </TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalCost || 0)}</TableCell>
                   <TableCell>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1 && !item.productId}>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1 && !item.typedProductName}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </TableCell>
@@ -397,7 +355,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
               ))}
             </TableBody>
           </Table>
-          <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4" disabled={isLoadingMaterials}>
+          <Button type="button" variant="outline" size="sm" onClick={addItem} className="mt-4">
             <PlusCircle className="mr-2 h-4 w-4" /> Add Item
           </Button>
         </CardContent>
@@ -454,7 +412,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
         <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isSubmitting || isLoadingSuppliers || isLoadingMaterials || !selectedSupplier || items.some(item => !item.productId)}>
+        <Button type="submit" disabled={isSubmitting || isLoadingSuppliers || !selectedSupplier || items.some(item => !item.typedProductName)}>
           {isSubmitting ? (existingPO ? 'Updating...' : 'Creating...') : (existingPO ? 'Save Changes' : 'Create Purchase Order')}
         </Button>
       </div>
