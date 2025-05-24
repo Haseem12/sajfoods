@@ -13,12 +13,13 @@ import { useToast } from '@/hooks/use-toast';
 import type { Receipt, LedgerAccount, ReceiptPaymentMethod, BankName } from '@/types';
 import { receiptPaymentMethods, bankNames } from '@/types';
 import { DatePickerComponent } from "@/components/ui/date-picker";
-import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils'; 
+// getLedgerAccountOutstandingBalance removed as we will fetch live data
 import { format } from 'date-fns';
+import { RefreshCw } from 'lucide-react';
 
 interface ReceiptFormProps {
   receipt?: Receipt;
-  onSaveSuccess?: (receiptId: string) => void; 
+  onSaveSuccess?: (receiptId: string) => void;
 }
 
 export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }: ReceiptFormProps) {
@@ -42,11 +43,13 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
   const [selectedBankName, setSelectedBankName] = useState<BankName | undefined>(existingReceipt?.bankName);
   const [referenceNumber, setReferenceNumber] = useState(existingReceipt?.referenceNumber || '');
   const [notes, setNotes] = useState(existingReceipt?.notes || '');
-  const [isLoading, setIsLoading] = useState(false);
-  
+  const [isSubmitting, setIsSubmitting] = useState(false); // Renamed from isLoading to avoid confusion
+
   const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
   const [creditLimit, setCreditLimit] = useState<number | null>(null);
   const [selectedAccountName, setSelectedAccountName] = useState<string | null>(null);
+  const [isLoadingBalance, setIsLoadingBalance] = useState(false);
+
 
   useEffect(() => {
     setIsLoadingLedgers(true);
@@ -66,13 +69,11 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
         return res.json();
       })
       .then(data => {
-        console.log("Fetched Ledger Accounts API Response (ReceiptForm):", data);
         if (data.success && Array.isArray(data.data)) {
           const validAccounts = data.data.filter((acc: any) => {
             if (acc && acc.id && typeof acc.id === 'string' && acc.id.trim() !== '') {
               return true;
             }
-            console.warn("ReceiptForm: Filtering out ledger account with invalid ID during fetch:", acc);
             return false;
           });
           setFetchedLedgerAccounts(validAccounts);
@@ -93,50 +94,84 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
   }, [toast]);
 
   useEffect(() => {
-    if (selectedLedgerAccountId && fetchedLedgerAccounts.length > 0) {
+    if (selectedLedgerAccountId) {
       const account = fetchedLedgerAccounts.find(acc => acc.id === selectedLedgerAccountId);
-      if (account) {
-        setSelectedAccountName(account.name);
-        setCreditLimit(account.creditLimit !== undefined ? account.creditLimit : null);
-        // This might still use mockData if not updated to fetch live balances
-        const { balance } = getLedgerAccountOutstandingBalance(selectedLedgerAccountId); 
-        setOutstandingBalance(balance);
-      }
+      setSelectedAccountName(account?.name || null);
+      
+      setIsLoadingBalance(true);
+      setOutstandingBalance(null); // Reset while fetching
+      setCreditLimit(null); // Reset while fetching
+
+      fetch(`https://sajfoods.net/busa-api/database/get_ledger_account_d.php?id=${selectedLedgerAccountId}`)
+        .then(async res => {
+          if (!res.ok) {
+            const errorText = await res.text().catch(() => "Failed to read error from server.");
+            throw new Error(`HTTP error! Ledger Detail status: ${res.status} - ${errorText}`);
+          }
+          const contentType = res.headers.get("content-type");
+          if (!contentType || !contentType.includes("application/json")) {
+            const responseText = await res.text();
+            console.warn("Non-JSON response from get_ledger_account_d.php (ReceiptForm):", responseText.substring(0, 200) + "...");
+            throw new Error(`Expected JSON for ledger detail, got ${contentType}.`);
+          }
+          return res.json();
+        })
+        .then(data => {
+          if (data.success && data.account) {
+            const rawBalance = data.outstandingBalance;
+            setOutstandingBalance(rawBalance !== undefined && rawBalance !== null ? Number(rawBalance) : null);
+            
+            const rawCreditLimit = data.account.creditLimit;
+            setCreditLimit(rawCreditLimit !== undefined && rawCreditLimit !== null ? Number(rawCreditLimit) : null);
+          } else {
+            toast({ title: "Balance Error", description: `Could not load account balance: ${data.message || 'Account data missing.'}`, variant: "destructive" });
+            setOutstandingBalance(null);
+            setCreditLimit(null);
+          }
+        })
+        .catch(error => {
+          toast({ title: "Balance Fetch Error", description: error.message, variant: "destructive" });
+          setOutstandingBalance(null);
+          setCreditLimit(null);
+        })
+        .finally(() => setIsLoadingBalance(false));
+
     } else {
-      setOutstandingBalance(null);
       setSelectedAccountName(null);
+      setOutstandingBalance(null);
       setCreditLimit(null);
     }
-  }, [selectedLedgerAccountId, fetchedLedgerAccounts]);
+  }, [selectedLedgerAccountId, fetchedLedgerAccounts, toast]);
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
+  const formatCurrency = (value: number | null) => {
+    if (value === null || isNaN(value)) return 'N/A';
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value);
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsLoading(true);
+    setIsSubmitting(true);
 
     const selectedAccount = fetchedLedgerAccounts.find(acc => acc.id === selectedLedgerAccountId);
 
     if (!selectedLedgerAccountId || !selectedAccount) {
       toast({ title: "Error", description: "Please select a valid ledger account.", variant: "destructive" });
-      setIsLoading(false);
+      setIsSubmitting(false);
       return;
     }
     if (!receiptDate) {
       toast({ title: "Error", description: "Please select a receipt date.", variant: "destructive" });
-      setIsLoading(false);
+      setIsSubmitting(false);
       return;
     }
     if (amountReceived <= 0) {
       toast({ title: "Error", description: "Amount received must be greater than zero.", variant: "destructive" });
-      setIsLoading(false);
+      setIsSubmitting(false);
       return;
     }
     if (!paymentMethod) {
       toast({ title: "Error", description: "Please select a payment method.", variant: "destructive" });
-      setIsLoading(false);
+      setIsSubmitting(false);
       return;
     }
 
@@ -168,7 +203,6 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
         throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
       const result = await response.json();
-      console.log("Save Receipt Response:", result);
 
       if (result.success && result.id) {
         toast({
@@ -192,19 +226,13 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
       }
       toast({ title: "Save Failed", description: description, variant: "destructive" });
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
   const validLedgerAccountsForDropdown = useMemo(() => {
     return Array.isArray(fetchedLedgerAccounts)
-      ? fetchedLedgerAccounts.filter(acc => {
-          if (acc && typeof acc.id === 'string' && acc.id.trim() !== '') {
-            return true;
-          }
-          // console.warn("ReceiptForm: Filtering out ledger account for dropdown due to invalid ID:", acc);
-          return false;
-        })
+      ? fetchedLedgerAccounts.filter(acc => acc && typeof acc.id === 'string' && acc.id.trim() !== '')
       : [];
   }, [fetchedLedgerAccounts]);
 
@@ -223,7 +251,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
               <Label htmlFor="ledgerAccount">Ledger Account (Customer/Debtor) <span className="text-destructive">*</span></Label>
               <Select onValueChange={setSelectedLedgerAccountId} value={selectedLedgerAccountId} required disabled={isLoadingLedgers}>
                 <SelectTrigger id="ledgerAccount">
-                  <SelectValue placeholder={isLoadingLedgers ? "Loading accounts..." : "Select account"} />
+                  <SelectValue placeholder={isLoadingLedgers ? <span className='flex items-center'><RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Loading accounts...</span> : "Select account"} />
                 </SelectTrigger>
                 <SelectContent>
                   {validLedgerAccountsForDropdown.map(acc => (
@@ -233,11 +261,17 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
                   ))}
                 </SelectContent>
               </Select>
-              {selectedAccountName && outstandingBalance !== null && (
-                <div className="mt-2 text-sm text-muted-foreground">
+              {selectedAccountName && (
+                <div className="mt-2 text-sm text-muted-foreground border p-2 rounded-md bg-muted/30">
                   <p>Account: <span className="font-medium text-foreground">{selectedAccountName}</span></p>
-                  <p>Current Outstanding: <span className={`font-medium ${outstandingBalance > 0 ? 'text-destructive' : 'text-green-600'}`}>{formatCurrency(outstandingBalance)}</span></p>
-                  {creditLimit !== null && <p>Credit Limit: <span className="font-medium text-foreground">{formatCurrency(creditLimit)}</span></p>}
+                  {isLoadingBalance ? (
+                     <p className="flex items-center"><RefreshCw className="mr-2 h-3 w-3 animate-spin" /> Loading balance...</p>
+                  ) : (
+                    <>
+                      <p>Outstanding: <span className={`font-medium ${outstandingBalance !== null && outstandingBalance > 0 ? 'text-destructive' : 'text-green-600'}`}>{formatCurrency(outstandingBalance)}</span></p>
+                      {creditLimit !== null && <p>Credit Limit: <span className="font-medium text-foreground">{formatCurrency(creditLimit)}</span></p>}
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -287,7 +321,6 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
                   <SelectValue placeholder="Select bank" />
                 </SelectTrigger>
                 <SelectContent>
-                  {/* <SelectItem value="">None</SelectItem>  This item was causing the error */}
                   {bankNames.map(bank => (
                     <SelectItem key={bank} value={bank}>{bank}</SelectItem>
                   ))}
@@ -319,15 +352,17 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
       </Card>
 
       <div className="flex items-center justify-end gap-2 mt-6">
-        <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading}>
+        <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isLoading || isLoadingLedgers || !selectedLedgerAccountId || !receiptDate || amountReceived <= 0 || !paymentMethod}>
-          {isLoading ? (existingReceipt ? 'Updating...' : 'Saving...') : (existingReceipt ? 'Save Changes' : 'Save Receipt')}
+        <Button type="submit" disabled={isSubmitting || isLoadingLedgers || !selectedLedgerAccountId || !receiptDate || amountReceived <= 0 || !paymentMethod}>
+          {isSubmitting ? (existingReceipt ? 'Updating...' : 'Saving...') : (existingReceipt ? 'Save Changes' : 'Save Receipt')}
         </Button>
       </div>
     </form>
   );
 }
     
+    
+
     

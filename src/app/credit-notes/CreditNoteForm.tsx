@@ -14,7 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { CreditNote, LedgerAccount, CreditNoteReason, SaleItem, Product, PriceTier, UnitOfMeasure } from '@/types';
 import { creditNoteReasons, priceLevelOptions } from '@/types';
 import { DatePickerComponent } from "@/components/ui/date-picker";
-import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils'; // This will need to fetch live balance
+// getLedgerAccountOutstandingBalance removed, will fetch live
 import { format } from 'date-fns';
 import { PlusCircle, Trash2, RefreshCw } from 'lucide-react';
 
@@ -54,6 +54,8 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
   
   const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
   const [selectedAccountName, setSelectedAccountName] = useState<string | null>(null);
+  const [isLoadingBalance, setIsLoadingBalance] = useState(false);
+
 
   const [returnedItems, setReturnedItems] = useState<Array<Partial<SaleItem> & { productId: string }>>(
     (existingCreditNote?.reason === 'Returned Goods' && existingCreditNote.items && Array.isArray(existingCreditNote.items))
@@ -97,36 +99,59 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
   }, [toast]);
 
   useEffect(() => {
-    if (selectedLedgerAccountId && fetchedLedgerAccounts.length > 0) {
+    if (selectedLedgerAccountId) {
       const account = fetchedLedgerAccounts.find(acc => acc.id === selectedLedgerAccountId);
       setSelectedLedgerAccount(account || null);
       setSelectedAccountName(account?.name || null);
+
       if (account) {
-        // Fetch live balance - for now, we'll use the mock util, replace with API call later
-        // const { balance } = await getLedgerAccountOutstandingBalance(selectedLedgerAccountId); // Needs to be async or use a separate state for balance
-        // setOutstandingBalance(balance);
-         getLedgerAccountOutstandingBalance(selectedLedgerAccountId) // This is mock based
-            .then(({ balance }) => setOutstandingBalance(balance))
-            .catch(err => console.error("Error fetching mock balance:", err));
+        setIsLoadingBalance(true);
+        setOutstandingBalance(null); // Reset while fetching
+        fetch(`https://sajfoods.net/busa-api/database/get_ledger_account_d.php?id=${selectedLedgerAccountId}`)
+          .then(async res => {
+            if (!res.ok) {
+              const errorText = await res.text().catch(() => "Failed to read error from server.");
+              throw new Error(`HTTP error! Ledger Detail status: ${res.status} - ${errorText}`);
+            }
+            const contentType = res.headers.get("content-type");
+            if (!contentType || !contentType.includes("application/json")) {
+              const responseText = await res.text();
+              console.warn("Non-JSON response from get_ledger_account_d.php (CreditNoteForm):", responseText.substring(0, 200) + "...");
+              throw new Error(`Expected JSON for ledger detail, got ${contentType}.`);
+            }
+            return res.json();
+          })
+          .then(data => {
+            if (data.success && data.account) {
+              const rawBalance = data.outstandingBalance;
+              setOutstandingBalance(rawBalance !== undefined && rawBalance !== null ? Number(rawBalance) : null);
+            } else {
+              toast({ title: "Balance Error", description: `Could not load account balance: ${data.message || 'Account data missing.'}`, variant: "destructive" });
+              setOutstandingBalance(null);
+            }
+          })
+          .catch(error => {
+            toast({ title: "Balance Fetch Error", description: error.message, variant: "destructive" });
+            setOutstandingBalance(null);
+          })
+          .finally(() => setIsLoadingBalance(false));
       }
     } else {
       setSelectedLedgerAccount(null);
-      setOutstandingBalance(null);
       setSelectedAccountName(null);
+      setOutstandingBalance(null);
     }
-  }, [selectedLedgerAccountId, fetchedLedgerAccounts]);
+  }, [selectedLedgerAccountId, fetchedLedgerAccounts, toast]);
 
-  // Price determination logic (simplified, assumes product.price for credit note returns)
+
   const getProductPriceForCredit = (product: Product, customer: LedgerAccount | null): number => {
-    // For simplicity, using standard product price for returns.
-    // A more complex system might try to find original sale price or apply customer-specific pricing.
     if (!product) return 0;
     if (customer && product.priceTiers && Array.isArray(product.priceTiers)) {
       const customerPriceLevel = customer.priceLevel;
       const tieredPrice = product.priceTiers.find(tier => tier.priceLevel === customerPriceLevel);
       if (tieredPrice) return tieredPrice.price;
     }
-    return product.price; // Fallback to standard price
+    return product.price; 
   };
 
   useEffect(() => {
@@ -177,7 +202,10 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
     setReturnedItems(updatedItems.length > 0 ? updatedItems : [newEmptyReturnedItem()]);
   };
 
-  const formatCurrency = (value: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value);
+  const formatCurrency = (value: number | null) => {
+    if (value === null || isNaN(value)) return 'N/A';
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -200,7 +228,7 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
       }
       finalItemsForSave = returnedItems.map(item => {
         const product = fetchedProducts.find(p => p.id === item.productId);
-        if (!product) throw new Error(`Product ${item.productId} not found.`);
+        if (!product) throw new Error(`Product ${item.productId} not found during save.`);
         return {
           productId: item.productId!, productName: product.name, quantity: item.quantity!,
           unitPrice: item.unitPrice!, totalPrice: item.totalPrice!, unitOfMeasure: product.unitOfMeasure,
@@ -212,7 +240,7 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
     }
 
     const creditNotePayload: any = {
-      id: existingCreditNote?.id, // Will be undefined for new
+      id: existingCreditNote?.id, 
       creditNoteNumber,
       creditNoteDate: format(creditNoteDate, "yyyy-MM-dd"),
       ledgerAccountId: selectedLedgerAccountId,
@@ -288,10 +316,14 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
                   ))}
                 </SelectContent>
               </Select>
-              {selectedAccountName && outstandingBalance !== null && (
-                <div className="mt-2 text-sm text-muted-foreground">
+              {selectedAccountName && (
+                <div className="mt-2 text-sm text-muted-foreground border p-2 rounded-md bg-muted/30">
                   <p>Account: <span className="font-medium text-foreground">{selectedAccountName}</span></p>
-                  <p>Current Outstanding: <span className={`font-medium ${outstandingBalance > 0 ? 'text-destructive' : 'text-green-600'}`}>{formatCurrency(outstandingBalance)}</span></p>
+                  {isLoadingBalance ? (
+                    <p className="flex items-center"><RefreshCw className="mr-2 h-3 w-3 animate-spin" /> Loading balance...</p>
+                  ) : (
+                     <p>Outstanding: <span className={`font-medium ${outstandingBalance !== null && outstandingBalance > 0 ? 'text-destructive' : 'text-green-600'}`}>{formatCurrency(outstandingBalance)}</span></p>
+                  )}
                 </div>
               )}
             </div>
@@ -388,5 +420,7 @@ export default function CreditNoteForm({ creditNote: existingCreditNote, onSaveS
     </form>
   );
 }
+
+    
 
     
