@@ -4,10 +4,12 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Download, FileText as ReportIcon } from "lucide-react";
-import Link from "next/link"; // Link component is not used here, but good to keep if needed
+// Link component is not used here, but good to keep if needed
 
 export default function ApplicationReportPage() {
-  const reportPdfUrl = "https://sajfoods.net/busa-api/database/about.pdf";
+  const handlePrint = () => {
+    window.print();
+  };
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -16,11 +18,9 @@ export default function ApplicationReportPage() {
           <ReportIcon className="mr-3 h-7 w-7" />
           Application Report
         </h1>
-        <Button asChild variant="outline">
-          <a href={reportPdfUrl} download="SAJ_Foods_Database_Report.pdf" target="_blank" rel="noopener noreferrer">
-            <Download className="mr-2 h-4 w-4" />
-            Download PDF Report
-          </a>
+        <Button onClick={handlePrint} variant="outline">
+          <Download className="mr-2 h-4 w-4" />
+          Download as PDF
         </Button>
       </header>
 
@@ -37,21 +37,35 @@ export default function ApplicationReportPage() {
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">2. About the System (SAJ Foods Database)</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">2. About SAJ Foods Limited (The Client)</h2>
+            <p>
+              <strong>SAJ Foods Limited</strong><br />
+              RC No. RC510611L<br />
+              KM 142 Kano-Kaduna Expressway, Maraban Gwanda<br />
+              Sabon-Gari, Zaria, Kaduna State, Nigeria<br />
+              <br />
+              <strong>Phone:</strong> +234 (0) 817 070 7020, +234 (0) 807 654 5454<br />
+              <strong>Email:</strong> info@sajfoods.net<br />
+              <strong>Website:</strong> sajfoods.net
+            </p>
+          </section>
+
+          <section className="mb-6">
+            <h2 className="text-xl font-semibold mt-4 mb-2">3. About the System (SAJ Foods Database)</h2>
             <p>
               The SAJ Foods Database system aims to be a comprehensive, tailored solution for SAJ Foods, addressing the specific needs of their operations. It streamlines daily tasks such as recording sales, managing invoices and receipts, tracking product inventory from raw materials to finished goods, and maintaining detailed ledger accounts for customers and suppliers. By centralizing these functions, the system enhances operational efficiency, provides better visibility into financial and inventory data, and supports informed decision-making. Its modular design allows for focused management of different business areas while ensuring data flows consistently across the application.
             </p>
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">3. About the Developers (SageNet International)</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">4. About the Developers (SageNet International)</h2>
             <p>
               This application, the SAJ Foods Database, is developed and maintained by <strong>SageNet International</strong>, a technology solutions provider based in Abuja, Nigeria. SageNet International specializes in creating custom software solutions to meet the unique requirements of businesses, leveraging modern technologies to deliver efficient and scalable applications.
             </p>
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">4. Application Functionality (Key Modules)</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">5. Application Functionality (Key Modules)</h2>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Dashboard:</strong> Provides a high-level overview of key business metrics, quick actions, and recent activities, fetching data from live backend endpoints.</li>
               <li><strong>Overall Activities:</strong> A consolidated log of all major transactions (sales, invoices, receipts, credit notes, purchases, material usage) with filtering capabilities, powered by real-time data.</li>
@@ -77,7 +91,7 @@ export default function ApplicationReportPage() {
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">5. Technology Stack</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">6. Technology Stack</h2>
             <h3 className="text-lg font-medium mt-3 mb-1">Frontend:</h3>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Framework:</strong> Next.js (App Router)</li>
@@ -104,19 +118,24 @@ export default function ApplicationReportPage() {
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">6. Key Dependencies & Libraries</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">7. Key Dependencies & Libraries</h2>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Core:</strong> <code>next</code>, <code>react</code>, <code>react-dom</code>.</li>
-              <li><strong>UI & Styling:</strong> <code>@radix-ui/*</code> (various packages), <code>class-variance-authority</code>, <code>clsx</code>, <code>tailwind-merge</code>, <code>tailwindcss-animate</code>, <code>lucide-react</code>, <code>recharts</code>.</li>
+              <li><strong>UI & Styling:</strong>
+                <code>@radix-ui/*</code> (various packages),
+                <code>class-variance-authority</code>, <code>clsx</code>, <code>tailwind-merge</code>,
+                <code>tailwindcss-animate</code>, <code>lucide-react</code>,
+                <code>recharts</code> (dependency present for potential future charting).
+              </li>
               <li><strong>Forms & Validation:</strong> Standard React state and event handling.</li>
-              <li><strong>Utilities:</strong> <code>date-fns</code>, <code>uuid</code>.</li>
-              <li><strong>Firebase SDK & Tanstack Query (Previous Stage):</strong> Dependencies like <code>firebase</code>, <code>react-firebase-hooks</code>, <code>@tanstack-query-firebase/react</code>, <code>@tanstack/react-query</code> were part of an earlier development phase.</li>
-              <li><strong>Genkit (<code>@genkit-ai/*</code>, <code>genkit</code>):</strong> Present for potential AI features.</li>
+              <li><strong>Utilities:</strong> <code>date-fns</code>, <code>uuid</code> (if used client-side).</li>
+              <li><strong>Firebase SDK & Tanstack Query (Previous Stage):</strong> Dependencies like <code>firebase</code>, <code>react-firebase-hooks</code>, <code>@tanstack-query-firebase/react</code>, <code>@tanstack/react-query</code> were part of an earlier development phase. Current architecture primarily uses direct <code>fetch</code> to PHP.</li>
+              <li><strong>Genkit (`@genkit-ai/*`, `genkit`):</strong> Present for potential AI features, not central to current CRUD.</li>
             </ul>
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">7. Deployment Architecture</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">8. Deployment Architecture</h2>
             <h3 className="text-lg font-medium mt-3 mb-1">Frontend (Next.js Application):</h3>
              <ul className="list-disc pl-6 space-y-1">
                 <li>Deployed to a platform supporting Node.js (e.g., Vercel, Netlify, AWS Amplify, Google Cloud Run, Azure App Service, or a self-hosted Node.js server).</li>
@@ -134,7 +153,7 @@ export default function ApplicationReportPage() {
           </section>
 
           <section className="mb-6">
-            <h2 className="text-xl font-semibold mt-4 mb-2">8. Potential Future Enhancements (Suggestions)</h2>
+            <h2 className="text-xl font-semibold mt-4 mb-2">9. Potential Future Enhancements (Suggestions)</h2>
             <ul className="list-disc pl-6 space-y-1">
               <li><strong>Robust User Authentication & Authorization:</strong> Implement a secure authentication system to manage user roles and permissions.</li>
               <li><strong>Optimized Backend Endpoints:</strong> For dashboard summaries and high-traffic lists, create specific backend endpoints that return pre-aggregated data to improve performance rather than fetching all records client-side.</li>
