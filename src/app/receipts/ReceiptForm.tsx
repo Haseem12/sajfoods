@@ -202,7 +202,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
           if (acc && typeof acc.id === 'string' && acc.id.trim() !== '') {
             return true;
           }
-          console.warn("ReceiptForm: Filtering out ledger account for dropdown due to invalid ID:", acc);
+          // console.warn("ReceiptForm: Filtering out ledger account for dropdown due to invalid ID:", acc);
           return false;
         })
       : [];
@@ -287,7 +287,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
                   <SelectValue placeholder="Select bank" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">None</SelectItem> 
+                  {/* <SelectItem value="">None</SelectItem>  This item was causing the error */}
                   {bankNames.map(bank => (
                     <SelectItem key={bank} value={bank}>{bank}</SelectItem>
                   ))}
