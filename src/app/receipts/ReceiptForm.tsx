@@ -12,26 +12,29 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import type { Receipt, LedgerAccount, ReceiptPaymentMethod, BankName } from '@/types';
 import { receiptPaymentMethods, bankNames } from '@/types';
-import { mockLedgerAccounts, mockReceipts } from '@/lib/mockData';
-import { DatePickerComponent } from "@/components/ui/date-picker"; // Use shared DatePicker
-import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils';
+// mockLedgerAccounts and mockReceipts removed
+import { DatePickerComponent } from "@/components/ui/date-picker";
+import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils'; // This still uses mockData for now, needs update if balance calc should be live.
 import { format } from 'date-fns';
 
 interface ReceiptFormProps {
-  receipt?: Receipt; // For editing existing receipt
-  onSave: (receipt: Receipt) => void;
+  receipt?: Receipt;
+  onSaveSuccess?: (receiptId: string) => void; // Optional: callback after successful save
 }
 
-export default function ReceiptForm({ receipt: existingReceipt, onSave }: ReceiptFormProps) {
+export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }: ReceiptFormProps) {
   const router = useRouter();
   const { toast } = useToast();
 
+  const [fetchedLedgerAccounts, setFetchedLedgerAccounts] = useState<LedgerAccount[]>([]);
+  const [isLoadingLedgers, setIsLoadingLedgers] = useState(true);
+
   const [receiptNumber, setReceiptNumber] = useState(
-    existingReceipt?.receiptNumber || `RCPT-${new Date().getFullYear()}-${String(mockReceipts.length + 1).padStart(4, '0')}`
+    existingReceipt?.receiptNumber || `RCPT-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000).padStart(4, '0')}`
   );
   const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState<string | undefined>(existingReceipt?.ledgerAccountId);
   const [receiptDate, setReceiptDate] = useState<Date | undefined>(
-    existingReceipt ? new Date(existingReceipt.receiptDate) : new Date()
+    existingReceipt?.receiptDate ? new Date(existingReceipt.receiptDate) : new Date()
   );
   const [amountReceived, setAmountReceived] = useState<number>(existingReceipt?.amountReceived || 0);
   const [paymentMethod, setPaymentMethod] = useState<ReceiptPaymentMethod | undefined>(
@@ -41,23 +44,58 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
   const [referenceNumber, setReferenceNumber] = useState(existingReceipt?.referenceNumber || '');
   const [notes, setNotes] = useState(existingReceipt?.notes || '');
   const [isLoading, setIsLoading] = useState(false);
+  
+  // For displaying customer balance (still uses mock utils, will need backend update for live balance)
   const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
   const [creditLimit, setCreditLimit] = useState<number | null>(null);
   const [selectedAccountName, setSelectedAccountName] = useState<string | null>(null);
 
+  useEffect(() => {
+    setIsLoadingLedgers(true);
+    fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
+      .then(async res => {
+        if (!res.ok) {
+            const errorText = await res.text().catch(() => "Failed to get error text from response.");
+            throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${errorText.substring(0, 200)}`);
+        }
+        const contentType = res.headers.get("content-type");
+        if (!contentType || !contentType.includes("application/json")) {
+          const responseText = await res.text();
+          throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
+        }
+        return res.json();
+      })
+      .then(data => {
+        if (data.success && Array.isArray(data.data)) {
+          setFetchedLedgerAccounts(data.data);
+        } else {
+          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error.'}`, variant: "destructive" });
+          setFetchedLedgerAccounts([]);
+        }
+      })
+      .catch(error => {
+        toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" });
+        setFetchedLedgerAccounts([]);
+      })
+      .finally(() => setIsLoadingLedgers(false));
+  }, [toast]);
 
   useEffect(() => {
-    if (selectedLedgerAccountId) {
-      const { balance, accountName, creditLimit: accCreditLimit } = getLedgerAccountOutstandingBalance(selectedLedgerAccountId);
-      setOutstandingBalance(balance);
-      setSelectedAccountName(accountName || null);
-      setCreditLimit(accCreditLimit !== undefined ? accCreditLimit : null);
+    if (selectedLedgerAccountId && fetchedLedgerAccounts.length > 0) {
+      const account = fetchedLedgerAccounts.find(acc => acc.id === selectedLedgerAccountId);
+      if (account) {
+        setSelectedAccountName(account.name);
+        setCreditLimit(account.creditLimit !== undefined ? account.creditLimit : null);
+        // TODO: Replace with live balance fetching if getLedgerAccountOutstandingBalance is updated
+        const { balance } = getLedgerAccountOutstandingBalance(selectedLedgerAccountId);
+        setOutstandingBalance(balance);
+      }
     } else {
       setOutstandingBalance(null);
       setSelectedAccountName(null);
       setCreditLimit(null);
     }
-  }, [selectedLedgerAccountId]);
+  }, [selectedLedgerAccountId, fetchedLedgerAccounts]);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
@@ -67,7 +105,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
     e.preventDefault();
     setIsLoading(true);
 
-    const selectedAccount = mockLedgerAccounts.find(acc => acc.id === selectedLedgerAccountId);
+    const selectedAccount = fetchedLedgerAccounts.find(acc => acc.id === selectedLedgerAccountId);
 
     if (!selectedLedgerAccountId || !selectedAccount) {
       toast({ title: "Error", description: "Please select a valid ledger account.", variant: "destructive" });
@@ -89,31 +127,53 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
       setIsLoading(false);
       return;
     }
-    // Bank name is optional, so no validation needed here unless specified otherwise
 
-    const newOrUpdatedReceipt: Receipt = {
-      id: existingReceipt?.id || `rcpt_${Date.now()}`,
+    const receiptPayload: any = {
+      id: existingReceipt?.id, // Will be undefined for new receipts
       receiptNumber,
-      receiptDate,
+      receiptDate: format(receiptDate, "yyyy-MM-dd"), // Format date for backend
       ledgerAccountId: selectedLedgerAccountId,
       ledgerAccountName: selectedAccount.name,
       amountReceived,
       paymentMethod,
-      bankName: selectedBankName,
-      referenceNumber,
-      notes,
-      createdAt: existingReceipt?.createdAt || new Date(),
-      updatedAt: new Date(),
+      bankName: selectedBankName || null,
+      referenceNumber: referenceNumber || null,
+      notes: notes || null,
+      createdAt: existingReceipt?.createdAt ? format(new Date(existingReceipt.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+      updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
     };
 
-    onSave(newOrUpdatedReceipt);
+    try {
+      const response = await fetch('https://sajfoods.net/busa-api/database/save_receipt.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(receiptPayload),
+      });
 
-    toast({
-      title: existingReceipt ? "Receipt Updated" : "Receipt Created",
-      description: `Receipt "${newOrUpdatedReceipt.receiptNumber}" for ${newOrUpdatedReceipt.ledgerAccountName} has been successfully ${existingReceipt ? 'updated' : 'created'}. Ledger credited.`,
-    });
-    router.push('/receipts');
-    setIsLoading(false);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Server error: ${response.status} - ${errorText}`);
+      }
+      const result = await response.json();
+
+      if (result.success && result.id) {
+        toast({
+          title: existingReceipt ? "Receipt Updated" : "Receipt Created",
+          description: `Receipt "${receiptPayload.receiptNumber}" for ${receiptPayload.ledgerAccountName} has been successfully processed.`,
+        });
+        if (onSaveSuccess) {
+          onSaveSuccess(result.id);
+        } else {
+          router.push(`/receipts/${result.id}`);
+        }
+      } else {
+        throw new Error(result.message || "Failed to save receipt. No ID returned.");
+      }
+    } catch (error: any) {
+      toast({ title: "Save Failed", description: error.message, variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -129,12 +189,12 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
           <div className="grid md:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="ledgerAccount">Ledger Account (Customer/Debtor) <span className="text-destructive">*</span></Label>
-              <Select onValueChange={setSelectedLedgerAccountId} value={selectedLedgerAccountId} required>
+              <Select onValueChange={setSelectedLedgerAccountId} value={selectedLedgerAccountId} required disabled={isLoadingLedgers}>
                 <SelectTrigger id="ledgerAccount">
-                  <SelectValue placeholder="Select account" />
+                  <SelectValue placeholder={isLoadingLedgers ? "Loading accounts..." : "Select account"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {mockLedgerAccounts.map(acc => (
+                  {fetchedLedgerAccounts.map(acc => (
                     <SelectItem key={acc.id} value={acc.id}>
                       {acc.name} ({acc.accountCode})
                     </SelectItem>
@@ -190,11 +250,12 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
             </div>
             <div>
               <Label htmlFor="bankName">Bank (Optional)</Label>
-              <Select onValueChange={(value: BankName) => setSelectedBankName(value)} value={selectedBankName}>
+              <Select onValueChange={(value: BankName | undefined) => setSelectedBankName(value)} value={selectedBankName}>
                 <SelectTrigger id="bankName">
                   <SelectValue placeholder="Select bank" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="">None</SelectItem> 
                   {bankNames.map(bank => (
                     <SelectItem key={bank} value={bank}>{bank}</SelectItem>
                   ))}
@@ -236,4 +297,5 @@ export default function ReceiptForm({ receipt: existingReceipt, onSave }: Receip
     </form>
   );
 }
-
+    
+    
