@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { DollarSign, ShoppingCart, FileText as FileTextIconLucide, Package, Users, TrendingUp, Activity, BookUser, CheckCircle, AlertCircle, RefreshCw, FileText as ReportIcon } from "lucide-react"; // Added ReportIcon alias
+import { DollarSign, ShoppingCart, FileText as FileTextIconLucide, Package, Users, TrendingUp, Activity, BookUser, CheckCircle, AlertCircle, RefreshCw, FileText as ReportIcon } from "lucide-react";
 import type { Sale, Invoice, Product as ProductType } from '@/types';
 import { format, parseISO, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -104,7 +104,7 @@ export default function DashboardPage() {
         let productsDataToSet: ProductType[] = [];
         if (productsResult.success && Array.isArray(productsResult.data)) {
             productsDataToSet = productsResult.data;
-        } else if (Array.isArray(productsResult)) { // Handle direct array response
+        } else if (Array.isArray(productsResult)) { 
             productsDataToSet = productsResult;
         } else {
             console.warn("Failed to fetch products or data format incorrect:", productsResult.message);
