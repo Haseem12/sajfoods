@@ -303,7 +303,7 @@ export default function DashboardPage() {
             </Link>
              <Link href="/report" passHref>
               <Button className="w-full">
-                <ReportIcon className="mr-2 h-4 w-4" /> View Report
+                <ReportIcon className="mr-2 h-4 w-4" /> About the App
               </Button>
             </Link>
           </CardContent>
@@ -346,3 +346,4 @@ export default function DashboardPage() {
     </div>
   );
 }
+
