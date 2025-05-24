@@ -14,7 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 interface DashboardActivity {
   id: string;
   date: Date;
-  type: 'Sale' | 'Invoice'; // Removed 'Product Added' for now
+  type: 'Sale' | 'Invoice';
   title: string;
   subtitle: string;
   amount?: number;
@@ -44,57 +44,78 @@ export default function DashboardPage() {
           fetch('https://sajfoods.net/busa-api/database/get_products.php')
         ]);
 
-        if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.statusText}`);
-        if (!invoicesRes.ok) throw new Error(`Invoices fetch failed: ${invoicesRes.statusText}`);
-        if (!productsRes.ok) throw new Error(`Products fetch failed: ${productsRes.statusText}`);
-
+        // Process Sales
+        if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.statusText} (Status: ${salesRes.status})`);
         const salesData = await salesRes.json();
-        const invoicesData = await invoicesRes.json();
-        const productsData = await productsRes.json();
-
         if (salesData.success && Array.isArray(salesData.data)) {
-          setSales(salesData.data.map((s: any) => ({
-            ...s,
-            saleDate: s.saleDate ? (isValid(parseISO(s.saleDate.replace(" ", "T"))) ? parseISO(s.saleDate.replace(" ", "T")) : new Date()) : new Date(),
-            createdAt: s.createdAt ? (isValid(parseISO(s.createdAt.replace(" ", "T"))) ? parseISO(s.createdAt.replace(" ", "T")) : new Date()) : new Date(),
-          })));
+          setSales(salesData.data.map((s: any) => {
+            const saleId = (s.id !== null && s.id !== undefined) ? String(s.id) : `fallback_sale_${Math.random().toString(36).substring(2, 9)}`;
+            const customerNameStr = (s.customer && typeof s.customer === 'object' && s.customer.name) ? String(s.customer.name) : 'N/A';
+            return {
+              ...s,
+              id: saleId,
+              saleDate: s.saleDate ? (isValid(parseISO(String(s.saleDate).replace(" ", "T"))) ? parseISO(String(s.saleDate).replace(" ", "T")) : new Date()) : new Date(),
+              createdAt: s.createdAt ? (isValid(parseISO(String(s.createdAt).replace(" ", "T"))) ? parseISO(String(s.createdAt).replace(" ", "T")) : new Date()) : new Date(),
+              customer: { ...(s.customer || {}), name: customerNameStr },
+              totalAmount: Number(s.totalAmount) || 0,
+            };
+          }));
         } else {
           console.warn("Failed to fetch sales or data format incorrect:", salesData.message);
           setSales([]);
         }
 
+        // Process Invoices
+        if (!invoicesRes.ok) throw new Error(`Invoices fetch failed: ${invoicesRes.statusText} (Status: ${invoicesRes.status})`);
+        const invoicesData = await invoicesRes.json();
         if (invoicesData.success && Array.isArray(invoicesData.data)) {
-          setInvoices(invoicesData.data.map((i: any) => ({
-            ...i,
-            issueDate: i.issueDate ? (isValid(parseISO(i.issueDate.replace(" ", "T"))) ? parseISO(i.issueDate.replace(" ", "T")) : new Date()) : new Date(),
-            createdAt: i.createdAt ? (isValid(parseISO(i.createdAt.replace(" ", "T"))) ? parseISO(i.createdAt.replace(" ", "T")) : new Date()) : new Date(),
-          })));
+          setInvoices(invoicesData.data.map((i: any) => {
+            const invoiceId = (i.id !== null && i.id !== undefined) ? String(i.id) : `fallback_inv_${Math.random().toString(36).substring(2, 9)}`;
+            const customerNameStr = (i.customer && typeof i.customer === 'object' && i.customer.name) ? String(i.customer.name) : 'N/A';
+            return {
+              ...i,
+              id: invoiceId,
+              issueDate: i.issueDate ? (isValid(parseISO(String(i.issueDate).replace(" ", "T"))) ? parseISO(String(i.issueDate).replace(" ", "T")) : new Date()) : new Date(),
+              createdAt: i.createdAt ? (isValid(parseISO(String(i.createdAt).replace(" ", "T"))) ? parseISO(String(i.createdAt).replace(" ", "T")) : new Date()) : new Date(),
+              customer: { ...(i.customer || {}), name: customerNameStr },
+              totalAmount: Number(i.totalAmount) || 0,
+            };
+          }));
         } else {
           console.warn("Failed to fetch invoices or data format incorrect:", invoicesData.message);
           setInvoices([]);
         }
         
-        // Products endpoint might return a direct array or an object with a data property
-        if (Array.isArray(productsData)) {
-            setProducts(productsData.map((p: any) => ({
-                ...p,
-                createdAt: p.createdAt ? (isValid(parseISO(p.createdAt.replace(" ", "T"))) ? parseISO(p.createdAt.replace(" ", "T")) : new Date()) : new Date(),
-                 priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (p.priceTiers || [])
-            })));
-        } else if (productsData.success && Array.isArray(productsData.data)) {
-            setProducts(productsData.data.map((p: any) => ({
-                ...p,
-                createdAt: p.createdAt ? (isValid(parseISO(p.createdAt.replace(" ", "T"))) ? parseISO(p.createdAt.replace(" ", "T")) : new Date()) : new Date(),
-                priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (p.priceTiers || [])
-            })));
+        // Process Products
+        if (!productsRes.ok) throw new Error(`Products fetch failed: ${productsRes.statusText} (Status: ${productsRes.status})`);
+        const productsResponse = await productsRes.json();
+        let productsDataToSet: ProductType[] = [];
+        if (Array.isArray(productsResponse)) { // Direct array
+            productsDataToSet = productsResponse;
+        } else if (productsResponse.success && Array.isArray(productsResponse.data)) { // Object with data property
+            productsDataToSet = productsResponse.data;
         } else {
-          console.warn("Failed to fetch products or data format incorrect:", productsData.message);
-          setProducts([]);
+            console.warn("Failed to fetch products or data format incorrect:", productsResponse.message);
         }
+        setProducts(productsDataToSet.map((p: any) => {
+          const productId = (p.id !== null && p.id !== undefined) ? String(p.id) : `fallback_prod_${Math.random().toString(36).substring(2, 9)}`;
+          return {
+            ...p,
+            id: productId,
+            createdAt: p.createdAt ? (isValid(parseISO(String(p.createdAt).replace(" ", "T"))) ? parseISO(String(p.createdAt).replace(" ", "T")) : new Date()) : new Date(),
+            stock: Number(p.stock) || 0,
+            lowStockThreshold: Number(p.lowStockThreshold) || 0,
+            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (p.priceTiers || [])
+          };
+        }));
 
       } catch (err: any) {
         setError(err.message || "Failed to fetch dashboard data.");
         toast({ title: "Error", description: err.message || "Could not load dashboard data.", variant: "destructive" });
+        // Set states to empty arrays on error to prevent issues with undefined data
+        setSales([]);
+        setInvoices([]);
+        setProducts([]);
       } finally {
         setIsLoading(false);
       }
@@ -130,34 +151,37 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    if (isLoading || error) return; // Don't process activities if loading or error
+    if (isLoading || error) return;
 
-    const salesActivities: DashboardActivity[] = sales.map(s => ({
-      id: `sale-${s.id}`,
-      date: new Date(s.createdAt || s.saleDate), 
-      type: 'Sale',
-      title: `Sale #${s.id.split('_')[1] || s.id}`,
-      subtitle: `Customer: ${s.customer?.name || 'N/A'}`,
-      amount: Number(s.totalAmount) || 0,
-      icon: ShoppingCart,
-      iconColorClass: 'text-green-500',
-      link: `/sales/${s.id}`
-    }));
+    const salesActivities: DashboardActivity[] = sales.map(s => {
+      const saleIdStr = String(s.id || `fallback_sale_${Math.random()}`);
+      return {
+        id: saleIdStr,
+        date: new Date(s.createdAt || s.saleDate || Date.now()), 
+        type: 'Sale',
+        title: `Sale #${saleIdStr.includes('_') ? (saleIdStr.split('_')[1] || saleIdStr) : saleIdStr}`,
+        subtitle: `Customer: ${s.customer?.name || 'N/A'}`,
+        amount: Number(s.totalAmount) || 0,
+        icon: ShoppingCart,
+        iconColorClass: 'text-green-500',
+        link: `/sales/${saleIdStr}`
+      };
+    });
 
-    const invoiceActivities: DashboardActivity[] = invoices.map(i => ({
-      id: `invoice-${i.id}`,
-      date: new Date(i.createdAt || i.issueDate),
-      type: 'Invoice',
-      title: `Invoice ${i.invoiceNumber}`,
-      subtitle: `Status: ${i.status}`,
-      amount: Number(i.totalAmount) || 0,
-      icon: FileText,
-      iconColorClass: 'text-blue-500',
-      link: `/invoices/${i.id}`
-    }));
-
-    // "Product Added" activities are removed as they relied on mockProducts.
-    // To add them back dynamically, you'd need an endpoint for recent product additions.
+    const invoiceActivities: DashboardActivity[] = invoices.map(i => {
+      const invoiceIdStr = String(i.id || `fallback_inv_${Math.random()}`);
+      return {
+        id: invoiceIdStr,
+        date: new Date(i.createdAt || i.issueDate || Date.now()),
+        type: 'Invoice',
+        title: `Invoice ${i.invoiceNumber || invoiceIdStr}`,
+        subtitle: `Status: ${i.status}`,
+        amount: Number(i.totalAmount) || 0,
+        icon: FileText,
+        iconColorClass: 'text-blue-500',
+        link: `/invoices/${invoiceIdStr}`
+      };
+    });
 
     const combined = [...salesActivities, ...invoiceActivities]
       .sort((a, b) => b.date.getTime() - a.date.getTime())
@@ -182,7 +206,7 @@ export default function DashboardPage() {
         <AlertCircle className="h-10 w-10 text-destructive mb-4" />
         <p className="text-lg font-semibold text-destructive">Failed to load dashboard data</p>
         <p className="text-muted-foreground mb-4">{error}</p>
-        <Button onClick={() => { setIsLoading(true); useEffect(() => { /* Re-trigger fetch */ }, [isLoading]); }}>
+        <Button onClick={() => { setIsLoading(true); /* Re-trigger fetch logic if needed, or simply reload */ window.location.reload(); }}>
           <RefreshCw className="mr-2 h-4 w-4" /> Try Again
         </Button>
       </div>
