@@ -7,10 +7,8 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeft, Edit, Printer, Trash2, User, CalendarDays, Banknote, ClipboardList, Hash, Info, AlertCircle, Home, RefreshCw } from 'lucide-react';
-import type { Receipt } from '@/types';
-// mockReceipts, mockLedgerAccounts removed
-// getLedgerAccountOutstandingBalance may need to be updated to fetch live data if used here. For now, it uses mock data.
-import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils'; 
+import type { Receipt, LedgerAccount } from '@/types';
+// getLedgerAccountOutstandingBalance removed as we will fetch live data
 import { format } from 'date-fns';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -24,9 +22,9 @@ export default function ReceiptDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // For displaying customer balance (still uses mock utils, needs backend update for live balance)
   const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
   const [creditLimit, setCreditLimit] = useState<number | null>(null);
+  const [isLoadingBalance, setIsLoadingBalance] = useState(false);
 
   const receiptId = params.id as string;
 
@@ -37,12 +35,18 @@ export default function ReceiptDetailPage() {
       fetch(`https://sajfoods.net/busa-api/database/get_receipt.php?id=${receiptId}`)
         .then(async res => {
           if (!res.ok) {
-            const errorText = await res.text();
+            const errorText = await res.text().catch(() => "Failed to read error text from server.");
             throw new Error(`HTTP error! status: ${res.status} - ${errorText}`);
+          }
+          const contentType = res.headers.get("content-type");
+          if (!contentType || !contentType.includes("application/json")) {
+            const responseText = await res.text().catch(() => "Response body is not text.");
+            console.warn("Non-JSON response from get_receipt.php:", responseText.substring(0, 200) + "...");
+            throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0, 100)}...`);
           }
           return res.json();
         })
-        .then(data => {
+        .then(async data => {
           if (data.success && data.data) {
             const fetchedReceipt = {
               ...data.data,
@@ -51,11 +55,34 @@ export default function ReceiptDetailPage() {
               updatedAt: data.data.updatedAt ? new Date(data.data.updatedAt) : new Date(),
             };
             setReceipt(fetchedReceipt);
-            // Fetch outstanding balance for the customer associated with this receipt
-            // Note: getLedgerAccountOutstandingBalance might still use mock data.
-            const { balance, creditLimit: accCreditLimit } = getLedgerAccountOutstandingBalance(fetchedReceipt.ledgerAccountId);
-            setOutstandingBalance(balance);
-            setCreditLimit(accCreditLimit !== undefined ? accCreditLimit : null);
+
+            // After fetching receipt, fetch ledger account details for balance
+            if (fetchedReceipt.ledgerAccountId) {
+              setIsLoadingBalance(true);
+              try {
+                const ledgerResponse = await fetch(`https://sajfoods.net/busa-api/database/get_ledger_account_d.php?id=${fetchedReceipt.ledgerAccountId}`);
+                if (!ledgerResponse.ok) {
+                    const ledgerErrorText = await ledgerResponse.text().catch(() => "Failed to read ledger error text.");
+                    throw new Error(`Ledger fetch HTTP error! status: ${ledgerResponse.status} - ${ledgerErrorText}`);
+                }
+                const ledgerData = await ledgerResponse.json();
+                if (ledgerData.success && ledgerData.account) {
+                  setOutstandingBalance(ledgerData.outstandingBalance !== undefined ? Number(ledgerData.outstandingBalance) : null);
+                  setCreditLimit(ledgerData.account.creditLimit !== undefined ? Number(ledgerData.account.creditLimit) : null);
+                } else {
+                  console.warn("Failed to fetch ledger details for balance:", ledgerData.message);
+                  setOutstandingBalance(null);
+                  setCreditLimit(null);
+                }
+              } catch (ledgerErr: any) {
+                console.error("Error fetching ledger details for balance:", ledgerErr);
+                toast({title: "Balance Error", description: `Could not load account balance: ${ledgerErr.message}`, variant: "destructive"});
+                setOutstandingBalance(null);
+                setCreditLimit(null);
+              } finally {
+                setIsLoadingBalance(false);
+              }
+            }
           } else {
             setError(data.message || "Failed to fetch receipt details.");
             setReceipt(null);
@@ -71,7 +98,7 @@ export default function ReceiptDetailPage() {
   }, [receiptId, toast]);
 
   const formatCurrency = (amount: number | null | undefined) => {
-    if (amount === null || amount === undefined) return 'N/A';
+    if (amount === null || amount === undefined || isNaN(amount)) return 'N/A';
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
@@ -102,7 +129,7 @@ export default function ReceiptDetailPage() {
     return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2" /> Loading receipt details...</div>;
   }
 
-  if (error) {
+  if (error && !receipt) { // Only show full page error if receipt itself failed to load
     return (
       <div className="flex flex-col items-center justify-center h-full">
         <p className="mb-4 text-destructive">Error: {error}</p>
@@ -124,6 +151,7 @@ export default function ReceiptDetailPage() {
 
   return (
     <div className="max-w-2xl mx-auto p-4 sm:p-6 lg:p-8">
+      {error && <div className="mb-4 p-3 bg-destructive/10 text-destructive border border-destructive rounded-md">{error}</div>}
       <div className="flex items-center justify-between mb-6">
         <Link href="/receipts" passHref>
           <Button variant="outline" size="icon" className="h-8 w-8">
@@ -183,7 +211,9 @@ export default function ReceiptDetailPage() {
           {receipt.referenceNumber && (
             <InfoItem icon={Hash} label="Reference #" value={receipt.referenceNumber} fullWidth />
           )}
-           {outstandingBalance !== null && (
+           {isLoadingBalance ? (
+             <InfoItem icon={RefreshCw} label="Customer Outstanding Balance" value="Loading..." className="animate-pulse" fullWidth />
+           ) : outstandingBalance !== null ? (
             <InfoItem 
               icon={AlertCircle} 
               label="Customer Outstanding Balance" 
@@ -191,8 +221,12 @@ export default function ReceiptDetailPage() {
               className={outstandingBalance > 0 ? "text-destructive font-semibold" : "text-green-600 font-semibold"}
               fullWidth 
             />
+          ) : (
+            <InfoItem icon={AlertCircle} label="Customer Outstanding Balance" value="Could not load" className="text-muted-foreground" fullWidth />
           )}
-          {creditLimit !== null && (
+          {isLoadingBalance ? (
+             <InfoItem icon={RefreshCw} label="Customer Credit Limit" value="Loading..." className="animate-pulse" fullWidth />
+          ) : creditLimit !== null ? (
              <InfoItem 
               icon={Banknote} 
               label="Customer Credit Limit" 
@@ -200,6 +234,8 @@ export default function ReceiptDetailPage() {
               className="font-medium"
               fullWidth 
             />
+          ) : (
+             <InfoItem icon={Banknote} label="Customer Credit Limit" value="N/A" className="text-muted-foreground" fullWidth />
           )}
           {receipt.notes && (
             <InfoItem icon={Info} label="Notes for this Receipt" value={receipt.notes} fullWidth isTextarea />
@@ -223,17 +259,19 @@ interface InfoItemProps {
 }
 
 const InfoItem: React.FC<InfoItemProps> = ({ icon: Icon, label, value, className, fullWidth, isTextarea }) => (
-  <div className={`flex items-start gap-3 ${fullWidth ? 'md:col-span-2' : ''}`}>
+  <div className={cn("flex items-start gap-3 py-1", fullWidth ? 'md:col-span-2' : '')}>
     <Icon className="h-5 w-5 mt-1 text-muted-foreground flex-shrink-0" />
     <div>
-      <p className="font-medium">{label}</p>
+      <p className="font-medium text-sm">{label}</p>
       {isTextarea ? (
-        <p className={cn("text-muted-foreground whitespace-pre-wrap", className)}>{value}</p>
+        <p className={cn("text-sm text-muted-foreground whitespace-pre-wrap", className)}>{value}</p>
       ) : (
-        <p className={cn("text-muted-foreground", className)}>{value}</p>
+        <p className={cn("text-sm text-muted-foreground", className)}>{value}</p>
       )}
     </div>
   </div>
 );
     
+    
+
     
