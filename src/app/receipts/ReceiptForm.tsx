@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -12,14 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import type { Receipt, LedgerAccount, ReceiptPaymentMethod, BankName } from '@/types';
 import { receiptPaymentMethods, bankNames } from '@/types';
-// mockLedgerAccounts and mockReceipts removed
 import { DatePickerComponent } from "@/components/ui/date-picker";
-import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils'; // This still uses mockData for now, needs update if balance calc should be live.
+import { getLedgerAccountOutstandingBalance } from '@/lib/ledgerUtils'; 
 import { format } from 'date-fns';
 
 interface ReceiptFormProps {
   receipt?: Receipt;
-  onSaveSuccess?: (receiptId: string) => void; // Optional: callback after successful save
+  onSaveSuccess?: (receiptId: string) => void; 
 }
 
 export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }: ReceiptFormProps) {
@@ -45,7 +44,6 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
   const [notes, setNotes] = useState(existingReceipt?.notes || '');
   const [isLoading, setIsLoading] = useState(false);
   
-  // For displaying customer balance (still uses mock utils, will need backend update for live balance)
   const [outstandingBalance, setOutstandingBalance] = useState<number | null>(null);
   const [creditLimit, setCreditLimit] = useState<number | null>(null);
   const [selectedAccountName, setSelectedAccountName] = useState<string | null>(null);
@@ -56,25 +54,39 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
       .then(async res => {
         if (!res.ok) {
             const errorText = await res.text().catch(() => "Failed to get error text from response.");
-            throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${errorText.substring(0, 200)}`);
+            console.error("Raw error response (Ledger Accounts Fetch - ReceiptForm):", errorText.substring(0, 500));
+            throw new Error(`HTTP error! Ledger Accounts status: ${res.status} - ${errorText.substring(0, 100)}`);
         }
         const contentType = res.headers.get("content-type");
         if (!contentType || !contentType.includes("application/json")) {
           const responseText = await res.text();
+          console.warn("Non-JSON response from getLedgerAccounts.php (ReceiptForm):", responseText.substring(0, 200) + "...");
           throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
         }
         return res.json();
       })
       .then(data => {
+        console.log("Fetched Ledger Accounts API Response (ReceiptForm):", data);
         if (data.success && Array.isArray(data.data)) {
-          setFetchedLedgerAccounts(data.data);
+          const validAccounts = data.data.filter((acc: any) => {
+            if (acc && acc.id && typeof acc.id === 'string' && acc.id.trim() !== '') {
+              return true;
+            }
+            console.warn("ReceiptForm: Filtering out ledger account with invalid ID during fetch:", acc);
+            return false;
+          });
+          setFetchedLedgerAccounts(validAccounts);
         } else {
-          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error.'}`, variant: "destructive" });
+          toast({ title: "Error", description: `Failed to fetch ledger accounts: ${data.message || 'Unknown error or unexpected data format.'}`, variant: "destructive" });
           setFetchedLedgerAccounts([]);
         }
       })
       .catch(error => {
-        toast({ title: "Fetch Error", description: `Ledger accounts: ${error.message}`, variant: "destructive" });
+        let description = error.message;
+        if (error.message && error.message.includes("Unexpected token '<'")) {
+            description = "Failed to fetch ledger accounts: Server returned an HTML error page instead of JSON. Check server logs for details.";
+        }
+        toast({ title: "Fetch Error", description: `Ledger accounts: ${description}`, variant: "destructive" });
         setFetchedLedgerAccounts([]);
       })
       .finally(() => setIsLoadingLedgers(false));
@@ -86,8 +98,8 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
       if (account) {
         setSelectedAccountName(account.name);
         setCreditLimit(account.creditLimit !== undefined ? account.creditLimit : null);
-        // TODO: Replace with live balance fetching if getLedgerAccountOutstandingBalance is updated
-        const { balance } = getLedgerAccountOutstandingBalance(selectedLedgerAccountId);
+        // This might still use mockData if not updated to fetch live balances
+        const { balance } = getLedgerAccountOutstandingBalance(selectedLedgerAccountId); 
         setOutstandingBalance(balance);
       }
     } else {
@@ -129,9 +141,9 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
     }
 
     const receiptPayload: any = {
-      id: existingReceipt?.id, // Will be undefined for new receipts
+      id: existingReceipt?.id,
       receiptNumber,
-      receiptDate: format(receiptDate, "yyyy-MM-dd"), // Format date for backend
+      receiptDate: format(receiptDate, "yyyy-MM-dd"),
       ledgerAccountId: selectedLedgerAccountId,
       ledgerAccountName: selectedAccount.name,
       amountReceived,
@@ -139,7 +151,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
       bankName: selectedBankName || null,
       referenceNumber: referenceNumber || null,
       notes: notes || null,
-      createdAt: existingReceipt?.createdAt ? format(new Date(existingReceipt.createdAt), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+      createdAt: existingReceipt?.createdAt ? format(new Date(existingReceipt.createdAt as any), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
     };
 
@@ -151,10 +163,12 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
+        const errorText = await response.text().catch(() => "Failed to read error from server.");
+        console.error("Server Response Error Text (Save Receipt):", errorText);
+        throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
       const result = await response.json();
+      console.log("Save Receipt Response:", result);
 
       if (result.success && result.id) {
         toast({
@@ -167,14 +181,32 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
           router.push(`/receipts/${result.id}`);
         }
       } else {
-        throw new Error(result.message || "Failed to save receipt. No ID returned.");
+        console.error("PHP Script Error (Save Receipt):", result.message || "Unknown error from PHP script.");
+        throw new Error(result.message || "Failed to save receipt. No ID returned from server.");
       }
     } catch (error: any) {
-      toast({ title: "Save Failed", description: error.message, variant: "destructive" });
+      console.error("Full error object (Save Receipt):", error);
+      let description = error.message;
+       if (error.message && error.message.includes("Failed to fetch")) {
+        description = "Network error: Could not connect to the server. Please check your internet connection and server status (CORS might be an issue).";
+      }
+      toast({ title: "Save Failed", description: description, variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
   };
+
+  const validLedgerAccountsForDropdown = useMemo(() => {
+    return Array.isArray(fetchedLedgerAccounts)
+      ? fetchedLedgerAccounts.filter(acc => {
+          if (acc && typeof acc.id === 'string' && acc.id.trim() !== '') {
+            return true;
+          }
+          console.warn("ReceiptForm: Filtering out ledger account for dropdown due to invalid ID:", acc);
+          return false;
+        })
+      : [];
+  }, [fetchedLedgerAccounts]);
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -194,7 +226,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
                   <SelectValue placeholder={isLoadingLedgers ? "Loading accounts..." : "Select account"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {fetchedLedgerAccounts.map(acc => (
+                  {validLedgerAccountsForDropdown.map(acc => (
                     <SelectItem key={acc.id} value={acc.id}>
                       {acc.name} ({acc.accountCode})
                     </SelectItem>
@@ -290,7 +322,7 @@ export default function ReceiptForm({ receipt: existingReceipt, onSaveSuccess }:
         <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isLoading || !selectedLedgerAccountId || !receiptDate || amountReceived <= 0 || !paymentMethod}>
+        <Button type="submit" disabled={isLoading || isLoadingLedgers || !selectedLedgerAccountId || !receiptDate || amountReceived <= 0 || !paymentMethod}>
           {isLoading ? (existingReceipt ? 'Updating...' : 'Saving...') : (existingReceipt ? 'Save Changes' : 'Save Receipt')}
         </Button>
       </div>
