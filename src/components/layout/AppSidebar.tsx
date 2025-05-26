@@ -10,28 +10,22 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIcon, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText } from 'lucide-react';
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
-
-// Define user roles
-type UserRole = 'Finance' | 'SalesCoordinator' | 'Purchases' | 'Store' | 'Admin';
-
-// --- SIMULATE CURRENT USER ROLE ---
-// Change this value to test different roles (e.g., 'SalesCoordinator', 'Purchases', 'Store', 'Admin')
-const currentUserRole: UserRole = 'Finance';
-// In a real application, this would come from your authentication state management.
+import type { UserRole } from '@/lib/users'; 
+import { getCurrentUserRole } from '@/lib/auth';
+import { useEffect, useState } from 'react';
 
 interface NavItem {
   href: string;
   label: string;
   icon: React.ElementType;
-  roles: UserRole[]; // Roles that can access this item
+  roles: UserRole[]; 
 }
 
-// Define all possible navigation items with their associated roles
 const allNavItems: NavItem[] = [
-  { href: '/', label: 'Dashboard', icon: LayoutGrid, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutGrid, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
   { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
   { href: '/sales', label: 'Sales', icon: ShoppingCart, roles: ['SalesCoordinator', 'Admin'] },
   { href: '/invoices', label: 'Invoices', icon: FileText, roles: ['SalesCoordinator', 'Admin'] },
@@ -43,17 +37,38 @@ const allNavItems: NavItem[] = [
   { href: '/products/stock-management', label: 'Product Stock', icon: Layers, roles: ['SalesCoordinator', 'Admin'] },
   { href: '/store', label: 'Store Items', icon: Warehouse, roles: ['Store', 'Admin'] },
   { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin'] },
-  { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin'] },
-  { href: '/report', label: 'About the App', icon: ReportIcon, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
+  { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases'] },
+  { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
 ];
 
 
 export default function AppSidebar() {
   const pathname = usePathname();
+  const [currentUserRole, setCurrentUserRole] = useState<UserRole | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
 
-  // Filter navItems based on the currentUserRole
-  // An item is shown if the currentUserRole is included in its 'roles' array.
-  const navItems = allNavItems.filter(item => item.roles.includes(currentUserRole));
+  useEffect(() => {
+    setIsMounted(true);
+    setCurrentUserRole(getCurrentUserRole());
+  }, []);
+
+  if (!isMounted) {
+    // To prevent flash of unfiltered sidebar or ensure correct role is read client-side first
+    return (
+      <Sidebar collapsible="icon" side="left" className="border-r">
+        <SidebarHeader className="p-4">
+          <Logo/>
+        </SidebarHeader>
+        <SidebarContent>
+          {/* Optional: Skeleton loader for sidebar items */}
+        </SidebarContent>
+      </Sidebar>
+    );
+  }
+  
+  const navItems = currentUserRole 
+    ? allNavItems.filter(item => item.roles.includes(currentUserRole) || currentUserRole === 'Admin') // Admin sees all
+    : []; // No items if no role (e.g., not logged in, though AppLayout should redirect)
 
   return (
     <Sidebar collapsible="icon" side="left" className="border-r">
@@ -67,10 +82,10 @@ export default function AppSidebar() {
               <Link href={item.href}>
                 <SidebarMenuButton
                   asChild
-                  isActive={pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))}
+                  isActive={pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href))}
                   tooltip={item.label}
                 >
-                  <span> {/* Content wrapped in a span to be a single child for Slot */}
+                  <span> 
                     <item.icon />
                     <span>{item.label}</span>
                   </span>
@@ -83,3 +98,5 @@ export default function AppSidebar() {
     </Sidebar>
   );
 }
+
+    
