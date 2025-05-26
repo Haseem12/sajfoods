@@ -10,28 +10,50 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText, Package, Milk, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIcon, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 
-const navItems = [
-  { href: '/', label: 'Dashboard', icon: LayoutGrid },
-  { href: '/activities', label: 'Overall Activities', icon: Activity },
-  { href: '/sales', label: 'Sales', icon: ShoppingCart },
-  { href: '/invoices', label: 'Invoices', icon: FileText },
-  { href: '/receipts', label: 'Receipts', icon: ReceiptText },
-  { href: '/receipts/activity-log', label: 'Receipt Log', icon: ListChecks },
-  { href: '/credit-notes', label: 'Credit Notes', icon: NotebookPen },
-  { href: '/purchases', label: 'Purchases', icon: ClipboardList },
-  { href: '/products', label: 'Products', icon: Package },
-  { href: '/products/stock-management', label: 'Product Stock', icon: Layers },
-  { href: '/store', label: 'Store Items', icon: Warehouse },
-  { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature },
-  { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser },
+// Define user roles
+type UserRole = 'Finance' | 'SalesCoordinator' | 'Purchases' | 'Store' | 'Admin';
+
+// --- SIMULATE CURRENT USER ROLE ---
+// Change this value to test different roles (e.g., 'SalesCoordinator', 'Purchases', 'Store', 'Admin')
+const currentUserRole: UserRole = 'Finance';
+// In a real application, this would come from your authentication state management.
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ElementType;
+  roles: UserRole[]; // Roles that can access this item
+}
+
+// Define all possible navigation items with their associated roles
+const allNavItems: NavItem[] = [
+  { href: '/', label: 'Dashboard', icon: LayoutGrid, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
+  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
+  { href: '/sales', label: 'Sales', icon: ShoppingCart, roles: ['SalesCoordinator', 'Admin'] },
+  { href: '/invoices', label: 'Invoices', icon: FileText, roles: ['SalesCoordinator', 'Admin'] },
+  { href: '/receipts', label: 'Receipts', icon: ReceiptText, roles: ['Finance', 'Admin'] },
+  { href: '/receipts/activity-log', label: 'Receipt Log', icon: ListChecks, roles: ['Finance', 'Admin'] },
+  { href: '/credit-notes', label: 'Credit Notes', icon: NotebookPen, roles: ['Finance', 'Admin'] },
+  { href: '/purchases', label: 'Purchases', icon: ClipboardList, roles: ['Purchases', 'Admin'] },
+  { href: '/products', label: 'Products', icon: Package, roles: ['SalesCoordinator', 'Admin'] },
+  { href: '/products/stock-management', label: 'Product Stock', icon: Layers, roles: ['SalesCoordinator', 'Admin'] },
+  { href: '/store', label: 'Store Items', icon: Warehouse, roles: ['Store', 'Admin'] },
+  { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin'] },
+  { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin'] },
+  { href: '/report', label: 'About the App', icon: ReportIcon, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
 ];
+
 
 export default function AppSidebar() {
   const pathname = usePathname();
+
+  // Filter navItems based on the currentUserRole
+  // An item is shown if the currentUserRole is included in its 'roles' array.
+  const navItems = allNavItems.filter(item => item.roles.includes(currentUserRole));
 
   return (
     <Sidebar collapsible="icon" side="left" className="border-r">
@@ -61,4 +83,3 @@ export default function AppSidebar() {
     </Sidebar>
   );
 }
-
