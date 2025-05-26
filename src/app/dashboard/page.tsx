@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
 interface DashboardActivity {
-  id: string;
+  id: string; // This ID must be unique for the key prop
+  originalId: string; // Store the original ID for linking
   date: Date;
   type: 'Sale' | 'Invoice';
   title: string;
@@ -57,12 +58,15 @@ export default function DashboardPage() {
           setSales(salesResult.data.map((s: any) => {
             const saleId = (s.id !== null && s.id !== undefined) ? String(s.id) : `fallback_sale_${Math.random().toString(36).substring(2, 9)}`;
             const customerNameStr = (s.customer && typeof s.customer === 'object' && s.customer.name) ? String(s.customer.name) : (s.customerName ? String(s.customerName) : 'N/A');
+            const saleDateStr = s.saleDate || s.createdAt;
+            const createdAtStr = s.createdAt || s.saleDate;
+
             return {
               ...s,
               id: saleId,
-              saleDate: s.saleDate ? (isValid(parseISO(String(s.saleDate).replace(" ", "T"))) ? parseISO(String(s.saleDate).replace(" ", "T")) : new Date()) : new Date(),
-              createdAt: s.createdAt ? (isValid(parseISO(String(s.createdAt).replace(" ", "T"))) ? parseISO(String(s.createdAt).replace(" ", "T")) : new Date()) : new Date(),
-              customer: { ...(s.customer || {}), name: customerNameStr, id: s.customerId || s.customer?.id }, // Ensure customer object exists with name and id
+              saleDate: saleDateStr ? (isValid(parseISO(String(saleDateStr).replace(" ", "T"))) ? parseISO(String(saleDateStr).replace(" ", "T")) : new Date()) : new Date(),
+              createdAt: createdAtStr ? (isValid(parseISO(String(createdAtStr).replace(" ", "T"))) ? parseISO(String(createdAtStr).replace(" ", "T")) : new Date()) : new Date(),
+              customer: { ...(s.customer || {}), name: customerNameStr, id: s.customerId || s.customer?.id },
               totalAmount: Number(s.totalAmount) || 0,
             };
           }));
@@ -83,11 +87,13 @@ export default function DashboardPage() {
           setInvoices(invoicesResult.data.map((i: any) => {
             const invoiceId = (i.id !== null && i.id !== undefined) ? String(i.id) : `fallback_inv_${Math.random().toString(36).substring(2, 9)}`;
             const customerNameStr = (i.customer && typeof i.customer === 'object' && i.customer.name) ? String(i.customer.name) : (i.customerName ? String(i.customerName) : 'N/A');
+            const issueDateStr = i.issueDate || i.createdAt;
+            const createdAtStrInv = i.createdAt || i.issueDate;
             return {
               ...i,
               id: invoiceId,
-              issueDate: i.issueDate ? (isValid(parseISO(String(i.issueDate).replace(" ", "T"))) ? parseISO(String(i.issueDate).replace(" ", "T")) : new Date()) : new Date(),
-              createdAt: i.createdAt ? (isValid(parseISO(String(i.createdAt).replace(" ", "T"))) ? parseISO(String(i.createdAt).replace(" ", "T")) : new Date()) : new Date(),
+              issueDate: issueDateStr ? (isValid(parseISO(String(issueDateStr).replace(" ", "T"))) ? parseISO(String(issueDateStr).replace(" ", "T")) : new Date()) : new Date(),
+              createdAt: createdAtStrInv ? (isValid(parseISO(String(createdAtStrInv).replace(" ", "T"))) ? parseISO(String(createdAtStrInv).replace(" ", "T")) : new Date()) : new Date(),
               customer: { ...(i.customer || {}), name: customerNameStr, id: i.customerId || i.customer?.id },
               totalAmount: Number(i.totalAmount) || 0,
             };
@@ -106,22 +112,23 @@ export default function DashboardPage() {
         const productsResult = await productsRes.json();
         console.log("[Dashboard Fetch] Products API Response:", productsResult);
         let productsDataToSet: ProductType[] = [];
-        if (productsResult.success && Array.isArray(productsResult.data)) { // Handle object wrapper
+        if (productsResult.success && Array.isArray(productsResult.data)) { 
             productsDataToSet = productsResult.data;
-        } else if (Array.isArray(productsResult)) { // Handle direct array
+        } else if (Array.isArray(productsResult)) { 
             productsDataToSet = productsResult;
         } else {
             console.warn("Failed to fetch products or data format incorrect for products:", productsResult.message || "Unexpected product data format.");
         }
         setProducts(productsDataToSet.map((p: any) => {
           const productId = (p.id !== null && p.id !== undefined) ? String(p.id) : `fallback_prod_${Math.random().toString(36).substring(2, 9)}`;
+          const createdAtStrProd = p.createdAt;
           return {
             ...p,
             id: productId,
-            createdAt: p.createdAt ? (isValid(parseISO(String(p.createdAt).replace(" ", "T"))) ? parseISO(String(p.createdAt).replace(" ", "T")) : new Date()) : new Date(),
+            createdAt: createdAtStrProd ? (isValid(parseISO(String(createdAtStrProd).replace(" ", "T"))) ? parseISO(String(createdAtStrProd).replace(" ", "T")) : new Date()) : new Date(),
             stock: Number(p.stock) || 0,
             lowStockThreshold: Number(p.lowStockThreshold) || 0,
-            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (p.priceTiers || []) // Ensure priceTiers is an array
+            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (p.priceTiers || []) 
           };
         }));
 
@@ -171,32 +178,34 @@ export default function DashboardPage() {
     if (isLoading || error) return;
 
     const salesActivities: DashboardActivity[] = sales.map(s => {
-      const saleIdStr = String(s.id || `fallback_sale_${Math.random().toString(36).substring(2,9)}`);
+      const originalSaleId = String(s.id || `fallback_sale_${Math.random().toString(36).substring(2,9)}`);
       return {
-        id: saleIdStr,
+        id: `sale-${originalSaleId}`, // Unique key for React
+        originalId: originalSaleId,
         date: new Date(s.createdAt || s.saleDate || Date.now()), 
         type: 'Sale',
-        title: `Sale #${saleIdStr.includes('_') ? (saleIdStr.split('_')[1] || saleIdStr) : saleIdStr}`,
+        title: `Sale #${originalSaleId.includes('_') ? (originalSaleId.split('_')[1] || originalSaleId) : originalSaleId}`,
         subtitle: `Customer: ${s.customer?.name || 'N/A'}`,
         amount: Number(s.totalAmount) || 0,
         icon: ShoppingCart,
         iconColorClass: 'text-green-500',
-        link: `/sales/${saleIdStr}`
+        link: `/sales/${originalSaleId}`
       };
     });
 
     const invoiceActivities: DashboardActivity[] = invoices.map(i => {
-      const invoiceIdStr = String(i.id || `fallback_inv_${Math.random().toString(36).substring(2,9)}`);
+      const originalInvoiceId = String(i.id || `fallback_inv_${Math.random().toString(36).substring(2,9)}`);
       return {
-        id: invoiceIdStr,
+        id: `invoice-${originalInvoiceId}`, // Unique key for React
+        originalId: originalInvoiceId,
         date: new Date(i.createdAt || i.issueDate || Date.now()),
         type: 'Invoice',
-        title: `Invoice ${i.invoiceNumber || invoiceIdStr}`,
+        title: `Invoice ${i.invoiceNumber || originalInvoiceId}`,
         subtitle: `Status: ${i.status}`,
         amount: Number(i.totalAmount) || 0,
         icon: FileTextIconLucide,
         iconColorClass: 'text-blue-500',
-        link: `/invoices/${invoiceIdStr}`
+        link: `/invoices/${originalInvoiceId}`
       };
     });
 
@@ -223,7 +232,7 @@ export default function DashboardPage() {
         <AlertCircle className="h-10 w-10 text-destructive mb-4" />
         <p className="text-lg font-semibold text-destructive">Failed to load dashboard data</p>
         <p className="text-muted-foreground mb-4 max-w-md">{error}</p>
-        <Button onClick={() => { setIsLoading(true); /* Re-trigger fetch logic if needed, or simply reload */ window.location.reload(); }}>
+        <Button onClick={() => { setIsLoading(true); fetchData(); }}>
           <RefreshCw className="mr-2 h-4 w-4" /> Try Again
         </Button>
       </div>
@@ -324,7 +333,7 @@ export default function DashboardPage() {
             {recentActivities.length > 0 ? (
               <ul className="space-y-3">
                 {recentActivities.map((activity) => (
-                  <li key={activity.id} className="flex items-center justify-between">
+                  <li key={activity.id} className="flex items-center justify-between"> {/* Key uses the prefixed id */}
                     <div className="flex items-center gap-2">
                       <activity.icon className={cn("h-5 w-5", activity.iconColorClass)} />
                       <div>
@@ -352,5 +361,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-    
