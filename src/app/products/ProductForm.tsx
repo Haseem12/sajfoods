@@ -14,7 +14,7 @@ import { Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Product, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
 import { productCategories, unitsOfMeasure, priceLevelOptions } from '@/types';
-import { uploadFileToFirebase } from '@/lib/storageUtils';
+import { uploadFileToServer } from '@/lib/storageUtils'; // Corrected import
 import Image from 'next/image';
 import { cn } from '@/lib/utils';
 
@@ -198,7 +198,7 @@ export default function ProductForm({ product: existingProduct, onSave }: Produc
 
     if (selectedFile) {
       try {
-        imageUrlToSave = await uploadFileToFirebase(selectedFile, 'product-images');
+        imageUrlToSave = await uploadFileToServer(selectedFile, 'product-images'); // Corrected function call
       } catch (error) {
         toast({
           title: "Image Upload Failed",
