@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Search, PackagePlus, Layers, Edit, AlertTriangle, CheckCircle2, PlusCircle, CalendarDays, RefreshCw } from 'lucide-react';
-import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem } from '@/types'; // Assuming SaleItem can be used for credit note items
+import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
 import Image from 'next/image';
 import AddStockDialog from './AddStockDialog';
 import { useToast } from '@/hooks/use-toast';
@@ -36,73 +36,154 @@ export default function ProductStockManagementPage() {
     if (dateString instanceof Date) {
         return isValid(dateString) ? dateString : null;
     }
-    // Try to parse ISO string, potentially with space instead of T
-    const parsed = parseISO(String(dateString).replace(" ", "T"));
-    return isValid(parsed) ? parsed : null;
+    // Try to parse ISO string, explicitly replace space with T for broader compatibility
+    const normalizedDateString = String(dateString).replace(" ", "T");
+    const parsed = parseISO(normalizedDateString);
+    if (isValid(parsed)) {
+        return parsed;
+    } else {
+        // Attempt to parse "YYYY-MM-DD" directly if ISO parsing failed
+        const parts = String(dateString).split('-');
+        if (parts.length === 3) {
+            const year = parseInt(parts[0], 10);
+            const month = parseInt(parts[1], 10) - 1; // Month is 0-indexed
+            const day = parseInt(parts[2].substring(0,2), 10); // Handle "DD HH:MM:SS"
+            if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
+                const directDate = new Date(year, month, day);
+                if (isValid(directDate)) return directDate;
+            }
+        }
+        console.warn(`[DateParse StockMngmt] Failed to parse date string: ${dateString}, normalized: ${normalizedDateString}`);
+        return null;
+    }
   }, []);
+
 
   useEffect(() => {
     const fetchInitialData = async () => {
       setIsLoading(true);
       setIsLoadingSales(true);
       setIsLoadingCreditNotes(true);
+      console.log("[StockMngmt Fetch] Starting initial data fetch...");
       try {
+        // Product fetch
         const productsRes = await fetch("https://sajfoods.net/busa-api/database/get_products.php");
-        if (!productsRes.ok) throw new Error(`Products fetch failed: ${productsRes.status}`);
-        const productsData = await productsRes.json();
-        if (productsData.success && Array.isArray(productsData.data)) {
+        if (!productsRes.ok) {
+          const errorText = await productsRes.text().catch(() => `Products fetch failed: ${productsRes.statusText}`);
+          console.error("[StockMngmt Fetch Error] Products API non-OK response:", productsRes.status, errorText.substring(0, 500));
+          throw new Error(`Products fetch failed: ${productsRes.status} - ${errorText.substring(0,100)}`);
+        }
+        
+        let productsData;
+        try {
+          productsData = await productsRes.json();
+        } catch (jsonError: any) {
+          let responseAsTextForJsonError = "Could not read response as text for JSON error inspection.";
+           // Attempt to read the response as text to log it, careful as response body can only be read once
+          // This needs to be handled carefully in production (e.g., cloning response if possible, or logging jsonError directly)
+          // For now, we'll log the jsonError and a placeholder.
+          console.error("[StockMngmt Fetch Error] Products API JSON parse error:", jsonError, "Attempt to read response body for debugging failed or was not implemented here.");
+          throw new Error(`Failed to parse product data as JSON: ${jsonError.message}. Check server response format.`);
+        }
+
+        console.log("[StockMngmt Fetch] Raw Products API Response:", JSON.stringify(productsData, null, 2));
+
+        if (productsData && productsData.success === true && Array.isArray(productsData.data)) {
           setProducts(productsData.data.map((p: any) => ({
-            ...p,
-            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (p.priceTiers || []),
-            createdAt: parseApiDateString(p.createdAt) || new Date(),
-            updatedAt: parseApiDateString(p.updatedAt) || new Date(),
+            id: String(p.id || `fallback_prod_${Math.random().toString(36).substring(2, 9)}`),
+            name: String(p.name || 'Unnamed Product'),
+            description: String(p.description || ''),
+            price: Number(p.price || 0),
+            costPrice: Number(p.costPrice || 0),
+            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
+            productCategory: String(p.productCategory || 'Other Finished Good') as ProductCategory,
+            alternateUnits: String(p.alternateUnits || ''),
+            pcsPerUnit: Number(p.pcsPerUnit || 0),
+            unitOfMeasure: String(p.unitOfMeasure || 'PCS') as UnitOfMeasure,
+            litres: Number(p.litres || 0),
+            sku: String(p.sku || `SKU_fallback_${Math.random().toString(36).substring(2, 7)}`),
             stock: Number(p.stock || 0),
-          })));
-        } else {
-          toast({ title: "Error", description: productsData.message || "Could not load products.", variant: "destructive" });
+            lowStockThreshold: Number(p.lowStockThreshold || 0),
+            imageUrl: String(p.imageUrl || ''),
+            createdAt: parseApiDateString(p.createdAt) || new Date(0),
+            updatedAt: parseApiDateString(p.updatedAt) || new Date(0),
+          } as Product)));
+          console.log("[StockMngmt Fetch] Products successfully processed.");
+        } else if (Array.isArray(productsData)) { 
+          console.warn("[StockMngmt Fetch] Products API returned a direct array. Processing items directly.");
+          setProducts(productsData.map((p: any) => ({
+            id: String(p.id || `fallback_prod_arr_${Math.random().toString(36).substring(2, 9)}`),
+            name: String(p.name || 'Unnamed Product (Array)'),
+            description: String(p.description || ''),
+            price: Number(p.price || 0),
+            costPrice: Number(p.costPrice || 0),
+            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
+            productCategory: String(p.productCategory || 'Other Finished Good') as ProductCategory,
+            alternateUnits: String(p.alternateUnits || ''),
+            pcsPerUnit: Number(p.pcsPerUnit || 0),
+            unitOfMeasure: String(p.unitOfMeasure || 'PCS') as UnitOfMeasure,
+            litres: Number(p.litres || 0),
+            sku: String(p.sku || `SKU_fallback_arr_${Math.random().toString(36).substring(2, 7)}`),
+            stock: Number(p.stock || 0),
+            lowStockThreshold: Number(p.lowStockThreshold || 0),
+            imageUrl: String(p.imageUrl || ''),
+            createdAt: parseApiDateString(p.createdAt) || new Date(0),
+            updatedAt: parseApiDateString(p.updatedAt) || new Date(0),
+          } as Product)));
+        }
+        else {
+          console.error("[StockMngmt Fetch Error] Products API response format incorrect or success flag false. Full Response:", JSON.stringify(productsData, null, 2));
+          toast({ title: "Error Loading Products", description: productsData?.message || "Could not load products: Unexpected data format from server. Check console for details.", variant: "destructive" });
           setProducts([]);
         }
 
+        // Sales fetch
         const salesRes = await fetch("https://sajfoods.net/busa-api/database/get_sales.php");
         if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.status}`);
         const salesData = await salesRes.json();
+        console.log("[StockMngmt Fetch] Raw Sales API Response:", JSON.stringify(salesData, null, 2));
         if (salesData.success && Array.isArray(salesData.data)) {
           setSales(salesData.data.map((s:any) => ({
             ...s,
-            saleDate: parseApiDateString(s.saleDate) || new Date(0), // Use a very old date if invalid to avoid issues
+            saleDate: parseApiDateString(s.saleDate) || new Date(0),
             items: Array.isArray(s.items) ? s.items.map((si:any) => ({...si, quantity: Number(si.quantity || 0)})) : []
           })));
         } else {
-          toast({ title: "Error", description: salesData.message || "Could not load sales data.", variant: "destructive" });
+          console.error("[StockMngmt Fetch Error] Sales API response format incorrect. Response:", JSON.stringify(salesData, null, 2));
+          toast({ title: "Error Loading Sales", description: salesData.message || "Could not load sales data.", variant: "destructive" });
           setSales([]);
         }
         setIsLoadingSales(false);
 
+        // Credit Notes fetch
         const creditNotesRes = await fetch("https://sajfoods.net/busa-api/database/get_credit_notes.php");
         if (!creditNotesRes.ok) throw new Error(`Credit Notes fetch failed: ${creditNotesRes.status}`);
         const creditNotesData = await creditNotesRes.json();
+        console.log("[StockMngmt Fetch] Raw Credit Notes API Response:", JSON.stringify(creditNotesData, null, 2));
         if (creditNotesData.success && Array.isArray(creditNotesData.data)) {
           setCreditNotes(creditNotesData.data.map((cn:any) => ({
             ...cn,
             creditNoteDate: parseApiDateString(cn.creditNoteDate) || new Date(0),
-            items: Array.isArray(cn.items) ? cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0)})) : (cn.items ? JSON.parse(cn.items) : [])
+            items: Array.isArray(cn.items) ? cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0)})) : (typeof cn.items === 'string' && cn.items.trim() !== '' ? JSON.parse(cn.items) : [])
           })));
         } else {
-          toast({ title: "Error", description: creditNotesData.message || "Could not load credit notes.", variant: "destructive" });
+          console.error("[StockMngmt Fetch Error] Credit Notes API response format incorrect. Response:", JSON.stringify(creditNotesData, null, 2));
+          toast({ title: "Error Loading Credit Notes", description: creditNotesData.message || "Could not load credit notes.", variant: "destructive" });
           setCreditNotes([]);
         }
         setIsLoadingCreditNotes(false);
 
       } catch (error: any) {
-        console.error("Failed to fetch initial data:", error);
+        console.error("[StockMngmt Fetch] Overall fetch error:", error);
         toast({ title: 'Error Fetching Data', description: error.message || 'Could not load data from the server.', variant: 'destructive' });
         setProducts([]);
         setSales([]);
         setCreditNotes([]);
       } finally {
         setIsLoading(false);
-        setIsLoadingSales(false);
+        setIsLoadingSales(false); // Ensure these are reset even on error
         setIsLoadingCreditNotes(false);
+        console.log("[StockMngmt Fetch] Initial data fetch attempt completed.");
       }
     };
     fetchInitialData();
@@ -116,15 +197,19 @@ export default function ProductStockManagementPage() {
     ), [products, searchTerm]);
 
   const productsWithNetSalesData = useMemo(() => {
-    if (isLoadingSales || isLoadingCreditNotes) return filteredProducts.map(p => ({...p, netQuantitySoldInPeriod: 0}));
+    if (isLoadingSales || isLoadingCreditNotes || products.length === 0) {
+        console.log("[StockMngmt Calc] Skipping net sales calculation due to loading state or no products.");
+        return filteredProducts.map(p => ({...p, netQuantitySoldInPeriod: 0}));
+    }
+    console.log("[StockMngmt Calc] Recalculating net sales data. Filtered products count:", filteredProducts.length);
 
     return filteredProducts.map(product => {
       let totalSoldInPeriod = 0;
       let totalReturnedInPeriod = 0;
 
       sales.forEach(sale => {
-        const saleDate = sale.saleDate; // Already a Date object or an epoch placeholder
-        if (!saleDate || !isValid(saleDate) || saleDate.getTime() === 0) return; // Skip invalid/placeholder dates
+        const saleDate = sale.saleDate; 
+        if (!saleDate || !isValid(saleDate) || saleDate.getTime() === 0) return; 
 
         const isAfterFromDate = !fromDate || saleDate >= startOfDay(fromDate);
         const isBeforeToDate = !toDate || saleDate <= endOfDay(toDate);
@@ -139,15 +224,15 @@ export default function ProductStockManagementPage() {
       });
 
       creditNotes.forEach(cn => {
-        if (cn.reason === 'Returned Goods' && cn.items) {
-          const cnDate = cn.creditNoteDate; // Already a Date object or an epoch placeholder
+        if (cn.reason === 'Returned Goods' && Array.isArray(cn.items)) {
+          const cnDate = cn.creditNoteDate;
           if (!cnDate || !isValid(cnDate) || cnDate.getTime() === 0) return;
 
           const isAfterFromDate = !fromDate || cnDate >= startOfDay(fromDate);
           const isBeforeToDate = !toDate || cnDate <= endOfDay(toDate);
 
           if (isAfterFromDate && isBeforeToDate) {
-            (cn.items || []).forEach((item: CreditNoteSaleItem) => { // Assuming CreditNoteSaleItem is similar to SaleItem
+            cn.items.forEach((item: CreditNoteSaleItem) => { 
               if (item.productId === product.id) {
                 totalReturnedInPeriod += Number(item.quantity || 0);
               }
@@ -156,9 +241,10 @@ export default function ProductStockManagementPage() {
         }
       });
       const netSold = totalSoldInPeriod - totalReturnedInPeriod;
+      // console.log(`[StockMngmt Calc] Product ${product.name} (ID: ${product.id}): Sold ${totalSoldInPeriod}, Returned ${totalReturnedInPeriod}, Net ${netSold}`);
       return { ...product, netQuantitySoldInPeriod: netSold };
     });
-  }, [filteredProducts, sales, creditNotes, fromDate, toDate, isLoadingSales, isLoadingCreditNotes]);
+  }, [filteredProducts, sales, creditNotes, fromDate, toDate, isLoadingSales, isLoadingCreditNotes, products.length]);
 
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -278,8 +364,8 @@ export default function ProductStockManagementPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(isLoadingSales || isLoadingCreditNotes) && productsWithNetSalesData.length === 0 ? (
-                 <TableRow><TableCell colSpan={7} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading sales data...</TableCell></TableRow>
+              {(isLoadingSales || isLoadingCreditNotes) && productsWithNetSalesData.length === 0 && products.length > 0 ? (
+                 <TableRow><TableCell colSpan={7} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading sales and returns data...</TableCell></TableRow>
               ) : productsWithNetSalesData.length > 0 ? productsWithNetSalesData.map((product) => {
                 const stockStatus = getStockStatus(product);
                 return (
@@ -325,7 +411,7 @@ export default function ProductStockManagementPage() {
               }) : (
                  <TableRow>
                     <TableCell colSpan={7} className="h-24 text-center">
-                      No products found.
+                      No products found matching your criteria.
                     </TableCell>
                   </TableRow>
               )}
