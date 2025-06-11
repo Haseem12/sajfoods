@@ -10,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText } from 'lucide-react';
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
@@ -33,9 +33,10 @@ const allNavItems: NavItem[] = [
   { href: '/receipts/activity-log', label: 'Receipt Log', icon: ListChecks, roles: ['Finance', 'Admin'] },
   { href: '/credit-notes', label: 'Credit Notes', icon: NotebookPen, roles: ['Finance', 'Admin'] },
   { href: '/purchases', label: 'Purchases', icon: ClipboardList, roles: ['Purchases', 'Admin'] },
-  { href: '/products', label: 'Products', icon: Package, roles: ['SalesCoordinator', 'Admin'] },
-  { href: '/products/stock-management', label: 'Product Stock', icon: Layers, roles: ['SalesCoordinator', 'Admin'] },
-  { href: '/store', label: 'Store Items', icon: Warehouse, roles: ['Store', 'Admin'] },
+  { href: '/products', label: 'Products', icon: Package, roles: ['SalesCoordinator', 'Admin', 'Finance'] },
+  { href: '/products/stock-management', label: 'Product Stock', icon: Layers, roles: ['SalesCoordinator', 'Store', 'Admin'] },
+  { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['SalesCoordinator', 'Finance', 'Admin'] },
+  { href: '/store', label: 'Store Items', icon: Warehouse, roles: ['Store', 'Admin', 'Purchases'] },
   { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin'] },
   { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases'] },
   { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] },
@@ -82,7 +83,7 @@ export default function AppSidebar() {
               <Link href={item.href}>
                 <SidebarMenuButton
                   asChild
-                  isActive={pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href))}
+                  isActive={pathname === item.href || (item.href !== '/dashboard' && item.href !== '/products' && pathname.startsWith(item.href))}
                   tooltip={item.label}
                 >
                   <span> 
@@ -98,5 +99,3 @@ export default function AppSidebar() {
     </Sidebar>
   );
 }
-
-    
