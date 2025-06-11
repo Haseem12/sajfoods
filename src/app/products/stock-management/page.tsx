@@ -36,9 +36,10 @@ export default function ProductStockManagementPage() {
     if (dateString instanceof Date) {
         return isValid(dateString) ? dateString : null;
     }
-    // Try to parse ISO string, explicitly replace space with T for broader compatibility
-    const normalizedDateString = String(dateString).replace(" ", "T");
-    const parsed = parseISO(normalizedDateString);
+    
+    const normalizedDateString = String(dateString).replace(" ", "T"); // Handle "YYYY-MM-DD HH:MM:SS"
+    let parsed = parseISO(normalizedDateString);
+
     if (isValid(parsed)) {
         return parsed;
     } else {
@@ -47,7 +48,7 @@ export default function ProductStockManagementPage() {
         if (parts.length === 3) {
             const year = parseInt(parts[0], 10);
             const month = parseInt(parts[1], 10) - 1; // Month is 0-indexed
-            const day = parseInt(parts[2].substring(0,2), 10); // Handle "DD HH:MM:SS"
+            const day = parseInt(parts[2].substring(0,2), 10); // Handle potential time part like "DD HH:MM:SS"
             if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
                 const directDate = new Date(year, month, day);
                 if (isValid(directDate)) return directDate;
@@ -78,15 +79,22 @@ export default function ProductStockManagementPage() {
         try {
           productsData = await productsRes.json();
         } catch (jsonError: any) {
-          let responseAsTextForJsonError = "Could not read response as text for JSON error inspection.";
-           // Attempt to read the response as text to log it, careful as response body can only be read once
-          // This needs to be handled carefully in production (e.g., cloning response if possible, or logging jsonError directly)
-          // For now, we'll log the jsonError and a placeholder.
-          console.error("[StockMngmt Fetch Error] Products API JSON parse error:", jsonError, "Attempt to read response body for debugging failed or was not implemented here.");
-          throw new Error(`Failed to parse product data as JSON: ${jsonError.message}. Check server response format.`);
+           let responseTextForError = "Could not read response body for JSON parse error.";
+           try {
+             // Re-fetch or clone response if possible to get text, but fetch() response body can be consumed once
+             // This is a simplified attempt; in production, server should send proper JSON errors
+             // For now, we log the error and that reading response text failed.
+             console.error("[StockMngmt Fetch Error] Attempting to read response text after JSON parse failure for products...");
+             // const textResponse = await productsRes.text(); // This line will error if body already consumed or not text
+             // responseTextForError = textResponse.substring(0, 500);
+           } catch (textReadError) {
+             console.error("[StockMngmt Fetch Error] Could not read response text after JSON parse failure:", textReadError);
+           }
+          console.error("[StockMngmt Fetch Error] Products API JSON parse error:", jsonError.message, "Potentially problematic response start:", responseTextForError);
+          throw new Error(`Failed to parse product data as JSON: ${jsonError.message}. Check server response format. Response text (partial): ${responseTextForError}`);
         }
 
-        console.log("[StockMngmt Fetch] Raw Products API Response:", JSON.stringify(productsData, null, 2));
+        console.log("[StockMngmt Fetch] Raw Products API Response:", productsData);
 
         if (productsData && productsData.success === true && Array.isArray(productsData.data)) {
           setProducts(productsData.data.map((p: any) => ({
@@ -105,12 +113,12 @@ export default function ProductStockManagementPage() {
             stock: Number(p.stock || 0),
             lowStockThreshold: Number(p.lowStockThreshold || 0),
             imageUrl: String(p.imageUrl || ''),
-            createdAt: parseApiDateString(p.createdAt) || new Date(0),
-            updatedAt: parseApiDateString(p.updatedAt) || new Date(0),
+            createdAt: parseApiDateString(p.createdAt) || new Date(0), // Fallback to epoch if parsing fails
+            updatedAt: parseApiDateString(p.updatedAt) || new Date(0), // Fallback to epoch
           } as Product)));
           console.log("[StockMngmt Fetch] Products successfully processed.");
         } else if (Array.isArray(productsData)) { 
-          console.warn("[StockMngmt Fetch] Products API returned a direct array. Processing items directly.");
+          console.warn("[StockMngmt Fetch] Products API returned a direct array (no 'success' wrapper). Processing items directly.");
           setProducts(productsData.map((p: any) => ({
             id: String(p.id || `fallback_prod_arr_${Math.random().toString(36).substring(2, 9)}`),
             name: String(p.name || 'Unnamed Product (Array)'),
@@ -132,7 +140,7 @@ export default function ProductStockManagementPage() {
           } as Product)));
         }
         else {
-          console.error("[StockMngmt Fetch Error] Products API response format incorrect or success flag false. Full Response:", JSON.stringify(productsData, null, 2));
+          console.error("[StockMngmt Fetch Error] Products API response format incorrect or success flag false. Full Response:", productsData);
           toast({ title: "Error Loading Products", description: productsData?.message || "Could not load products: Unexpected data format from server. Check console for details.", variant: "destructive" });
           setProducts([]);
         }
@@ -141,7 +149,7 @@ export default function ProductStockManagementPage() {
         const salesRes = await fetch("https://sajfoods.net/busa-api/database/get_sales.php");
         if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.status}`);
         const salesData = await salesRes.json();
-        console.log("[StockMngmt Fetch] Raw Sales API Response:", JSON.stringify(salesData, null, 2));
+        console.log("[StockMngmt Fetch] Raw Sales API Response:", salesData);
         if (salesData.success && Array.isArray(salesData.data)) {
           setSales(salesData.data.map((s:any) => ({
             ...s,
@@ -149,7 +157,7 @@ export default function ProductStockManagementPage() {
             items: Array.isArray(s.items) ? s.items.map((si:any) => ({...si, quantity: Number(si.quantity || 0)})) : []
           })));
         } else {
-          console.error("[StockMngmt Fetch Error] Sales API response format incorrect. Response:", JSON.stringify(salesData, null, 2));
+          console.error("[StockMngmt Fetch Error] Sales API response format incorrect. Response:", salesData);
           toast({ title: "Error Loading Sales", description: salesData.message || "Could not load sales data.", variant: "destructive" });
           setSales([]);
         }
@@ -159,7 +167,7 @@ export default function ProductStockManagementPage() {
         const creditNotesRes = await fetch("https://sajfoods.net/busa-api/database/get_credit_notes.php");
         if (!creditNotesRes.ok) throw new Error(`Credit Notes fetch failed: ${creditNotesRes.status}`);
         const creditNotesData = await creditNotesRes.json();
-        console.log("[StockMngmt Fetch] Raw Credit Notes API Response:", JSON.stringify(creditNotesData, null, 2));
+        console.log("[StockMngmt Fetch] Raw Credit Notes API Response:", creditNotesData);
         if (creditNotesData.success && Array.isArray(creditNotesData.data)) {
           setCreditNotes(creditNotesData.data.map((cn:any) => ({
             ...cn,
@@ -167,7 +175,7 @@ export default function ProductStockManagementPage() {
             items: Array.isArray(cn.items) ? cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0)})) : (typeof cn.items === 'string' && cn.items.trim() !== '' ? JSON.parse(cn.items) : [])
           })));
         } else {
-          console.error("[StockMngmt Fetch Error] Credit Notes API response format incorrect. Response:", JSON.stringify(creditNotesData, null, 2));
+          console.error("[StockMngmt Fetch Error] Credit Notes API response format incorrect. Response:", creditNotesData);
           toast({ title: "Error Loading Credit Notes", description: creditNotesData.message || "Could not load credit notes.", variant: "destructive" });
           setCreditNotes([]);
         }
@@ -175,13 +183,17 @@ export default function ProductStockManagementPage() {
 
       } catch (error: any) {
         console.error("[StockMngmt Fetch] Overall fetch error:", error);
-        toast({ title: 'Error Fetching Data', description: error.message || 'Could not load data from the server.', variant: 'destructive' });
+        let description = error.message || 'Could not load data from the server.';
+        if (error.message && (error.message.toLowerCase().includes("failed to fetch") || error.message.toLowerCase().includes("networkerror"))) {
+            description = "Network Error: Could not connect to the server or the server is unresponsive. Please check your internet connection and ensure the server at sajfoods.net is accessible.";
+        }
+        toast({ title: 'Error Fetching Data', description, variant: 'destructive' });
         setProducts([]);
         setSales([]);
         setCreditNotes([]);
       } finally {
         setIsLoading(false);
-        setIsLoadingSales(false); // Ensure these are reset even on error
+        setIsLoadingSales(false); 
         setIsLoadingCreditNotes(false);
         console.log("[StockMngmt Fetch] Initial data fetch attempt completed.");
       }
