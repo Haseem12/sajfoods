@@ -7,8 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Search, RefreshCw, BarChart3, CalendarDays } from 'lucide-react';
-import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem } from '@/types';
-import Image from 'next/image';
+import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
+import { unitsOfMeasure } from '@/types'; // Import for validation
 import { useToast } from '@/hooks/use-toast';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
@@ -33,23 +33,22 @@ export default function NetSalesReportPage() {
   const [toDate, setToDate] = useState<Date | undefined>(undefined);
   const { toast } = useToast();
 
-  const parseApiDateString = useCallback((dateString: string | undefined | null | Date, fieldName: string = "date"): Date | null => {
-    if (!dateString) {
-      // console.warn(`[NetSales Rpt DateParse] Missing ${fieldName} string:`, dateString);
-      return null;
-    }
+  const parseApiDateString = useCallback((dateString: string | undefined | null | Date, fieldNameForLog: string = "date"): Date | null => {
+    if (!dateString) return null;
     if (dateString instanceof Date) {
       return isValid(dateString) ? dateString : null;
     }
     
-    const normalizedDateString = String(dateString).replace(" ", "T"); // Handle "YYYY-MM-DD HH:MM:SS"
+    const normalizedDateString = String(dateString).replace(" ", "T");
     let parsed = parseISO(normalizedDateString);
 
-    if (isValid(parsed)) {
-      return parsed;
-    }
+    if (isValid(parsed)) return parsed;
     
-    // Fallback for "YYYY-MM-DD"
+    if (String(dateString).trim() === "0000-00-00 00:00:00" || String(dateString).trim() === "0000-00-00") {
+        console.warn(`[NetSales Rpt DateParse] Invalid zero-date for ${fieldNameForLog}: "${dateString}". Returning epoch.`);
+        return new Date(0); // Treat as epoch to avoid "Invalid Date" issues later if needed for sorting
+    }
+
     const parts = String(dateString).split('-');
     if (parts.length === 3) {
         const year = parseInt(parts[0], 10);
@@ -57,11 +56,11 @@ export default function NetSalesReportPage() {
         const dayPart = parts[2];
         const day = parseInt(dayPart.substring(0,2), 10);
         if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
-            const directDate = new Date(Date.UTC(year, month, day)); // Use UTC to avoid timezone issues if times are not present
+            const directDate = new Date(Date.UTC(year, month, day));
             if (isValid(directDate)) return directDate;
         }
     }
-    console.warn(`[NetSales Rpt DateParse] Failed to parse ${fieldName} string: ${dateString}`);
+    console.warn(`[NetSales Rpt DateParse] Failed to parse ${fieldNameForLog} string: ${dateString}. Returning null.`);
     return null;
   }, []);
 
@@ -74,32 +73,88 @@ export default function NetSalesReportPage() {
 
     try {
       const [productsRes, salesRes, creditNotesRes] = await Promise.all([
-        fetch("https://sajfoods.net/busa-api/database/get_products.php"),
+        fetch("https://sajfoods.net/busa-api/database/get_products.php"), // Assuming this is the correct formatted endpoint
         fetch("https://sajfoods.net/busa-api/database/get_sales.php"),
         fetch("https://sajfoods.net/busa-api/database/get_credit_notes.php")
       ]);
 
       // Process Products
       if (!productsRes.ok) throw new Error(`Products fetch failed: ${productsRes.status}`);
-      const productsResult = await productsRes.json();
-      console.log("[NetSales Rpt Fetch] Raw Products API Response:", productsResult);
-      if (productsResult.success && Array.isArray(productsResult.data)) {
-        setProducts(productsResult.data.map((p: any) => ({
-          ...p,
-          stock: Number(p.stock || 0),
-          price: Number(p.price || 0),
-          costPrice: Number(p.costPrice || 0),
-          lowStockThreshold: Number(p.lowStockThreshold || 0),
-          priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
-          createdAt: parseApiDateString(p.createdAt, 'product.createdAt') || new Date(0),
-          updatedAt: parseApiDateString(p.updatedAt, 'product.updatedAt') || new Date(0),
-        } as Product)));
+      const productsResponseData = await productsRes.json();
+      console.log("[NetSales Rpt Fetch] Raw Products API Response:", productsResponseData);
+      
+      let rawProductArray: any[] = [];
+      if (Array.isArray(productsResponseData)) {
+        rawProductArray = productsResponseData;
+      } else if (productsResponseData && productsResponseData.success === true && Array.isArray(productsResponseData.data)) {
+        rawProductArray = productsResponseData.data;
       } else {
-        toast({ title: "Error Loading Products", description: productsResult?.message || "Could not load products. Ensure API returns {success:true, data:[...]}", variant: "destructive" });
-        setProducts([]);
+          const errMsg = productsResponseData?.message || "Could not load products: Unexpected product data format.";
+          console.error("[NetSales Rpt Fetch] Product data error:", errMsg, productsResponseData);
+          toast({ title: "Error Loading Products", description: errMsg, variant: "destructive" });
       }
-      setIsLoadingProducts(false);
 
+      const processedProducts: Product[] = [];
+      rawProductArray.forEach((p_raw: any, index: number) => {
+        try {
+            const p = p_raw as any;
+            let finalPriceTiers: PriceTier[] = [];
+            if (typeof p.priceTiers === 'string') {
+                if (p.priceTiers.trim().startsWith('[')) { // Looks like a JSON array string
+                    try {
+                        const parsed = JSON.parse(p.priceTiers);
+                        if (Array.isArray(parsed) && parsed.every((tier: any) => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                            finalPriceTiers = parsed.map((tier: any) => ({...tier, price: Number(tier.price)}));
+                        } else {
+                            console.warn(`[NetSales Rpt Map] Product ID ${p.id}: Parsed priceTiers string is not a valid PriceTier[]:`, parsed);
+                        }
+                    } catch (e: any) {
+                        console.warn(`[NetSales Rpt Map] Product ID ${p.id}: Failed to parse priceTiers string '${p.priceTiers}':`, e.message);
+                    }
+                } else if (p.priceTiers.trim() === '' || p.priceTiers.trim() === '0' || p.priceTiers.toLowerCase() === 'null') {
+                    // Defaults to empty array, no warning needed as this is expected
+                } else {
+                     console.warn(`[NetSales Rpt Map] Product ID ${p.id}: priceTiers is non-JSON string '${p.priceTiers}'. Treating as no tiers.`);
+                }
+            } else if (Array.isArray(p.priceTiers)) {
+                 if (p.priceTiers.every((tier: any) => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                    finalPriceTiers = p.priceTiers.map((tier: any) => ({...tier, price: Number(tier.price)}));
+                 } else {
+                     console.warn(`[NetSales Rpt Map] Product ID ${p.id}: priceTiers array contains invalid PriceTier objects.`);
+                 }
+            } // else finalPriceTiers remains []
+
+            const mappedProduct: Product = {
+              id: String(p.id || `fallback_prod_${index}`),
+              name: String(p.name || 'Unnamed Product'),
+              description: String(p.description || ''),
+              price: Number(p.price || 0),
+              costPrice: Number(p.costPrice || 0),
+              priceTiers: finalPriceTiers,
+              productCategory: String(p.productCategory || 'Other Finished Good') as ProductCategory,
+              alternateUnits: String(p.alternateUnits || ''),
+              pcsPerUnit: Number(p.pcsPerUnit || 0),
+              unitOfMeasure: (p.unitOfMeasure && p.unitOfMeasure !== "0" && unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure)) ? p.unitOfMeasure as UnitOfMeasure : 'PCS',
+              litres: Number(p.litres || 0),
+              sku: String(p.sku || ''),
+              stock: Number(p.stock || 0),
+              lowStockThreshold: Number(p.lowStockThreshold || 0),
+              imageUrl: String(p.imageUrl || ''),
+              createdAt: parseApiDateString(p.createdAt, `product ${p.id} createdAt`) || new Date(0),
+              updatedAt: parseApiDateString(p.updatedAt, `product ${p.id} updatedAt`) || new Date(0),
+            };
+            processedProducts.push(mappedProduct);
+        } catch (mapError: any) {
+            console.error(`[NetSales Rpt Fetch] Error mapping product at index ${index} (ID: ${p_raw?.id}, Name: ${p_raw?.name}):`, mapError.message, p_raw);
+        }
+      });
+      console.log("[NetSales Rpt Fetch] Count of PROCESSED products before setProducts:", processedProducts.length);
+      if (processedProducts.length === 0 && rawProductArray.length > 0) {
+          console.warn("[NetSales Rpt Fetch] WARNING: Product mapping resulted in zero products, but raw data had items. Check mapping logic and raw product objects in console.");
+      }
+      setProducts(processedProducts);
+      setIsLoadingProducts(false);
+      
       // Process Sales
       if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.status}`);
       const salesResult = await salesRes.json();
@@ -111,7 +166,7 @@ export default function NetSalesReportPage() {
           items: Array.isArray(s.items) ? s.items.map((si:any) => ({...si, quantity: Number(si.quantity || 0), unitPrice: Number(si.unitPrice || 0), totalPrice: Number(si.totalPrice || 0)})) : []
         })));
       } else {
-        toast({ title: "Error Loading Sales", description: salesResult?.message || "Could not load sales data. Ensure API returns {success:true, data:[...]}", variant: "destructive" });
+        toast({ title: "Error Loading Sales", description: salesResult?.message || "Could not load sales data.", variant: "destructive" });
         setSales([]);
       }
       setIsLoadingSales(false);
@@ -128,7 +183,7 @@ export default function NetSalesReportPage() {
           items: Array.isArray(cn.items) ? cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0), unitPrice: Number(cni.unitPrice || 0), totalPrice: Number(cni.totalPrice || 0)})) : (typeof cn.items === 'string' && cn.items.trim() !== '' ? JSON.parse(cn.items) : [])
         })));
       } else {
-        toast({ title: "Error Loading Credit Notes", description: creditNotesResult?.message || "Could not load credit notes. Ensure API returns {success:true, data:[...]}", variant: "destructive" });
+        toast({ title: "Error Loading Credit Notes", description: creditNotesResult?.message || "Could not load credit notes.", variant: "destructive" });
         setCreditNotes([]);
       }
       setIsLoadingCreditNotes(false);
@@ -137,7 +192,7 @@ export default function NetSalesReportPage() {
       console.error("[NetSales Rpt Fetch] Overall fetch error:", error);
       toast({ title: 'Error Fetching Report Data', description: error.message, variant: 'destructive' });
       setProducts([]); setSales([]); setCreditNotes([]);
-       setIsLoadingProducts(false); setIsLoadingSales(false); setIsLoadingCreditNotes(false);
+      setIsLoadingProducts(false); setIsLoadingSales(false); setIsLoadingCreditNotes(false);
     } finally {
       setIsRefreshing(false);
       console.log("[NetSales Rpt Fetch] Data fetch attempt completed.");
@@ -153,19 +208,23 @@ export default function NetSalesReportPage() {
     toast({title: "Refreshed", description: "Net sales report data updated."});
   };
 
-  const filteredProducts = useMemo(() =>
-    products.filter(product =>
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (product.sku && product.sku.toLowerCase().includes(searchTerm.toLowerCase()))
-    ), [products, searchTerm]);
-
   const productsWithNetSalesData: ProductNetSalesData[] = useMemo(() => {
-    console.log("[NetSales Rpt Calc] Recalculating net sales data. Filtered products:", filteredProducts.length, "Sales:", sales.length, "Credit Notes:", creditNotes.length);
-    if (isLoadingSales || isLoadingCreditNotes || products.length === 0) {
-        return filteredProducts.map(p => ({...p, netQuantitySoldInPeriod: 0, totalSalesValueInPeriod: 0 }));
+    if (isLoadingProducts || products.length === 0) {
+        console.log(`[NetSales Rpt Calc] Guarded: Skipping calculation. isLoadingProducts: ${isLoadingProducts}, products.length: ${products.length}`);
+        return [];
     }
 
-    return filteredProducts.map(product => {
+    const currentProducts = products.filter(product =>
+      product.name && product.name.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+    console.log(`[NetSales Rpt Calc] Recalculating net sales. Base products for calc: ${products.length}. Search term: "${searchTerm}". Products after search: ${currentProducts.length}`);
+
+    if (isLoadingSales || isLoadingCreditNotes) {
+        console.log(`[NetSales Rpt Calc] Sales/CreditNotes still loading. Returning products with 0 net sales for now.`);
+        return currentProducts.map(p => ({...p, netQuantitySoldInPeriod: 0, totalSalesValueInPeriod: 0 }));
+    }
+    
+    return currentProducts.map(product => {
       let totalQuantitySoldInPeriod = 0;
       let grossSalesValueInPeriod = 0;
       let totalQuantityReturnedInPeriod = 0;
@@ -210,10 +269,9 @@ export default function NetSalesReportPage() {
       });
       const netSold = totalQuantitySoldInPeriod - totalQuantityReturnedInPeriod;
       const netSalesValue = grossSalesValueInPeriod - totalReturnValueInPeriod;
-      // console.log(`[NetSales Rpt Calc] Product: ${product.name} (ID: ${product.id}) - Sold Qty: ${totalQuantitySoldInPeriod}, Returned Qty: ${totalQuantityReturnedInPeriod}, Net Qty: ${netSold}. Gross Value: ${grossSalesValueInPeriod}, Return Value: ${totalReturnValueInPeriod}, Net Value: ${netSalesValue}`);
       return { ...product, netQuantitySoldInPeriod: netSold, totalSalesValueInPeriod: netSalesValue };
     });
-  }, [filteredProducts, sales, creditNotes, fromDate, toDate, isLoadingSales, isLoadingCreditNotes, products.length]);
+  }, [products, sales, creditNotes, fromDate, toDate, searchTerm, isLoadingProducts, isLoadingSales, isLoadingCreditNotes]);
 
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -234,7 +292,7 @@ export default function NetSalesReportPage() {
   [productsWithNetSalesData]);
 
 
-  if (isLoadingProducts && !isRefreshing) { // Only show initial full page loader for products
+  if (isLoadingProducts && products.length === 0 && !isRefreshing) {
     return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading report data...</div>;
   }
 
@@ -293,7 +351,7 @@ export default function NetSalesReportPage() {
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search products by name or SKU..."
+              placeholder="Search products by name..."
               className="pl-8 w-full md:w-1/2 lg:w-1/3"
               value={searchTerm}
               onChange={handleSearchChange}
@@ -304,37 +362,20 @@ export default function NetSalesReportPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="hidden w-[60px] sm:table-cell">Image</TableHead>
                 <TableHead>Product Name</TableHead>
-                <TableHead>SKU</TableHead>
                 <TableHead className="text-right">Net Qty Sold</TableHead>
                 <TableHead className="text-right">Net Sales Value (NGN)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(isLoadingSales || isLoadingCreditNotes) && productsWithNetSalesData.length === 0 && products.length > 0 ? (
-                 <TableRow><TableCell colSpan={5} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading sales and credit note data...</TableCell></TableRow>
+              {(!isLoadingProducts && !isLoadingSales && !isLoadingCreditNotes && productsWithNetSalesData.length === 0 && products.length > 0) ? (
+                 <TableRow><TableCell colSpan={3} className="h-24 text-center">No products match current search/filters, or no sales data for this period.</TableCell></TableRow>
+              ) : (isLoadingProducts || isLoadingSales || isLoadingCreditNotes) && productsWithNetSalesData.length === 0 ? (
+                 <TableRow><TableCell colSpan={3} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading sales and credit note data...</TableCell></TableRow>
               ) : productsWithNetSalesData.length > 0 ? productsWithNetSalesData.map((product) => {
                 return (
                   <TableRow key={product.id}>
-                    <TableCell className="hidden sm:table-cell">
-                      {product.imageUrl ? (
-                         <Image
-                          alt={product.name}
-                          className="aspect-square rounded-md object-cover"
-                          data-ai-hint="product image"
-                          height="40"
-                          src={product.imageUrl}
-                          width="40"
-                        />
-                      ) : (
-                        <div className="aspect-square rounded-md bg-muted flex items-center justify-center text-xs text-muted-foreground h-10 w-10">
-                          N/A
-                        </div>
-                      )}
-                    </TableCell>
                     <TableCell className="font-medium">{product.name}</TableCell>
-                    <TableCell>{product.sku}</TableCell>
                     <TableCell className="text-right font-semibold">
                         {product.netQuantitySoldInPeriod.toLocaleString()}
                     </TableCell>
@@ -345,7 +386,7 @@ export default function NetSalesReportPage() {
                 );
               }) : (
                  <TableRow>
-                    <TableCell colSpan={5} className="h-24 text-center">
+                    <TableCell colSpan={3} className="h-24 text-center">
                       No product sales data found for the selected period or filters.
                       {(isLoadingProducts || isLoadingSales || isLoadingCreditNotes) ? ' Still loading supporting data...' : ''}
                     </TableCell>
@@ -356,7 +397,7 @@ export default function NetSalesReportPage() {
         </CardContent>
         <CardFooter>
           <div className="text-xs text-muted-foreground">
-            Showing <strong>{productsWithNetSalesData.length}</strong> of <strong>{products.length}</strong> products matching search.
+            Showing <strong>{productsWithNetSalesData.length}</strong> products matching search. Total products in catalog: <strong>{products.length}</strong>.
           </div>
         </CardFooter>
       </Card>
