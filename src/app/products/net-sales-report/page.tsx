@@ -8,14 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Search, RefreshCw, BarChart3, CalendarDays } from 'lucide-react';
 import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
-import { unitsOfMeasure } from '@/types'; // Import for validation
+import { unitsOfMeasure } from '@/types'; 
 import { useToast } from '@/hooks/use-toast';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
 
 interface ProductNetSalesData extends Product {
   netQuantitySoldInPeriod: number;
-  totalSalesValueInPeriod: number; // Net sales value after returns
+  totalSalesValueInPeriod: number; 
 }
 
 export default function NetSalesReportPage() {
@@ -46,7 +46,7 @@ export default function NetSalesReportPage() {
     
     if (String(dateString).trim() === "0000-00-00 00:00:00" || String(dateString).trim() === "0000-00-00") {
         console.warn(`[NetSales Rpt DateParse] Invalid zero-date for ${fieldNameForLog}: "${dateString}". Returning epoch.`);
-        return new Date(0); // Treat as epoch to avoid "Invalid Date" issues later if needed for sorting
+        return new Date(0); 
     }
 
     const parts = String(dateString).split('-');
@@ -73,7 +73,7 @@ export default function NetSalesReportPage() {
 
     try {
       const [productsRes, salesRes, creditNotesRes] = await Promise.all([
-        fetch("https://sajfoods.net/busa-api/database/get_products.php"), // Assuming this is the correct formatted endpoint
+        fetch("https://sajfoods.net/busa-api/database/get_products.php"),
         fetch("https://sajfoods.net/busa-api/database/get_sales.php"),
         fetch("https://sajfoods.net/busa-api/database/get_credit_notes.php")
       ]);
@@ -100,29 +100,25 @@ export default function NetSalesReportPage() {
             const p = p_raw as any;
             let finalPriceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string') {
-                if (p.priceTiers.trim().startsWith('[')) { // Looks like a JSON array string
+                if (p.priceTiers.trim().startsWith('[')) { 
                     try {
                         const parsed = JSON.parse(p.priceTiers);
                         if (Array.isArray(parsed) && parsed.every((tier: any) => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
                             finalPriceTiers = parsed.map((tier: any) => ({...tier, price: Number(tier.price)}));
-                        } else {
-                            console.warn(`[NetSales Rpt Map] Product ID ${p.id}: Parsed priceTiers string is not a valid PriceTier[]:`, parsed);
                         }
                     } catch (e: any) {
-                        console.warn(`[NetSales Rpt Map] Product ID ${p.id}: Failed to parse priceTiers string '${p.priceTiers}':`, e.message);
+                         console.warn(`[NetSales Rpt Map] Product ID ${p.id}: Failed to parse priceTiers string '${p.priceTiers}':`, e.message);
                     }
                 } else if (p.priceTiers.trim() === '' || p.priceTiers.trim() === '0' || p.priceTiers.toLowerCase() === 'null') {
-                    // Defaults to empty array, no warning needed as this is expected
+                    // Defaults to empty array
                 } else {
                      console.warn(`[NetSales Rpt Map] Product ID ${p.id}: priceTiers is non-JSON string '${p.priceTiers}'. Treating as no tiers.`);
                 }
             } else if (Array.isArray(p.priceTiers)) {
                  if (p.priceTiers.every((tier: any) => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
                     finalPriceTiers = p.priceTiers.map((tier: any) => ({...tier, price: Number(tier.price)}));
-                 } else {
-                     console.warn(`[NetSales Rpt Map] Product ID ${p.id}: priceTiers array contains invalid PriceTier objects.`);
                  }
-            } // else finalPriceTiers remains []
+            }
 
             const mappedProduct: Product = {
               id: String(p.id || `fallback_prod_${index}`),
@@ -134,7 +130,7 @@ export default function NetSalesReportPage() {
               productCategory: String(p.productCategory || 'Other Finished Good') as ProductCategory,
               alternateUnits: String(p.alternateUnits || ''),
               pcsPerUnit: Number(p.pcsPerUnit || 0),
-              unitOfMeasure: (p.unitOfMeasure && p.unitOfMeasure !== "0" && unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure)) ? p.unitOfMeasure as UnitOfMeasure : 'PCS',
+              unitOfMeasure: (p.unitOfMeasure && unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure)) ? p.unitOfMeasure as UnitOfMeasure : 'PCS',
               litres: Number(p.litres || 0),
               sku: String(p.sku || ''),
               stock: Number(p.stock || 0),
@@ -149,11 +145,8 @@ export default function NetSalesReportPage() {
         }
       });
       console.log("[NetSales Rpt Fetch] Count of PROCESSED products before setProducts:", processedProducts.length);
-      if (processedProducts.length === 0 && rawProductArray.length > 0) {
-          console.warn("[NetSales Rpt Fetch] WARNING: Product mapping resulted in zero products, but raw data had items. Check mapping logic and raw product objects in console.");
-      }
       setProducts(processedProducts);
-      setIsLoadingProducts(false);
+      setIsLoadingProducts(false); 
       
       // Process Sales
       if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.status}`);
@@ -203,28 +196,24 @@ export default function NetSalesReportPage() {
     fetchData();
   }, [fetchData]);
 
-  const handleRefresh = () => {
-    fetchData();
-    toast({title: "Refreshed", description: "Net sales report data updated."});
-  };
+  const isOverallLoading = isLoadingProducts || isLoadingSales || isLoadingCreditNotes;
 
   const productsWithNetSalesData: ProductNetSalesData[] = useMemo(() => {
-    if (isLoadingProducts || products.length === 0) {
-        console.log(`[NetSales Rpt Calc] Guarded: Skipping calculation. isLoadingProducts: ${isLoadingProducts}, products.length: ${products.length}`);
+    if (isOverallLoading) {
+        console.log(`[NetSales Rpt Calc] Guarded: Skipping calculation due to isOverallLoading: ${isOverallLoading}.`);
+        return [];
+    }
+    if (products.length === 0) {
+        console.log(`[NetSales Rpt Calc] Guarded: Skipping calculation because products array is empty.`);
         return [];
     }
 
-    const currentProducts = products.filter(product =>
+    const currentProductsFilteredBySearch = products.filter(product =>
       product.name && product.name.toLowerCase().includes(searchTerm.toLowerCase())
     );
-    console.log(`[NetSales Rpt Calc] Recalculating net sales. Base products for calc: ${products.length}. Search term: "${searchTerm}". Products after search: ${currentProducts.length}`);
+    console.log(`[NetSales Rpt Calc] Recalculating net sales. Total products: ${products.length}. Search term: "${searchTerm}". Products after search: ${currentProductsFilteredBySearch.length}`);
 
-    if (isLoadingSales || isLoadingCreditNotes) {
-        console.log(`[NetSales Rpt Calc] Sales/CreditNotes still loading. Returning products with 0 net sales for now.`);
-        return currentProducts.map(p => ({...p, netQuantitySoldInPeriod: 0, totalSalesValueInPeriod: 0 }));
-    }
-    
-    return currentProducts.map(product => {
+    return currentProductsFilteredBySearch.map(product => {
       let totalQuantitySoldInPeriod = 0;
       let grossSalesValueInPeriod = 0;
       let totalQuantityReturnedInPeriod = 0;
@@ -257,7 +246,7 @@ export default function NetSalesReportPage() {
           const isBeforeToDateCN = !toDate || cnDate <= endOfDay(toDate);
 
           if (isAfterFromDateCN && isBeforeToDateCN) {
-            cn.items.forEach((item: CreditNoteSaleItem) => { 
+            (cn.items as CreditNoteSaleItem[]).forEach((item: CreditNoteSaleItem) => { 
               if (item.productId === product.id) {
                 const returnedQuantity = Number(item.quantity || 0);
                 totalQuantityReturnedInPeriod += returnedQuantity;
@@ -271,8 +260,13 @@ export default function NetSalesReportPage() {
       const netSalesValue = grossSalesValueInPeriod - totalReturnValueInPeriod;
       return { ...product, netQuantitySoldInPeriod: netSold, totalSalesValueInPeriod: netSalesValue };
     });
-  }, [products, sales, creditNotes, fromDate, toDate, searchTerm, isLoadingProducts, isLoadingSales, isLoadingCreditNotes]);
+  }, [products, sales, creditNotes, fromDate, toDate, searchTerm, isOverallLoading]);
 
+
+  const handleRefresh = () => {
+    fetchData(); // No need to set isRefreshing here, fetchData does it
+    toast({title: "Refreshed", description: "Net sales report data updated."});
+  };
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(event.target.value);
@@ -292,7 +286,7 @@ export default function NetSalesReportPage() {
   [productsWithNetSalesData]);
 
 
-  if (isLoadingProducts && products.length === 0 && !isRefreshing) {
+  if (isOverallLoading && !isRefreshing && products.length === 0) {
     return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading report data...</div>;
   }
 
@@ -302,7 +296,7 @@ export default function NetSalesReportPage() {
         <h1 className="text-2xl font-semibold flex items-center">
           <BarChart3 className="mr-3 h-6 w-6" /> Net Sales Report
         </h1>
-        <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing}>
+        <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing || isOverallLoading}>
           <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
           Refresh Data
         </Button>
@@ -332,11 +326,11 @@ export default function NetSalesReportPage() {
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-muted/50 p-4 rounded-lg">
                 <p className="text-sm text-muted-foreground">Total Net Quantity Sold</p>
-                <p className="text-2xl font-bold">{overallTotalNetQuantitySold.toLocaleString()}</p>
+                <p className="text-2xl font-bold">{isOverallLoading ? <RefreshCw className="h-5 w-5 animate-spin inline" /> : overallTotalNetQuantitySold.toLocaleString()}</p>
             </div>
             <div className="bg-muted/50 p-4 rounded-lg">
                 <p className="text-sm text-muted-foreground">Total Net Sales Value</p>
-                <p className="text-2xl font-bold text-green-600">{formatCurrency(overallTotalSalesValue)}</p>
+                <p className="text-2xl font-bold text-green-600">{isOverallLoading ? <RefreshCw className="h-5 w-5 animate-spin inline" /> : formatCurrency(overallTotalSalesValue)}</p>
             </div>
         </CardContent>
       </Card>
@@ -368,11 +362,15 @@ export default function NetSalesReportPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(!isLoadingProducts && !isLoadingSales && !isLoadingCreditNotes && productsWithNetSalesData.length === 0 && products.length > 0) ? (
-                 <TableRow><TableCell colSpan={3} className="h-24 text-center">No products match current search/filters, or no sales data for this period.</TableCell></TableRow>
-              ) : (isLoadingProducts || isLoadingSales || isLoadingCreditNotes) && productsWithNetSalesData.length === 0 ? (
-                 <TableRow><TableCell colSpan={3} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading sales and credit note data...</TableCell></TableRow>
-              ) : productsWithNetSalesData.length > 0 ? productsWithNetSalesData.map((product) => {
+              {isOverallLoading && productsWithNetSalesData.length === 0 ? (
+                 <TableRow><TableCell colSpan={3} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading and processing data...</TableCell></TableRow>
+              ) : !isOverallLoading && productsWithNetSalesData.length === 0 && products.length > 0 && searchTerm ? (
+                 <TableRow><TableCell colSpan={3} className="h-24 text-center">No products match your search term &quot;{searchTerm}&quot; for the selected period.</TableCell></TableRow>
+              ) : !isOverallLoading && productsWithNetSalesData.length === 0 && products.length > 0 ? (
+                 <TableRow><TableCell colSpan={3} className="h-24 text-center">No sales data found for any products in the selected period or matching filters.</TableCell></TableRow>
+              ) : !isOverallLoading && products.length === 0 ? (
+                 <TableRow><TableCell colSpan={3} className="h-24 text-center">No products loaded. Check connection or product catalog.</TableCell></TableRow>
+              ) : productsWithNetSalesData.map((product) => {
                 return (
                   <TableRow key={product.id}>
                     <TableCell className="font-medium">{product.name}</TableCell>
@@ -384,20 +382,13 @@ export default function NetSalesReportPage() {
                     </TableCell>
                   </TableRow>
                 );
-              }) : (
-                 <TableRow>
-                    <TableCell colSpan={3} className="h-24 text-center">
-                      No product sales data found for the selected period or filters.
-                      {(isLoadingProducts || isLoadingSales || isLoadingCreditNotes) ? ' Still loading supporting data...' : ''}
-                    </TableCell>
-                  </TableRow>
-              )}
+              })}
             </TableBody>
           </Table>
         </CardContent>
         <CardFooter>
           <div className="text-xs text-muted-foreground">
-            Showing <strong>{productsWithNetSalesData.length}</strong> products matching search. Total products in catalog: <strong>{products.length}</strong>.
+            Showing <strong>{productsWithNetSalesData.length}</strong> products based on current filters. Total products in catalog: <strong>{products.length}</strong>.
           </div>
         </CardFooter>
       </Card>
