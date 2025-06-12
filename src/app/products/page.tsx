@@ -9,12 +9,13 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle, Search, FileDown, Edit, Eye, RefreshCw, AlertTriangle } from 'lucide-react';
-import type { Product, Sale } from '@/types'; // Assuming Sale might be used for quantitySold later
+import type { Product, Sale, PriceTier, UnitOfMeasure } from '@/types';
 import Image from 'next/image';
 import { format, startOfMonth, endOfMonth, parseISO, isValid } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Label } from '@/components/ui/label';
 
 
 export default function ProductsPage() {
@@ -33,30 +34,30 @@ export default function ProductsPage() {
 
   useEffect(() => {
     setIsLoadingProducts(true);
-    fetch("https://sajfoods.net/busa-api/database/get_products.php")
+    // UPDATED URL HERE:
+    fetch("https://sajfoods.net/busa-api/database/get_formatted_products.php") 
       .then(async (res) => {
-        const responseText = await res.text(); // Get raw text first for logging
+        const responseText = await res.text(); 
         if (!res.ok) {
-          console.error(`[ProductsPage] Products fetch failed: ${res.status} ${res.statusText}. Raw response:`, responseText.substring(0, 500));
+          console.error(`[ProductsPage] Products fetch failed from get_formatted_products.php: ${res.status} ${res.statusText}. Raw response:`, responseText.substring(0, 500));
           let errorMessage = `Products fetch failed: ${res.status} ${res.statusText}.`;
           try {
             const errorJson = JSON.parse(responseText);
             errorMessage = errorJson.message || errorMessage;
           } catch (e) {
-            // If not JSON, use a snippet of the raw text
             errorMessage = `${errorMessage} Server response: ${responseText.substring(0,100)}...`;
           }
           throw new Error(errorMessage);
         }
         try {
-          return JSON.parse(responseText); // Now parse the successful response
+          return JSON.parse(responseText); 
         } catch (e: any) {
-          console.error("[ProductsPage] Failed to parse successful product response as JSON. Raw response:", responseText.substring(0, 500));
+          console.error("[ProductsPage] Failed to parse product response from get_formatted_products.php as JSON. Raw response:", responseText.substring(0, 500));
           throw new Error(`Could not parse product data: ${e.message}. Check server response format.`);
         }
       })
       .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
-        console.log("[ProductsPage] Raw Products Data:", data);
+        console.log("[ProductsPage] Raw Products Data (from get_formatted_products.php):", data);
         let productsToSet: Product[] = [];
         if (Array.isArray(data)) {
           productsToSet = data;
@@ -65,26 +66,76 @@ export default function ProductsPage() {
         } else if (data && data.success === false && data.message) {
            toast({ title: "Info", description: `Products: ${data.message}`, variant: "default" });
         } else if (data && typeof data === 'object' && !Array.isArray(data) && data.hasOwnProperty('message')) {
-          console.error("[ProductsPage] Error from API (Products):", (data as any).message);
+          console.error("[ProductsPage] Error from API (Products - get_formatted_products.php):", (data as any).message);
           toast({ title: "Error Loading Products", description: (data as any).message || "Could not load products.", variant: "destructive" });
         } else {
-          console.error("[ProductsPage] Unexpected product data format:", data);
+          console.error("[ProductsPage] Unexpected product data format (from get_formatted_products.php):", data);
           toast({ title: "Error Loading Products", description: "Could not load products: Unexpected data format from server.", variant: "destructive" });
         }
 
-        setProducts(productsToSet.map(p => ({
-          ...p,
-          price: Number(p.price || 0),
-          costPrice: Number(p.costPrice || 0),
-          stock: Number(p.stock || 0),
-          lowStockThreshold: Number(p.lowStockThreshold || 10),
-          priceTiers: typeof p.priceTiers === 'string' && p.priceTiers.trim() !== '' ? JSON.parse(p.priceTiers) : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
-          createdAt: p.createdAt ? new Date(p.createdAt as any) : new Date(0), // Fallback if date is invalid
-          updatedAt: p.updatedAt ? new Date(p.updatedAt as any) : new Date(0), // Fallback
-        })));
+        setProducts(productsToSet.map(p => {
+          let parsedPriceTiers: PriceTier[] = [];
+          if (typeof p.priceTiers === 'string') {
+            if (p.priceTiers === "0") { // Explicitly handle the string "0"
+              parsedPriceTiers = [];
+            } else {
+              try {
+                parsedPriceTiers = JSON.parse(p.priceTiers);
+                if (!Array.isArray(parsedPriceTiers)) {
+                  // console.warn(`[ProductsPage] priceTiers for product ID ${p.id} was a string but not a valid JSON array after parsing. Treating as empty. Original:`, p.priceTiers);
+                  parsedPriceTiers = [];
+                }
+              } catch (e) {
+                // console.warn(`[ProductsPage] Failed to parse priceTiers string for product ID ${p.id}. Treating as empty. Original:`, p.priceTiers, e);
+                parsedPriceTiers = [];
+              }
+            }
+          } else if (Array.isArray(p.priceTiers)) {
+            parsedPriceTiers = p.priceTiers;
+          } else {
+            // console.warn(`[ProductsPage] priceTiers for product ID ${p.id} is neither a string nor an array. Treating as empty. Type:`, typeof p.priceTiers);
+            parsedPriceTiers = [];
+          }
+
+          let validUnitOfMeasure = p.unitOfMeasure;
+          if (p.unitOfMeasure === "0" || !unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure)) {
+            // console.warn(`[ProductsPage] Invalid unitOfMeasure "${p.unitOfMeasure}" for product ID ${p.id}. Defaulting to PCS.`);
+            validUnitOfMeasure = 'PCS'; 
+          }
+          
+          let validCreatedAt = new Date(0); // Default to epoch
+          if (p.createdAt) {
+            const parsed = new Date(p.createdAt as any);
+            if (isValid(parsed) && String(p.createdAt) !== "0000-00-00 00:00:00") {
+              validCreatedAt = parsed;
+            }
+          }
+          
+          let validUpdatedAt = new Date(0); // Default to epoch
+          if (p.updatedAt) {
+            const parsed = new Date(p.updatedAt as any);
+             if (isValid(parsed) && String(p.updatedAt) !== "0000-00-00 00:00:00") {
+              validUpdatedAt = parsed;
+            }
+          }
+
+          return {
+            ...p,
+            price: Number(p.price || 0),
+            costPrice: Number(p.costPrice || 0),
+            stock: Number(p.stock || 0),
+            lowStockThreshold: Number(p.lowStockThreshold || 10),
+            pcsPerUnit: Number(p.pcsPerUnit || 0),
+            litres: Number(p.litres || 0),
+            priceTiers: parsedPriceTiers,
+            unitOfMeasure: validUnitOfMeasure as UnitOfMeasure,
+            createdAt: validCreatedAt,
+            updatedAt: validUpdatedAt,
+          };
+        }));
       })
       .catch((error) => {
-        console.error("[ProductsPage] Catch Block - Failed to fetch products:", error);
+        console.error("[ProductsPage] Catch Block - Failed to fetch products from get_formatted_products.php:", error);
         toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
         setProducts([]);
       })
@@ -129,7 +180,9 @@ export default function ProductsPage() {
         const processedSales = salesToSet.map(sale => {
           let parsedSaleDate = null;
           if (sale.saleDate) {
-            const dateAttempt = parseISO(String(sale.saleDate).replace(" ", "T")); // Handle 'YYYY-MM-DD HH:MM:SS'
+            const dateStr = String(sale.saleDate);
+            // Attempt to parse ISO 8601 with 'T' separator or space
+            const dateAttempt = dateStr.includes(" ") ? parseISO(dateStr.replace(" ", "T")) : parseISO(dateStr);
             if (isValid(dateAttempt)) {
               parsedSaleDate = dateAttempt;
             } else {
@@ -149,7 +202,7 @@ export default function ProductsPage() {
 
         const months = new Set<string>();
         processedSales.forEach(sale => {
-          if (sale.saleDate && isValid(sale.saleDate)) {
+          if (sale.saleDate && isValid(sale.saleDate) && sale.saleDate.getTime() !== 0) { // Check for valid, non-epoch date
             months.add(format(sale.saleDate, 'yyyy-MM'));
           }
         });
@@ -174,7 +227,7 @@ export default function ProductsPage() {
     return products.map(product => {
       let quantitySold = 0;
       sales.forEach(sale => {
-        if (!sale.saleDate || !isValid(sale.saleDate) || sale.saleDate.getTime() === 0) return; // Skip sales with invalid dates
+        if (!sale.saleDate || !isValid(sale.saleDate) || sale.saleDate.getTime() === 0) return; 
 
         const saleMonth = format(sale.saleDate, 'yyyy-MM');
         if (selectedMonth === 'all' || saleMonth === selectedMonth) {
@@ -185,7 +238,6 @@ export default function ProductsPage() {
           });
         }
       });
-      // console.log(`[ProductsPage] Product ID ${product.id} (${product.name}) - Qty Sold: ${quantitySold} for month ${selectedMonth}`);
       return { ...product, quantitySold };
     });
   }, [products, sales, selectedMonth, isLoadingProducts, isLoadingSales]);
@@ -202,7 +254,7 @@ export default function ProductsPage() {
   };
   
   const formatCurrency = (amount: number | undefined) => {
-    if (amount === undefined) return 'N/A';
+    if (amount === undefined || isNaN(amount)) return 'N/A';
     return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
   };
 
@@ -224,19 +276,19 @@ export default function ProductsPage() {
       const result = await res.json();
       if (result.success) {
         setProducts(prev => prev.filter(p => p.id !== selectedProductForDelete.id));
-        toast({ title: "Success", text: "Product deleted successfully.", variant: "default" });
+        toast({ title: "Success", description: "Product deleted successfully.", variant: "default" });
       } else {
-        toast({ title: "Error", text: result.message || "Failed to delete product.", variant: "destructive" });
+        toast({ title: "Error", description: result.message || "Failed to delete product.", variant: "destructive" });
       }
     } catch (err: any) {
-      toast({ title: "Error", text: err.message || "Error deleting product.", variant: "destructive" });
+      toast({ title: "Error", description: err.message || "Error deleting product.", variant: "destructive" });
     }
     setIsDeleteModalOpen(false);
     setSelectedProductForDelete(null);
   };
 
 
-  if (isLoadingProducts && products.length === 0) { // Initial load for products
+  if (isLoadingProducts && products.length === 0) { 
     return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading products...</div>;
   }
 
@@ -245,7 +297,6 @@ export default function ProductsPage() {
       <header className="flex items-center justify-between pb-4 mb-4 border-b">
         <h1 className="text-2xl font-semibold">Finished Goods Catalog</h1>
         <div className="flex items-center gap-2">
-          {/* <Button variant="outline"> <FileDown className="mr-2 h-4 w-4" /> Export </Button> */}
           <Link href="/products/new">
             <Button> <PlusCircle className="mr-2 h-4 w-4" /> Add Product </Button>
           </Link>
@@ -340,7 +391,6 @@ export default function ProductsPage() {
                       <DropdownMenuTrigger asChild><Button aria-haspopup="true" size="icon" variant="ghost"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">Toggle menu</span></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        {/* <Link href={`/products/${product.id}`} passHref><DropdownMenuItem><Eye className="mr-2 h-4 w-4" /> View Details</DropdownMenuItem></Link> */}
                         <Link href={`/products/${product.id}/edit`} passHref><DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit Product</DropdownMenuItem></Link>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={() => handleDeleteClick(product)} className="text-destructive hover:bg-destructive/10 focus:bg-destructive/10 focus:text-destructive-foreground">
