@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { MoreHorizontal, PlusCircle, Search, FileDown, Edit, Eye, RefreshCw, AlertTriangle } from 'lucide-react';
-import type { Product, Sale, PriceTier, UnitOfMeasure } from '@/types';
+import type { Product, Sale, PriceTier, UnitOfMeasure, ProductCategory } from '@/types'; // Added ProductCategory
+import { productCategories, unitsOfMeasure } from '@/types'; // Added unitsOfMeasure
 import Image from 'next/image';
 import { format, startOfMonth, endOfMonth, parseISO, isValid } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
@@ -24,7 +25,7 @@ export default function ProductsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
   const [isLoadingSales, setIsLoadingSales] = useState(true);
-  const [selectedMonth, setSelectedMonth] = useState<string>('all'); // 'all' or 'YYYY-MM'
+  const [selectedMonth, setSelectedMonth] = useState<string>('all'); 
   const [availableMonths, setAvailableMonths] = useState<string[]>([]);
   const { toast } = useToast();
 
@@ -34,7 +35,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     setIsLoadingProducts(true);
-    // UPDATED URL HERE:
+    console.log("[ProductsPage] Fetching products from get_formatted_products.php...");
     fetch("https://sajfoods.net/busa-api/database/get_formatted_products.php") 
       .then(async (res) => {
         const responseText = await res.text(); 
@@ -57,8 +58,9 @@ export default function ProductsPage() {
         }
       })
       .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => {
-        console.log("[ProductsPage] Raw Products Data (from get_formatted_products.php):", data);
-        let productsToSet: Product[] = [];
+        console.log("[ProductsPage] Raw Products Data (from get_formatted_products.php):", JSON.stringify(data, null, 2));
+        
+        let productsToSet: any[] = []; // Use any[] initially for raw data
         if (Array.isArray(data)) {
           productsToSet = data;
         } else if (data && data.success === true && Array.isArray(data.data)) {
@@ -73,66 +75,96 @@ export default function ProductsPage() {
           toast({ title: "Error Loading Products", description: "Could not load products: Unexpected data format from server.", variant: "destructive" });
         }
 
-        setProducts(productsToSet.map(p => {
+        console.log("[ProductsPage] Products extracted for mapping (first 2 raw):", JSON.stringify(productsToSet.slice(0, 2), null, 2));
+
+        const mappedProducts = productsToSet.map((p_raw: any, index: number) => {
+          const p = p_raw as any; 
+          // console.log(`[ProductsPage] Processing raw product [${index}]: ID ${p.id}, Name: ${p.name}`);
+
           let parsedPriceTiers: PriceTier[] = [];
           if (typeof p.priceTiers === 'string') {
-            if (p.priceTiers === "0") { // Explicitly handle the string "0"
+            if (p.priceTiers === "0" || p.priceTiers.trim() === "" || p.priceTiers.toLowerCase() === "null") {
               parsedPriceTiers = [];
             } else {
               try {
-                parsedPriceTiers = JSON.parse(p.priceTiers);
-                if (!Array.isArray(parsedPriceTiers)) {
-                  // console.warn(`[ProductsPage] priceTiers for product ID ${p.id} was a string but not a valid JSON array after parsing. Treating as empty. Original:`, p.priceTiers);
+                // Attempt to parse, assuming it might be escaped JSON string
+                const tempParsed = JSON.parse(p.priceTiers);
+                if (Array.isArray(tempParsed) && tempParsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier && typeof tier.priceLevel === 'string')) {
+                  // Ensure price is a number
+                  parsedPriceTiers = tempParsed.map(tier => ({...tier, price: Number(tier.price)}));
+                } else {
+                  console.warn(`[ProductsPage] Product ID ${p.id}: Parsed priceTiers string is not a valid PriceTier[]. Input: '${p.priceTiers}'. Parsed:`, tempParsed, ". Setting to [].");
                   parsedPriceTiers = [];
                 }
               } catch (e) {
-                // console.warn(`[ProductsPage] Failed to parse priceTiers string for product ID ${p.id}. Treating as empty. Original:`, p.priceTiers, e);
+                console.warn(`[ProductsPage] Product ID ${p.id}: Failed to parse priceTiers string '${p.priceTiers}'. Error:`, e, ". Setting to [].");
                 parsedPriceTiers = [];
               }
             }
           } else if (Array.isArray(p.priceTiers)) {
-            parsedPriceTiers = p.priceTiers;
-          } else {
-            // console.warn(`[ProductsPage] priceTiers for product ID ${p.id} is neither a string nor an array. Treating as empty. Type:`, typeof p.priceTiers);
+             if (p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier && typeof tier.priceLevel === 'string')) {
+                parsedPriceTiers = p.priceTiers.map(tier => ({...tier, price: Number(tier.price)}));
+             } else {
+                console.warn(`[ProductsPage] Product ID ${p.id}: priceTiers array contains invalid PriceTier objects. Value:`, p.priceTiers, ". Setting to [].");
+                parsedPriceTiers = [];
+             }
+          } else if (p.priceTiers !== null && p.priceTiers !== undefined) {
+            console.warn(`[ProductsPage] Product ID ${p.id}: priceTiers is neither string nor valid array. Type:`, typeof p.priceTiers, "Value:", p.priceTiers, ". Setting to [].");
             parsedPriceTiers = [];
           }
 
-          let validUnitOfMeasure = p.unitOfMeasure;
-          if (p.unitOfMeasure === "0" || !unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure)) {
-            // console.warn(`[ProductsPage] Invalid unitOfMeasure "${p.unitOfMeasure}" for product ID ${p.id}. Defaulting to PCS.`);
-            validUnitOfMeasure = 'PCS'; 
+          let validUnitOfMeasure: UnitOfMeasure = 'PCS'; 
+          if (p.unitOfMeasure && typeof p.unitOfMeasure === 'string' && p.unitOfMeasure !== "0" && unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure)) {
+            validUnitOfMeasure = p.unitOfMeasure as UnitOfMeasure;
+          } else if (p.unitOfMeasure === "0" || (p.unitOfMeasure && !unitsOfMeasure.includes(p.unitOfMeasure as UnitOfMeasure))) {
+            // console.warn(`[ProductsPage] Product ID ${p.id}: Invalid unitOfMeasure "${p.unitOfMeasure}". Defaulting to PCS.`);
           }
           
-          let validCreatedAt = new Date(0); // Default to epoch
-          if (p.createdAt) {
-            const parsed = new Date(p.createdAt as any);
-            if (isValid(parsed) && String(p.createdAt) !== "0000-00-00 00:00:00") {
-              validCreatedAt = parsed;
+          const parseDateSafely = (dateInput: any, fieldName: string): Date => {
+            if (!dateInput || String(dateInput).trim() === "0000-00-00 00:00:00" || String(dateInput).trim() === "0000-00-00") {
+              return new Date(0); 
             }
-          }
-          
-          let validUpdatedAt = new Date(0); // Default to epoch
-          if (p.updatedAt) {
-            const parsed = new Date(p.updatedAt as any);
-             if (isValid(parsed) && String(p.updatedAt) !== "0000-00-00 00:00:00") {
-              validUpdatedAt = parsed;
+            // Try parsing with space and 'T' separator for ISO 8601 robustness
+            let date = new Date(String(dateInput).replace(" ", "T"));
+            if (isValid(date)) {
+                return date;
             }
-          }
+            // Fallback for simple YYYY-MM-DD
+            date = parseISO(String(dateInput));
+            if (isValid(date)) {
+                return date;
+            }
+            console.warn(`[ProductsPage] Product ID ${p.id}: Could not parse ${fieldName}: "${dateInput}". Defaulting to epoch.`);
+            return new Date(0); 
+          };
 
-          return {
-            ...p,
+          const createdAtDate = parseDateSafely(p.createdAt, 'createdAt');
+          const updatedAtDate = parseDateSafely(p.updatedAt, 'updatedAt');
+
+          const mappedProduct: Product = {
+            id: String(p.id || `fallback_id_${index}`),
+            name: String(p.name || 'Unnamed Product').trim(), // Trim any whitespace
+            description: String(p.description || ''),
             price: Number(p.price || 0),
             costPrice: Number(p.costPrice || 0),
+            priceTiers: parsedPriceTiers,
+            productCategory: (p.productCategory && productCategories.includes(p.productCategory as ProductCategory)) ? p.productCategory as ProductCategory : 'Other Finished Good',
+            alternateUnits: String(p.alternateUnits || ''),
+            pcsPerUnit: Number(p.pcsPerUnit || 0),
+            unitOfMeasure: validUnitOfMeasure,
+            litres: Number(p.litres || 0),
+            sku: String(p.sku || 'N/A'),
             stock: Number(p.stock || 0),
             lowStockThreshold: Number(p.lowStockThreshold || 10),
-            pcsPerUnit: Number(p.pcsPerUnit || 0),
-            litres: Number(p.litres || 0),
-            priceTiers: parsedPriceTiers,
-            unitOfMeasure: validUnitOfMeasure as UnitOfMeasure,
-            createdAt: validCreatedAt,
-            updatedAt: validUpdatedAt,
+            imageUrl: String(p.imageUrl || ''),
+            createdAt: createdAtDate,
+            updatedAt: updatedAtDate,
           };
-        }));
+          // console.log(`[ProductsPage] Mapped product ID ${mappedProduct.id} (Raw SKU: ${p.sku}):`, mappedProduct);
+          return mappedProduct;
+        });
+        console.log("[ProductsPage] Final Mapped Products (first 2):", JSON.stringify(mappedProducts.slice(0, 2), null, 2));
+        setProducts(mappedProducts);
       })
       .catch((error) => {
         console.error("[ProductsPage] Catch Block - Failed to fetch products from get_formatted_products.php:", error);
@@ -141,9 +173,11 @@ export default function ProductsPage() {
       })
       .finally(() => {
         setIsLoadingProducts(false);
+        console.log("[ProductsPage] Product fetching finished.");
       });
 
     setIsLoadingSales(true);
+    console.log("[ProductsPage] Fetching sales data...");
     fetch("https://sajfoods.net/busa-api/database/get_sales.php")
       .then(async (res) => {
         const responseText = await res.text();
@@ -161,8 +195,8 @@ export default function ProductsPage() {
         }
       })
       .then((data: { success?: boolean; data?: Sale[]; message?: string } | Sale[]) => {
-        console.log("[ProductsPage] Raw Sales Data:", data);
-        let salesToSet: Sale[] = [];
+        // console.log("[ProductsPage] Raw Sales Data:", JSON.stringify(data, null, 2));
+        let salesToSet: any[] = [];
         if (Array.isArray(data)) {
             salesToSet = data;
         } else if (data && data.success === true && Array.isArray(data.data)) {
@@ -177,37 +211,37 @@ export default function ProductsPage() {
             toast({ title: "Error Loading Sales Data", description: "Could not load sales: Unexpected data format.", variant: "destructive" });
         }
         
-        const processedSales = salesToSet.map(sale => {
+        const processedSales = salesToSet.map(sale_raw => {
+          const sale = sale_raw as any;
           let parsedSaleDate = null;
           if (sale.saleDate) {
             const dateStr = String(sale.saleDate);
-            // Attempt to parse ISO 8601 with 'T' separator or space
             const dateAttempt = dateStr.includes(" ") ? parseISO(dateStr.replace(" ", "T")) : parseISO(dateStr);
             if (isValid(dateAttempt)) {
               parsedSaleDate = dateAttempt;
             } else {
-              console.warn(`[ProductsPage] Invalid saleDate encountered for sale ID ${sale.id}:`, sale.saleDate);
+              // console.warn(`[ProductsPage] Invalid saleDate encountered for sale ID ${sale.id}:`, sale.saleDate);
             }
           } else {
-             console.warn(`[ProductsPage] Missing saleDate for sale ID ${sale.id}`);
+            //  console.warn(`[ProductsPage] Missing saleDate for sale ID ${sale.id}`);
           }
           return {
             ...sale,
-            saleDate: parsedSaleDate || new Date(0), // Fallback to epoch to avoid errors, filter out later if needed
-            items: Array.isArray(sale.items) ? sale.items.map(item => ({...item, quantity: Number(item.quantity || 0)})) : []
+            saleDate: parsedSaleDate || new Date(0), 
+            items: Array.isArray(sale.items) ? sale.items.map((item_raw: any) => ({...item_raw, quantity: Number(item_raw.quantity || 0)})) : []
           };
         });
-        console.log("[ProductsPage] Processed Sales Data:", processedSales);
+        // console.log("[ProductsPage] Processed Sales Data (first 2):", JSON.stringify(processedSales.slice(0,2), null, 2));
         setSales(processedSales);
 
         const months = new Set<string>();
         processedSales.forEach(sale => {
-          if (sale.saleDate && isValid(sale.saleDate) && sale.saleDate.getTime() !== 0) { // Check for valid, non-epoch date
+          if (sale.saleDate && isValid(sale.saleDate) && sale.saleDate.getTime() !== 0) { 
             months.add(format(sale.saleDate, 'yyyy-MM'));
           }
         });
-        setAvailableMonths(Array.from(months).sort((a, b) => b.localeCompare(a))); // Sort descending
-        console.log("[ProductsPage] Available Months:", Array.from(months).sort((a, b) => b.localeCompare(a)));
+        setAvailableMonths(Array.from(months).sort((a, b) => b.localeCompare(a)));
+        // console.log("[ProductsPage] Available Months:", Array.from(months).sort((a, b) => b.localeCompare(a)));
 
       })
       .catch((error) => {
@@ -217,12 +251,13 @@ export default function ProductsPage() {
       })
       .finally(() => {
         setIsLoadingSales(false);
+        console.log("[ProductsPage] Sales fetching finished.");
       });
   }, [toast]);
 
   const productsWithSalesData = useMemo(() => {
     if (isLoadingProducts || isLoadingSales) return [];
-    console.log(`[ProductsPage] Calculating quantitySold. Products: ${products.length}, Sales: ${sales.length}, Month: ${selectedMonth}`);
+    // console.log(`[ProductsPage] Calculating quantitySold. Products: ${products.length}, Sales: ${sales.length}, Month: ${selectedMonth}`);
 
     return products.map(product => {
       let quantitySold = 0;
@@ -267,6 +302,7 @@ export default function ProductsPage() {
     if (!selectedProductForDelete) return;
   
     try {
+      console.log(`[ProductsPage] Deleting product ID: ${selectedProductForDelete.id}`);
       const res = await fetch("https://sajfoods.net/busa-api/database/delete_product.php", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -274,13 +310,15 @@ export default function ProductsPage() {
       });
   
       const result = await res.json();
+      console.log(`[ProductsPage] Delete response for product ID ${selectedProductForDelete.id}:`, result);
       if (result.success) {
         setProducts(prev => prev.filter(p => p.id !== selectedProductForDelete.id));
-        toast({ title: "Success", description: "Product deleted successfully.", variant: "default" });
+        toast({ title: "Success", description: `Product "${selectedProductForDelete.name}" deleted successfully.`, variant: "default" });
       } else {
         toast({ title: "Error", description: result.message || "Failed to delete product.", variant: "destructive" });
       }
     } catch (err: any) {
+      console.error(`[ProductsPage] Error deleting product ID ${selectedProductForDelete.id}:`, err);
       toast({ title: "Error", description: err.message || "Error deleting product.", variant: "destructive" });
     }
     setIsDeleteModalOpen(false);
@@ -372,6 +410,7 @@ export default function ProductsPage() {
                         height="48"
                         src={product.imageUrl}
                         width="48"
+                        onError={(e) => { (e.target as HTMLImageElement).src = "https://placehold.co/48x48.png?text=Error"; }}
                       />
                     ) : (
                       <div className="aspect-square rounded-md bg-muted flex items-center justify-center text-xs text-muted-foreground h-12 w-12">
@@ -383,7 +422,7 @@ export default function ProductsPage() {
                   <TableCell>{product.sku}</TableCell>
                   <TableCell>{product.productCategory}</TableCell>
                   <TableCell>{product.unitOfMeasure} {product.unitOfMeasure === 'Litres' && product.litres ? `(${product.litres}L)` : ''}</TableCell>
-                  <TableCell className="hidden md:table-cell text-right">{product.stock}</TableCell>
+                  <TableCell className="hidden md:table-cell text-right">{product.stock.toLocaleString()}</TableCell>
                   <TableCell className="text-right">{formatCurrency(product.price)}</TableCell>
                   <TableCell className="text-right">{product.quantitySold?.toLocaleString() || '0'}</TableCell>
                   <TableCell>
@@ -438,3 +477,4 @@ export default function ProductsPage() {
   );
 }
 
+    
