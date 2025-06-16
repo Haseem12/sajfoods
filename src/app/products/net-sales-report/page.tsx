@@ -18,8 +18,8 @@ interface AggregatedProductSaleData {
 }
 
 export default function NetSalesReportPage() {
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [creditNotes, setCreditNotes] = useState<CreditNote[]>([]);
+  const [allSales, setAllSales] = useState<Sale[]>([]);
+  const [allCreditNotes, setAllCreditNotes] = useState<CreditNote[]>([]);
   
   const [isLoadingSales, setIsLoadingSales] = useState(true);
   const [isLoadingCreditNotes, setIsLoadingCreditNotes] = useState(true);
@@ -30,34 +30,30 @@ export default function NetSalesReportPage() {
   const [toDate, setToDate] = useState<Date | undefined>(undefined);
   const { toast } = useToast();
 
-  const parseApiDateString = useCallback((dateString: string | undefined | null | Date, fieldNameForLog: string = "date"): Date | null => {
-    if (!dateString) return null;
-    if (dateString instanceof Date) {
-      return isValid(dateString) ? dateString : null;
+  const parseApiDateString = useCallback((dateInput: string | Date | undefined | null, fieldNameForLog: string = "date"): Date | null => {
+    if (!dateInput) {
+      console.warn(`[NetSales Rpt DateParse] Null or undefined date provided for ${fieldNameForLog}.`);
+      return null;
+    }
+    if (dateInput instanceof Date) {
+      return isValid(dateInput) ? dateInput : null;
     }
     
-    const normalizedDateString = String(dateString).replace(" ", "T");
-    let parsed = parseISO(normalizedDateString);
+    const dateString = String(dateInput).trim();
+    if (dateString === "0000-00-00 00:00:00" || dateString === "0000-00-00") {
+        console.warn(`[NetSales Rpt DateParse] Invalid zero-date for ${fieldNameForLog}: "${dateString}". Returning null.`);
+        return null; 
+    }
 
+    // Try ISO parsing with 'T' separator
+    let parsed = parseISO(dateString.replace(" ", "T"));
+    if (isValid(parsed)) return parsed;
+
+    // Try direct ISO parsing (if it's already in correct format)
+    parsed = parseISO(dateString);
     if (isValid(parsed)) return parsed;
     
-    if (String(dateString).trim() === "0000-00-00 00:00:00" || String(dateString).trim() === "0000-00-00") {
-        console.warn(`[NetSales Rpt DateParse] Invalid zero-date for ${fieldNameForLog}: "${dateString}". Returning epoch.`);
-        return new Date(0); 
-    }
-
-    const parts = String(dateString).split('-');
-    if (parts.length === 3) {
-        const year = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1; 
-        const dayPart = parts[2];
-        const day = parseInt(dayPart.substring(0,2), 10);
-        if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
-            const directDate = new Date(Date.UTC(year, month, day)); // Use UTC to avoid timezone issues with date-only strings
-            if (isValid(directDate)) return directDate;
-        }
-    }
-    console.warn(`[NetSales Rpt DateParse] Failed to parse ${fieldNameForLog} string: ${dateString}. Returning null.`);
+    console.warn(`[NetSales Rpt DateParse] Failed to parse ${fieldNameForLog} string: "${dateString}". Returning null.`);
     return null;
   }, []);
 
@@ -78,18 +74,31 @@ export default function NetSalesReportPage() {
       const salesResult = await salesRes.json();
       console.log("[NetSales Rpt Fetch] Raw Sales API Response:", salesResult);
       if (salesResult.success && Array.isArray(salesResult.data)) {
-        setSales(salesResult.data.map((s_raw:any) => {
+        const parsedSales = salesResult.data.map((s_raw:any, index: number) => {
           const s = s_raw as any;
-          const saleDate = parseApiDateString(s.saleDate, `sale.saleDate (ID: ${s.id})`);
+          const saleDate = parseApiDateString(s.saleDate, `sale.saleDate (ID: ${s.id || index})`);
+          const items = Array.isArray(s.items) 
+            ? s.items.map((si:any) => ({
+                ...si, 
+                quantity: Number(si.quantity || 0), 
+                unitPrice: Number(si.unitPrice || 0), 
+                totalPrice: Number(si.totalPrice || 0)
+              })) 
+            : [];
+          if (items.length === 0 && Array.isArray(s.items) && s.items.length > 0) {
+            console.warn(`[NetSales Rpt Fetch] Sale ID ${s.id || index} had items, but parsed to empty. Original:`, s.items);
+          }
           return {
             ...s,
-            saleDate: saleDate || new Date(0),
-            items: Array.isArray(s.items) ? s.items.map((si:any) => ({...si, quantity: Number(si.quantity || 0), unitPrice: Number(si.unitPrice || 0), totalPrice: Number(si.totalPrice || 0)})) : []
+            saleDate: saleDate, // Can be null if parsing failed
+            items: items
           };
-        }));
+        });
+        setAllSales(parsedSales);
+        console.log(`[NetSales Rpt Fetch] Processed ${parsedSales.length} sales.`);
       } else {
         toast({ title: "Error Loading Sales", description: salesResult?.message || "Could not load sales data.", variant: "destructive" });
-        setSales([]);
+        setAllSales([]);
       }
       setIsLoadingSales(false);
 
@@ -98,39 +107,56 @@ export default function NetSalesReportPage() {
       const creditNotesResult = await creditNotesRes.json();
       console.log("[NetSales Rpt Fetch] Raw Credit Notes API Response:", creditNotesResult);
       if (creditNotesResult.success && Array.isArray(creditNotesResult.data)) {
-        setCreditNotes(creditNotesResult.data.map((cn_raw:any) => {
+        const parsedCreditNotes = creditNotesResult.data.map((cn_raw:any, index: number) => {
           const cn = cn_raw as any;
-          const creditNoteDate = parseApiDateString(cn.creditNoteDate, `cn.creditNoteDate (ID: ${cn.id})`);
+          const creditNoteDate = parseApiDateString(cn.creditNoteDate, `cn.creditNoteDate (ID: ${cn.id || index})`);
           let items = [];
           if (Array.isArray(cn.items)) {
-            items = cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0), unitPrice: Number(cni.unitPrice || 0), totalPrice: Number(cni.totalPrice || 0)}));
-          } else if (typeof cn.items === 'string' && cn.items.trim() !== '') {
+            items = cn.items.map((cni:any) => ({
+                ...cni, 
+                quantity: Number(cni.quantity || 0), 
+                unitPrice: Number(cni.unitPrice || 0), 
+                totalPrice: Number(cni.totalPrice || 0)
+            }));
+          } else if (typeof cn.items === 'string' && cn.items.trim() !== '' && cn.items.trim().toLowerCase() !== 'null' && cn.items.trim() !== "0") {
             try {
               const parsedItems = JSON.parse(cn.items);
               if (Array.isArray(parsedItems)) {
-                items = parsedItems.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0), unitPrice: Number(cni.unitPrice || 0), totalPrice: Number(cni.totalPrice || 0)}));
+                items = parsedItems.map((cni:any) => ({
+                    ...cni, 
+                    quantity: Number(cni.quantity || 0),
+                    unitPrice: Number(cni.unitPrice || 0), 
+                    totalPrice: Number(cni.totalPrice || 0)
+                }));
+              } else {
+                console.warn(`[NetSales Rpt Fetch] CN ID ${cn.id || index} items string parsed but was not an array:`, parsedItems);
               }
             } catch (e) {
-              console.warn(`Failed to parse items string for CN ${cn.id}:`, e);
+              console.warn(`[NetSales Rpt Fetch] Failed to parse items string for CN ${cn.id || index}:`, e, `Original string: '${cn.items}'`);
             }
+          }
+          if (items.length === 0 && (Array.isArray(cn.items) && cn.items.length > 0 || (typeof cn.items === 'string' && cn.items.trim() !== '' && cn.items.trim().toLowerCase() !== 'null' && cn.items.trim() !== "0"))) {
+             console.warn(`[NetSales Rpt Fetch] CN ID ${cn.id || index} had item data, but parsed to empty. Original:`, cn.items);
           }
           return {
             ...cn,
-            creditNoteDate: creditNoteDate || new Date(0),
+            creditNoteDate: creditNoteDate, // Can be null
             amount: Number(cn.amount || 0),
             items: items
           };
-        }));
+        });
+        setAllCreditNotes(parsedCreditNotes);
+        console.log(`[NetSales Rpt Fetch] Processed ${parsedCreditNotes.length} credit notes.`);
       } else {
         toast({ title: "Error Loading Credit Notes", description: creditNotesResult?.message || "Could not load credit notes.", variant: "destructive" });
-        setCreditNotes([]);
+        setAllCreditNotes([]);
       }
       setIsLoadingCreditNotes(false);
 
     } catch (error: any) {
       console.error("[NetSales Rpt Fetch] Overall fetch error:", error);
       toast({ title: 'Error Fetching Report Data', description: error.message, variant: 'destructive' });
-      setSales([]); setCreditNotes([]);
+      setAllSales([]); setAllCreditNotes([]);
       setIsLoadingSales(false); setIsLoadingCreditNotes(false);
     } finally {
       setIsRefreshing(false);
@@ -145,47 +171,62 @@ export default function NetSalesReportPage() {
   const isOverallLoading = isLoadingSales || isLoadingCreditNotes;
 
   const aggregatedReportData: AggregatedProductSaleData[] = useMemo(() => {
-    if (sales.length === 0 && creditNotes.length === 0 && !isOverallLoading) {
-        console.log(`[NetSales Rpt Agg] No sales or credit notes data to process.`);
+    console.log(`[NetSales Rpt Agg] Recalculating. Sales: ${allSales.length}, CN: ${allCreditNotes.length}. From: ${fromDate}, To: ${toDate}, Search: "${searchTerm}", Overall Loading: ${isOverallLoading}`);
+    
+    if (isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0) {
+        console.log("[NetSales Rpt Agg] Still loading initial data, returning empty array.");
         return [];
     }
-    console.log(`[NetSales Rpt Agg] Aggregating. Sales: ${sales.length}, CN: ${creditNotes.length}. From: ${fromDate}, To: ${toDate}, Search: "${searchTerm}"`);
 
     const productQuantities = new Map<string, number>();
 
-    sales.forEach(sale => {
+    allSales.forEach(sale => {
       const saleDate = sale.saleDate; 
-      if (!saleDate || !isValid(saleDate) || saleDate.getTime() === 0) return; 
+      if (!saleDate || !isValid(saleDate)) {
+        // console.warn(`[NetSales Rpt Agg] Skipping Sale ID ${sale.id} due to invalid/null date:`, saleDate);
+        return;
+      }
 
       const isAfterFromDate = !fromDate || saleDate >= startOfDay(fromDate);
       const isBeforeToDate = !toDate || saleDate <= endOfDay(toDate);
 
       if (isAfterFromDate && isBeforeToDate) {
-        (sale.items || []).forEach(item => {
+        // console.log(`[NetSales Rpt Agg] Processing Sale ID: ${sale.id}, Date: ${sale.saleDate}, Items Count: ${sale.items?.length || 0}`);
+        (sale.items || []).forEach((item, itemIndex) => {
           if (item.productName && typeof item.productName === 'string') {
+            // console.log(`  [NetSales Rpt Agg] Sale Item ${itemIndex}: ${item.productName}, Qty: ${item.quantity}`);
             const currentQty = productQuantities.get(item.productName) || 0;
             productQuantities.set(item.productName, currentQty + (Number(item.quantity) || 0));
+          } else {
+            // console.warn(`  [NetSales Rpt Agg] Sale Item ${itemIndex} for Sale ID ${sale.id} has missing/invalid productName:`, item);
           }
         });
       }
     });
 
-    creditNotes.forEach(cn => {
-      if (cn.reason === 'Returned Goods' && Array.isArray(cn.items)) {
-        const cnDate = cn.creditNoteDate;
-        if (!cnDate || !isValid(cnDate) || cnDate.getTime() === 0) return;
+    allCreditNotes.forEach(cn => {
+      if (cn.reason !== 'Returned Goods' || !Array.isArray(cn.items) || cn.items.length === 0) return;
 
-        const isAfterFromDateCN = !fromDate || cnDate >= startOfDay(fromDate);
-        const isBeforeToDateCN = !toDate || cnDate <= endOfDay(toDate);
+      const cnDate = cn.creditNoteDate;
+      if (!cnDate || !isValid(cnDate)) {
+        // console.warn(`[NetSales Rpt Agg] Skipping CN ID ${cn.id} due to invalid/null date:`, cnDate);
+        return;
+      }
 
-        if (isAfterFromDateCN && isBeforeToDateCN) {
-          cn.items.forEach((item: CreditNoteSaleItem) => { 
-            if (item.productName && typeof item.productName === 'string') {
-              const currentQty = productQuantities.get(item.productName) || 0;
-              productQuantities.set(item.productName, currentQty - (Number(item.quantity) || 0));
-            }
-          });
-        }
+      const isAfterFromDateCN = !fromDate || cnDate >= startOfDay(fromDate);
+      const isBeforeToDateCN = !toDate || cnDate <= endOfDay(toDate);
+
+      if (isAfterFromDateCN && isBeforeToDateCN) {
+        // console.log(`[NetSales Rpt Agg] Processing CN ID: ${cn.id}, Date: ${cn.creditNoteDate}, Items Count: ${cn.items?.length || 0}`);
+        cn.items.forEach((item: CreditNoteSaleItem, itemIndex) => { 
+          if (item.productName && typeof item.productName === 'string') {
+            // console.log(`  [NetSales Rpt Agg] CN Item ${itemIndex}: ${item.productName}, Qty Returned: ${item.quantity}`);
+            const currentQty = productQuantities.get(item.productName) || 0;
+            productQuantities.set(item.productName, currentQty - (Number(item.quantity) || 0));
+          } else {
+            // console.warn(`  [NetSales Rpt Agg] CN Item ${itemIndex} for CN ID ${cn.id} has missing/invalid productName:`, item);
+          }
+        });
       }
     });
     
@@ -202,10 +243,10 @@ export default function NetSalesReportPage() {
     
     aggregatedArray.sort((a, b) => a.productName.localeCompare(b.productName));
 
-    console.log(`[NetSales Rpt Agg] Aggregated data points: ${aggregatedArray.length}`);
+    console.log(`[NetSales Rpt Agg] Aggregated data points: ${aggregatedArray.length}. First few:`, aggregatedArray.slice(0,3));
     return aggregatedArray;
 
-  }, [sales, creditNotes, fromDate, toDate, searchTerm, isOverallLoading]);
+  }, [allSales, allCreditNotes, fromDate, toDate, searchTerm, isOverallLoading, parseApiDateString]);
 
 
   const handleRefresh = () => {
@@ -222,7 +263,7 @@ export default function NetSalesReportPage() {
   [aggregatedReportData]);
 
 
-  if (isOverallLoading && !isRefreshing && sales.length === 0 && creditNotes.length === 0) {
+  if (isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0 && !isRefreshing) {
     return <div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading report data...</div>;
   }
 
@@ -230,7 +271,7 @@ export default function NetSalesReportPage() {
     <div className="flex flex-col h-full space-y-6">
       <header className="flex items-center justify-between pb-4 border-b">
         <h1 className="text-2xl font-semibold flex items-center">
-          <BarChart3 className="mr-3 h-6 w-6" /> Net Sales Quantity Report (by Product Name)
+          <BarChart3 className="mr-3 h-6 w-6" /> Net Sales Quantity Report
         </h1>
         <Button variant="outline" onClick={handleRefresh} disabled={isRefreshing || isOverallLoading}>
           <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
@@ -262,18 +303,18 @@ export default function NetSalesReportPage() {
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-muted/50 p-4 rounded-lg">
                 <p className="text-sm text-muted-foreground">Total Net Quantity Sold (All Products)</p>
-                <p className="text-2xl font-bold">{isOverallLoading ? <RefreshCw className="h-5 w-5 animate-spin inline" /> : overallTotalNetQuantitySold.toLocaleString()}</p>
+                <p className="text-2xl font-bold">{(isOverallLoading && aggregatedReportData.length === 0) ? <RefreshCw className="h-5 w-5 animate-spin inline" /> : overallTotalNetQuantitySold.toLocaleString()}</p>
             </div>
              <div className="bg-muted/50 p-4 rounded-lg">
-                <p className="text-sm text-muted-foreground">Unique Products Sold</p>
-                <p className="text-2xl font-bold">{isOverallLoading ? <RefreshCw className="h-5 w-5 animate-spin inline" /> : aggregatedReportData.length.toLocaleString()}</p>
+                <p className="text-sm text-muted-foreground">Unique Products Sold (Net)</p>
+                <p className="text-2xl font-bold">{(isOverallLoading && aggregatedReportData.length === 0) ? <RefreshCw className="h-5 w-5 animate-spin inline" /> : aggregatedReportData.length.toLocaleString()}</p>
             </div>
         </CardContent>
       </Card>
 
       <Card className="flex-grow">
         <CardHeader>
-          <CardTitle>Product Sales Performance (Quantity)</CardTitle>
+          <CardTitle>Product Sales Performance (Net Quantity)</CardTitle>
           <CardDescription>
             Net quantity sold (Sales - Returns) for each product name in the selected period.
           </CardDescription>
@@ -297,14 +338,12 @@ export default function NetSalesReportPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isOverallLoading && aggregatedReportData.length === 0 ? (
-                 <TableRow><TableCell colSpan={2} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Loading and processing data...</TableCell></TableRow>
-              ) : !isOverallLoading && aggregatedReportData.length === 0 && (sales.length > 0 || creditNotes.length > 0) && searchTerm ? (
-                 <TableRow><TableCell colSpan={2} className="h-24 text-center">No products match your search term &quot;{searchTerm}&quot; for the selected period.</TableCell></TableRow>
-              ) : !isOverallLoading && aggregatedReportData.length === 0 && (sales.length > 0 || creditNotes.length > 0) ? (
-                 <TableRow><TableCell colSpan={2} className="h-24 text-center">No sales data found for any products in the selected period or matching filters.</TableCell></TableRow>
-              ) : !isOverallLoading && sales.length === 0 && creditNotes.length === 0 ? (
-                 <TableRow><TableCell colSpan={2} className="h-24 text-center">No sales or credit note data loaded. Check connection.</TableCell></TableRow>
+              {isOverallLoading && aggregatedReportData.length === 0 && (allSales.length > 0 || allCreditNotes.length > 0) ? ( // Still processing, but some base data exists
+                 <TableRow><TableCell colSpan={2} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Aggregating data...</TableCell></TableRow>
+              ) : (!isOverallLoading && aggregatedReportData.length === 0 && (allSales.length > 0 || allCreditNotes.length > 0)) ? ( // Finished processing, but result is empty
+                 <TableRow><TableCell colSpan={2} className="h-24 text-center">No sales data found for any products matching the current filters.</TableCell></TableRow>
+              ) : (!isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0) ? ( // No base data loaded at all
+                 <TableRow><TableCell colSpan={2} className="h-24 text-center">No sales or credit note data loaded. Check connection or API.</TableCell></TableRow>
               ) : aggregatedReportData.map((productData) => {
                 return (
                   <TableRow key={productData.productName}>
