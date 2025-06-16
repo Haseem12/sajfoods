@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { DollarSign, ShoppingCart, FileText as FileTextIconLucide, Package, Users, Activity, BookUser, CheckCircle, AlertCircle, RefreshCw, FileText as ReportIcon } from "lucide-react";
 import type { Sale, Invoice, Product as ProductType } from '@/types';
+import type { UserRole } from '@/lib/users';
+import { getCurrentUserRole } from '@/lib/auth';
 import { format, parseISO, isValid } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
 interface DashboardActivity {
-  id: string; // This ID must be unique for the key prop
-  originalId: string; // Store the original ID for linking
+  id: string; 
+  originalId: string; 
   date: Date;
   type: 'Sale' | 'Invoice';
   title: string;
@@ -33,8 +35,13 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
+  const [currentUserRole, setCurrentUserRole] = useState<UserRole | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
+    setIsMounted(true);
+    setCurrentUserRole(getCurrentUserRole());
+
     const fetchData = async () => {
       setIsLoading(true);
       setError(null);
@@ -180,7 +187,7 @@ export default function DashboardPage() {
     const salesActivities: DashboardActivity[] = sales.map(s => {
       const originalSaleId = String(s.id || `fallback_sale_${Math.random().toString(36).substring(2,9)}`);
       return {
-        id: `sale-${originalSaleId}`, // Unique key for React
+        id: `sale-${originalSaleId}`, 
         originalId: originalSaleId,
         date: new Date(s.createdAt || s.saleDate || Date.now()), 
         type: 'Sale',
@@ -196,7 +203,7 @@ export default function DashboardPage() {
     const invoiceActivities: DashboardActivity[] = invoices.map(i => {
       const originalInvoiceId = String(i.id || `fallback_inv_${Math.random().toString(36).substring(2,9)}`);
       return {
-        id: `invoice-${originalInvoiceId}`, // Unique key for React
+        id: `invoice-${originalInvoiceId}`, 
         originalId: originalInvoiceId,
         date: new Date(i.createdAt || i.issueDate || Date.now()),
         type: 'Invoice',
@@ -215,6 +222,12 @@ export default function DashboardPage() {
 
     setRecentActivities(combined);
   }, [sales, invoices, isLoading, error]);
+
+  const canUser = (allowedRoles: UserRole[]): boolean => {
+    if (!isMounted || !currentUserRole) return false;
+    if (currentUserRole === 'Admin') return true;
+    return allowedRoles.includes(currentUserRole);
+  };
 
 
   if (isLoading) {
@@ -291,36 +304,48 @@ export default function DashboardPage() {
             <CardDescription>Get started with common tasks.</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            <Link href="/sales/new" passHref>
-              <Button className="w-full">
-                <ShoppingCart className="mr-2 h-4 w-4" /> New Sale
-              </Button>
-            </Link>
-            <Link href="/invoices/new" passHref>
-              <Button className="w-full">
-                <FileTextIconLucide className="mr-2 h-4 w-4" /> New Invoice
-              </Button>
-            </Link>
-            <Link href="/products/new" passHref>
-              <Button className="w-full">
-                <Package className="mr-2 h-4 w-4" /> Add Product
-              </Button>
-            </Link>
-            <Link href="/ledger-accounts/new" passHref>
+            {canUser(['SalesCoordinator']) && (
+              <Link href="/sales/new" passHref>
+                <Button className="w-full">
+                  <ShoppingCart className="mr-2 h-4 w-4" /> New Sale
+                </Button>
+              </Link>
+            )}
+            {canUser(['SalesCoordinator', 'Finance']) && (
+              <Link href="/invoices/new" passHref>
+                <Button className="w-full">
+                  <FileTextIconLucide className="mr-2 h-4 w-4" /> New Invoice
+                </Button>
+              </Link>
+            )}
+            {canUser(['SalesCoordinator', 'Store', 'Finance']) && (
+              <Link href="/products/new" passHref>
+                <Button className="w-full">
+                  <Package className="mr-2 h-4 w-4" /> Add Product
+                </Button>
+              </Link>
+            )}
+            {canUser(['Finance', 'SalesCoordinator', 'Purchases']) && (
+              <Link href="/ledger-accounts/new" passHref>
                <Button className="w-full">
                 <Users className="mr-2 h-4 w-4" /> Add Ledger Account
               </Button>
-            </Link>
-             <Link href="/activities" passHref>
-              <Button className="w-full">
-                <Activity className="mr-2 h-4 w-4" /> View All Activities
-              </Button>
-            </Link>
-             <Link href="/report" passHref>
-              <Button className="w-full">
-                <ReportIcon className="mr-2 h-4 w-4" /> About the App
-              </Button>
-            </Link>
+              </Link>
+            )}
+             {canUser(['Finance', 'SalesCoordinator', 'Purchases', 'Store']) && (
+              <Link href="/activities" passHref>
+                <Button className="w-full">
+                  <Activity className="mr-2 h-4 w-4" /> View All Activities
+                </Button>
+              </Link>
+             )}
+             {canUser(['Finance', 'SalesCoordinator', 'Purchases', 'Store']) && (
+              <Link href="/report" passHref>
+                <Button className="w-full">
+                  <ReportIcon className="mr-2 h-4 w-4" /> About the App
+                </Button>
+              </Link>
+            )}
           </CardContent>
         </Card>
 
@@ -333,7 +358,7 @@ export default function DashboardPage() {
             {recentActivities.length > 0 ? (
               <ul className="space-y-3">
                 {recentActivities.map((activity) => (
-                  <li key={activity.id} className="flex items-center justify-between"> {/* Key uses the prefixed id */}
+                  <li key={activity.id} className="flex items-center justify-between"> 
                     <div className="flex items-center gap-2">
                       <activity.icon className={cn("h-5 w-5", activity.iconColorClass)} />
                       <div>
@@ -361,3 +386,6 @@ export default function DashboardPage() {
     </div>
   );
 }
+
+
+    
