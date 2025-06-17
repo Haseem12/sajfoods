@@ -51,7 +51,7 @@ export default function AddStockLogForm() {
 
   useEffect(() => {
     setIsLoadingProducts(true);
-    console.log("[AddStockLogForm] Initiating product fetch...");
+    console.log("[AddStockLogForm] Initiating product fetch from: https://sajfoods.net/busa-api/database/get_products.php");
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(async (res) => {
         const responseText = await res.text(); 
@@ -59,7 +59,7 @@ export default function AddStockLogForm() {
 
         if (!res.ok) {
           console.error("[AddStockLogForm] Products fetch HTTP error: " + res.status + ". Response snippet: " + responseText.substring(0, 200));
-          throw new Error(`Products fetch failed: ${res.status}. Server response: ${responseText.substring(0,100)}`);
+          throw new Error(`Products fetch failed with status ${res.status}. Server response may not be JSON. Check network tab for details. Response snippet: ${responseText.substring(0,100)}`);
         }
 
         let jsonData;
@@ -67,12 +67,12 @@ export default function AddStockLogForm() {
           jsonData = JSON.parse(responseText); 
         } catch (e: any) {
           console.error("[AddStockLogForm] Failed to parse products JSON. Error: ", e.message, "Raw Response was: " + responseText.substring(0, 200));
-          throw new Error("Invalid JSON response from server for products. Check console for raw response.");
+          throw new Error("Invalid JSON response from server for products. Server might have returned an error page (e.g., HTML). Check console for raw response.");
         }
         console.log("[AddStockLogForm] Successfully parsed product JSON data:", jsonData);
         return jsonData;
       })
-      .then((data: any) => { // Use 'any' here to be very flexible with initial parsing
+      .then((data: any) => { 
         let productsToSet: any[] = []; 
         if (Array.isArray(data)) {
           productsToSet = data;
@@ -104,7 +104,6 @@ export default function AddStockLogForm() {
           const name = String(p_raw.name || 'Unnamed Product');
           if (!p_raw.name) console.warn(`[AddStockLogForm] Product at index ${index} missing name. Using fallback: ${name}`, p_raw);
           
-          // Ensure priceTiers is an array, parsing if it's a string
           let priceTiers = [];
           if (Array.isArray(p_raw.priceTiers)) {
             priceTiers = p_raw.priceTiers;
@@ -114,7 +113,6 @@ export default function AddStockLogForm() {
               if(Array.isArray(parsed)) priceTiers = parsed;
             } catch (e) { console.warn(`[AddStockLogForm] Failed to parse priceTiers for product ${name}:`, e); }
           }
-
 
           return {
             id: id,
@@ -132,8 +130,8 @@ export default function AddStockLogForm() {
             litres: Number(p_raw.litres || 0),
             lowStockThreshold: Number(p_raw.lowStockThreshold || 10),
             imageUrl: String(p_raw.imageUrl || ''),
-            createdAt: p_raw.createdAt ? new Date(String(p_raw.createdAt).replace(" ", "T")) : new Date(0), // Handle potential space in datetime
-            updatedAt: p_raw.updatedAt ? new Date(String(p_raw.updatedAt).replace(" ", "T")) : new Date(0), // Handle potential space in datetime
+            createdAt: p_raw.createdAt ? new Date(String(p_raw.createdAt).replace(" ", "T")) : new Date(0),
+            updatedAt: p_raw.updatedAt ? new Date(String(p_raw.updatedAt).replace(" ", "T")) : new Date(0),
           };
         }).filter(p => p !== null) as ProductType[];
 
@@ -142,7 +140,11 @@ export default function AddStockLogForm() {
       })
       .catch(error => {
         console.error("[AddStockLogForm] Final catch block during product fetch/processing:", error.message);
-        toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
+        let toastMessage = `Products: ${error.message}`;
+        if (error.message && error.message.toLowerCase().includes("failed to fetch")) {
+            toastMessage = "Failed to fetch products. Please check your network connection, ensure the server at 'sajfoods.net' is reachable, and that CORS is configured correctly on the server if the domains differ.";
+        }
+        toast({ title: "Fetch Error", description: toastMessage, variant: "destructive" });
         setAvailableProducts([]);
       })
       .finally(() => {
