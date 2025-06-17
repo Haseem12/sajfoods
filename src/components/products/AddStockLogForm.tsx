@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePickerComponent } from "@/components/ui/date-picker";
 import { useToast } from '@/hooks/use-toast';
-import type { ProductStockAdjustmentLog, ProductStockAdjustmentType, UnitOfMeasure, Product as ProductType } from '@/types';
+import type { ProductStockAdjustmentLog, ProductStockAdjustmentType, UnitOfMeasure, Product as ProductType, ProductCategory } from '@/types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Trash2, PlusCircle, RefreshCw } from 'lucide-react';
@@ -51,47 +51,104 @@ export default function AddStockLogForm() {
 
   useEffect(() => {
     setIsLoadingProducts(true);
+    console.log("[AddStockLogForm] Initiating product fetch...");
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(async (res) => {
-        const responseText = await res.text();
+        const responseText = await res.text(); 
+        console.log("[AddStockLogForm] Raw product response text (first 500 chars):", responseText.substring(0, 500) + (responseText.length > 500 ? "..." : ""));
+
         if (!res.ok) {
-          console.error("[AddStockLogForm] Products fetch failed: " + res.status + ". Response: " + responseText.substring(0, 200));
-          throw new Error(`Products fetch failed: ${res.status}.`);
+          console.error("[AddStockLogForm] Products fetch HTTP error: " + res.status + ". Response snippet: " + responseText.substring(0, 200));
+          throw new Error(`Products fetch failed: ${res.status}. Server response: ${responseText.substring(0,100)}`);
         }
+
+        let jsonData;
         try {
-          return JSON.parse(responseText);
-        } catch (e) {
-          console.error("[AddStockLogForm] Failed to parse products JSON. Response: " + responseText.substring(0, 200));
-          throw new Error("Invalid JSON response from server for products.");
+          jsonData = JSON.parse(responseText); 
+        } catch (e: any) {
+          console.error("[AddStockLogForm] Failed to parse products JSON. Error: ", e.message, "Raw Response was: " + responseText.substring(0, 200));
+          throw new Error("Invalid JSON response from server for products. Check console for raw response.");
         }
+        console.log("[AddStockLogForm] Successfully parsed product JSON data:", jsonData);
+        return jsonData;
       })
-      .then((data: ProductType[] | { success?: boolean; data?: ProductType[]; message?: string }) => {
-        let productsToSet: ProductType[] = [];
+      .then((data: any) => { // Use 'any' here to be very flexible with initial parsing
+        let productsToSet: any[] = []; 
         if (Array.isArray(data)) {
           productsToSet = data;
-        } else if (data && data.success && Array.isArray(data.data)) {
+        } else if (data && data.success === true && Array.isArray(data.data)) {
           productsToSet = data.data;
+        } else if (data && typeof data === 'object' && Array.isArray(data.data)) {
+            console.warn("[AddStockLogForm] Product data received in object but 'success' flag might be missing/false. Using 'data' array.", data);
+            productsToSet = data.data;
         } else {
-          const errorMsg = (data && typeof data === 'object' && 'message' in data) ? (data as any).message : "Could not load products: Unexpected data format.";
-          toast({ title: "Error", description: errorMsg, variant: "destructive" });
+          const errorMsg = (data && typeof data === 'object' && data.message) ? data.message : "Could not load products: Unexpected data format after JSON parse.";
+          console.error("[AddStockLogForm] Product data error after parse:", errorMsg, "Original data object:", data);
+          toast({ title: "Error Loading Products", description: errorMsg, variant: "destructive" });
+          setAvailableProducts([]);
+          setIsLoadingProducts(false);
+          return;
         }
         
-        setAvailableProducts(
-          productsToSet.map((p: any) => ({
-            ...p,
-            id: String(p.id || `fallback_id_${Math.random().toString(36).substring(2,9)}`), // Ensure ID is a string and exists
-            stock: Number(p.stock || 0),
-            name: String(p.name || 'Unnamed Product'),
-            sku: String(p.sku || 'N/A'),
-            unitOfMeasure: String(p.unitOfMeasure || 'PCS')
-          }))
-        );
+        console.log(`[AddStockLogForm] productsToSet array (length: ${productsToSet.length}) before mapping (first 3 raw):`, productsToSet.slice(0,3));
+
+        const mappedProducts = productsToSet.map((p_raw: any, index: number) => {
+          if (!p_raw || typeof p_raw !== 'object') {
+            console.warn(`[AddStockLogForm] Invalid product data at index ${index}: not an object. Skipping. Value:`, p_raw);
+            return null;
+          }
+
+          const id = String(p_raw.id || `fallback_id_${Date.now()}_${index}`);
+          if (!p_raw.id) console.warn(`[AddStockLogForm] Product at index ${index} missing ID. Using fallback: ${id}`, p_raw);
+          
+          const name = String(p_raw.name || 'Unnamed Product');
+          if (!p_raw.name) console.warn(`[AddStockLogForm] Product at index ${index} missing name. Using fallback: ${name}`, p_raw);
+          
+          // Ensure priceTiers is an array, parsing if it's a string
+          let priceTiers = [];
+          if (Array.isArray(p_raw.priceTiers)) {
+            priceTiers = p_raw.priceTiers;
+          } else if (typeof p_raw.priceTiers === 'string' && p_raw.priceTiers.trim() !== '' && p_raw.priceTiers !== "0") {
+            try {
+              const parsed = JSON.parse(p_raw.priceTiers);
+              if(Array.isArray(parsed)) priceTiers = parsed;
+            } catch (e) { console.warn(`[AddStockLogForm] Failed to parse priceTiers for product ${name}:`, e); }
+          }
+
+
+          return {
+            id: id,
+            name: name,
+            sku: String(p_raw.sku || 'N/A'),
+            stock: Number(p_raw.stock || 0),
+            unitOfMeasure: String(p_raw.unitOfMeasure || 'PCS') as UnitOfMeasure,
+            description: String(p_raw.description || ''),
+            price: Number(p_raw.price || 0),
+            costPrice: Number(p_raw.costPrice || 0),
+            priceTiers: priceTiers,
+            productCategory: String(p_raw.productCategory || 'Other Finished Good') as ProductCategory,
+            alternateUnits: String(p_raw.alternateUnits || ''),
+            pcsPerUnit: Number(p_raw.pcsPerUnit || 0),
+            litres: Number(p_raw.litres || 0),
+            lowStockThreshold: Number(p_raw.lowStockThreshold || 10),
+            imageUrl: String(p_raw.imageUrl || ''),
+            createdAt: p_raw.createdAt ? new Date(String(p_raw.createdAt).replace(" ", "T")) : new Date(0), // Handle potential space in datetime
+            updatedAt: p_raw.updatedAt ? new Date(String(p_raw.updatedAt).replace(" ", "T")) : new Date(0), // Handle potential space in datetime
+          };
+        }).filter(p => p !== null) as ProductType[];
+
+        console.log(`[AddStockLogForm] Final mapped products (length: ${mappedProducts.length}) after filtering nulls (first 3):`, mappedProducts.slice(0,3));
+        setAvailableProducts(mappedProducts);
       })
       .catch(error => {
+        console.error("[AddStockLogForm] Final catch block during product fetch/processing:", error.message);
         toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
         setAvailableProducts([]);
       })
-      .finally(() => setIsLoadingProducts(false));
+      .finally(() => {
+        setIsLoadingProducts(false);
+        console.log("[AddStockLogForm] Product fetching process completed.");
+      });
   }, [toast]);
 
   const handleAddItemRow = () => {
@@ -165,6 +222,8 @@ export default function AddStockLogForm() {
         items: batchStockLogPayloads,
     };
 
+    console.log("[AddStockLogForm] Submitting payload:", JSON.stringify(overallPayload, null, 2));
+
     try {
       const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
         method: 'POST',
@@ -174,9 +233,11 @@ export default function AddStockLogForm() {
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => "Failed to read error from server.");
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
+        console.error("[AddStockLogForm] Server error response text:", errorText.substring(0, 500));
+        throw new Error(`Server error: ${response.status} - ${errorText.substring(0, 100)}`);
       }
       const result = await response.json();
+      console.log("[AddStockLogForm] Server response:", result);
 
       if (result.success) {
         toast({
@@ -227,14 +288,14 @@ export default function AddStockLogForm() {
                   disabled={isLoadingProducts}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder={isLoadingProducts ? "Loading..." : "Select product"} />
+                    <SelectValue placeholder={isLoadingProducts ? "Loading products..." : "Select product"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {availableProducts.map(p => (
+                    {availableProducts.length > 0 ? availableProducts.map(p => (
                       <SelectItem key={p.id} value={p.id} disabled={items.some(i => i.productId === p.id && i.id !== item.id)}>
-                        {p.name} ({p.sku})
+                        {p.name} ({p.sku || 'No SKU'}) - Stock: {p.stock}
                       </SelectItem>
-                    ))}
+                    )) : <SelectItem value="no-products" disabled>No products available or failed to load</SelectItem>}
                   </SelectContent>
                 </Select>
               </TableCell>
@@ -294,3 +355,4 @@ export default function AddStockLogForm() {
     </form>
   );
 }
+
