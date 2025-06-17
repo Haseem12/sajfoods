@@ -309,8 +309,8 @@ export interface RawMaterialUsageLog {
 }
 
 // New Type for Product Stock Adjustment Log
-export type ProductStockAdjustmentType = 'ADDITION' | 'MANUAL_CORRECTION_ADD' | 'MANUAL_CORRECTION_SUBTRACT' | 'INITIAL_STOCK';
-export const productStockAdjustmentTypes: ProductStockAdjustmentType[] = ['ADDITION', 'MANUAL_CORRECTION_ADD', 'MANUAL_CORRECTION_SUBTRACT', 'INITIAL_STOCK'];
+export type ProductStockAdjustmentType = 'ADDITION' | 'MANUAL_CORRECTION_ADD' | 'MANUAL_CORRECTION_SUBTRACT' | 'INITIAL_STOCK' | 'SALE_DEDUCTION' | 'RETURN_ADDITION';
+export const productStockAdjustmentTypes: ProductStockAdjustmentType[] = ['ADDITION', 'MANUAL_CORRECTION_ADD', 'MANUAL_CORRECTION_SUBTRACT', 'INITIAL_STOCK', 'SALE_DEDUCTION', 'RETURN_ADDITION'];
 
 export interface ProductStockAdjustmentLog {
   id: string; // Log entry ID
@@ -330,3 +330,8 @@ export interface ProductStockAdjustmentLog {
 
 // Updated Sale type to allow `Credit` as payment method
 export type { Sale as UpdatedSale };
+
+// Updated ActivityType to include Stock Addition
+export type ActivityType = 'Sale' | 'Invoice' | 'Receipt' | 'Credit Note' | 'Purchase Order' | 'Material Usage' | 'Stock Addition';
+
+    
