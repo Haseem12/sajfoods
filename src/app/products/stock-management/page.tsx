@@ -11,7 +11,6 @@ import { Badge } from '@/components/ui/badge';
 import { Search, PackagePlus, Layers, Edit, AlertTriangle, CheckCircle2, PlusCircle, CalendarDays, RefreshCw, ListChecks } from 'lucide-react';
 import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
 import Image from 'next/image';
-// AddStockDialog removed as it's replaced by a form page
 import { useToast } from '@/hooks/use-toast';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
@@ -239,8 +238,8 @@ export default function ProductStockManagementPage() {
            <Link href="/products/stock-management/log">
             <Button variant="outline"> <ListChecks className="mr-2 h-4 w-4" /> View Stock Log </Button>
           </Link>
-           <Link href="/products/new">
-            <Button> <PackagePlus className="mr-2 h-4 w-4" /> Add New Product </Button>
+           <Link href="/products/stock-management/add"> {/* Changed Link */}
+            <Button> <PackagePlus className="mr-2 h-4 w-4" /> Add Stock </Button>
           </Link>
         </div>
       </header>
@@ -325,11 +324,7 @@ export default function ProductStockManagementPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-center space-x-1">
-                      <Link href={`/products/stock-management/add?productId=${product.id}&productName=${encodeURIComponent(product.name)}&currentStock=${product.stock}&unit=${product.unitOfMeasure}`} passHref>
-                        <Button size="sm" variant="outline">
-                          <PlusCircle className="mr-1 h-3.5 w-3.5" /> Add Stock
-                        </Button>
-                      </Link>
+                      {/* The Add Stock button per row is removed, users will use the main Add Stock button */}
                       <Link href={`/products/${product.id}/edit`} passHref>
                         <Button size="sm" variant="ghost"><Edit className="mr-1 h-3.5 w-3.5"/>Edit Prod.</Button>
                       </Link>
@@ -355,3 +350,5 @@ export default function ProductStockManagementPage() {
     </div>
   );
 }
+
+    

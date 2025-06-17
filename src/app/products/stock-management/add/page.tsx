@@ -1,37 +1,15 @@
 
 "use client";
 
-import React, { Suspense } from 'react';
+import React, { Suspense } from 'react'; // Removed useSearchParams
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import AddStockLogForm from '@/components/products/AddStockLogForm'; // Renamed form component
+import AddStockLogForm from '@/components/products/AddStockLogForm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 function AddStockPageContent() {
-  const searchParams = useSearchParams();
-  const productId = searchParams.get('productId');
-  const productName = searchParams.get('productName');
-  const currentStock = searchParams.get('currentStock');
-  const unitOfMeasure = searchParams.get('unit');
-
-  if (!productId || !productName || currentStock === null || unitOfMeasure === null) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full text-center">
-        <RefreshCw className="h-8 w-8 animate-spin text-primary mb-4" />
-        <p className="text-lg font-semibold text-destructive">Missing Product Information</p>
-        <p className="text-muted-foreground mb-4">
-          Product details (ID, Name, Stock, Unit) are required to add stock. Please go back and try again.
-        </p>
-        <Link href="/products/stock-management" passHref>
-          <Button variant="outline">
-            <ArrowLeft className="mr-2 h-4 w-4" /> Back to Stock Management
-          </Button>
-        </Link>
-      </div>
-    );
-  }
+  // Removed useSearchParams and related logic as the form now handles multiple products
 
   return (
     <div className="flex flex-col h-full">
@@ -43,24 +21,18 @@ function AddStockPageContent() {
           </Button>
         </Link>
         <h1 className="flex-1 shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight sm:grow-0">
-          Add Stock for: {decodeURIComponent(productName)}
+          Add Stock to Inventory
         </h1>
       </header>
       <Card>
         <CardHeader>
-            <CardTitle>Record Stock Addition</CardTitle>
+            <CardTitle>Record Batch Stock Addition</CardTitle>
             <CardDescription>
-                Log new stock received for <strong>{decodeURIComponent(productName)}</strong> (ID: {productId}).
-                Current stock: {currentStock} {decodeURIComponent(unitOfMeasure)}.
+                Log new stock received for one or more products.
             </CardDescription>
         </CardHeader>
         <CardContent>
-            <AddStockLogForm 
-                productId={productId} 
-                productName={decodeURIComponent(productName)} 
-                currentStock={Number(currentStock)}
-                unitOfMeasure={decodeURIComponent(unitOfMeasure)}
-            />
+            <AddStockLogForm />
         </CardContent>
       </Card>
     </div>
@@ -68,6 +40,7 @@ function AddStockPageContent() {
 }
 
 export default function AddStockPage() {
+  // Suspense might still be useful if AddStockLogForm fetches products internally
   return (
     <Suspense fallback={<div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading...</div>}>
       <AddStockPageContent />
