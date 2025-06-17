@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MoreHorizontal, PlusCircle, Search, FileDown, Edit, Eye, RefreshCw, AlertTriangle } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Search, FileDown, Edit, Eye, RefreshCw, AlertTriangle, Trash2 } from 'lucide-react'; // Added Trash2
 import type { Product, Sale, PriceTier, UnitOfMeasure, ProductCategory } from '@/types'; // Added ProductCategory
 import { productCategories, unitsOfMeasure } from '@/types'; // Added unitsOfMeasure
 import Image from 'next/image';
@@ -478,3 +478,4 @@ export default function ProductsPage() {
 }
 
     
+
