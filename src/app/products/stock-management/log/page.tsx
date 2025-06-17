@@ -88,16 +88,40 @@ export default function ProductStockLogPage() {
     return format(date, 'PP p');
   };
   
-  // Placeholder for delete functionality - actual implementation needs backend support
   const handleDeleteLogEntry = async (logId: string) => {
-     toast({ title: "Feature Not Implemented", description: `Deletion of log entry ${logId} requires backend logic to reverse stock changes. This is a placeholder.`, variant: "default" });
-     // Actual implementation would call a PHP script:
-     // - Start transaction
-     // - Get the log entry to find productId and quantityAdjusted
-     // - Update product stock: stock = stock - quantityAdjusted (if it was an ADDITION)
-     // - Delete the log entry
-     // - Commit transaction
-     // - Refresh data: fetchData();
+     const logToDelete = stockLogs.find(log => log.id === logId);
+     if (!logToDelete) {
+        toast({ title: "Error", description: "Log entry not found.", variant: "destructive" });
+        return;
+     }
+
+     try {
+        const response = await fetch('https://sajfoods.net/busa-api/database/delete_product_stock_log.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: logId }),
+        });
+        const result = await response.json();
+        if (result.success) {
+            setStockLogs(prevLogs => prevLogs.filter(log => log.id !== logId));
+            toast({
+                title: "Log Entry Deleted",
+                description: `Log entry "${logToDelete.logNumber}" for product "${logToDelete.productName}" has been successfully deleted and stock reversed.`,
+            });
+            // Optionally, trigger a full data refresh if backend stock changes are complex
+            // fetchData(); 
+        } else {
+            throw new Error(result.message || "Failed to delete log entry from server.");
+        }
+     } catch (error: any) {
+        toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+     }
+  };
+
+  const handleEditLogEntry = (logId: string) => {
+    // For now, this is a placeholder. In a future step, this would navigate to an edit page.
+    // Example: router.push(`/products/stock-management/log/${logId}/edit`);
+    toast({ title: "Feature Not Implemented", description: `Editing log entry ${logId} is not yet available.`, variant: "default" });
   };
 
 
@@ -167,7 +191,7 @@ export default function ProductStockLogPage() {
                 <TableHead className="text-right">Prev. Stock</TableHead>
                 <TableHead className="text-right">New Stock</TableHead>
                 <TableHead>Notes</TableHead>
-                {/* <TableHead className="text-center">Actions</TableHead> */}
+                <TableHead className="text-center">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -178,7 +202,7 @@ export default function ProductStockLogPage() {
                     <TableCell>{formatDateSafe(log.adjustmentDate)}</TableCell>
                     <TableCell>{log.productName}</TableCell>
                     <TableCell>
-                        <Badge variant={log.adjustmentType === 'ADDITION' ? 'default' : 'secondary'}>
+                        <Badge variant={log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' ? 'default' : (log.adjustmentType === 'MANUAL_CORRECTION_SUBTRACT' ? 'destructive' : 'secondary')}>
                             {log.adjustmentType.replace('_', ' ')}
                         </Badge>
                     </TableCell>
@@ -188,11 +212,11 @@ export default function ProductStockLogPage() {
                     <TableCell className="text-right">{log.previousStock}</TableCell>
                     <TableCell className="text-right">{log.newStock}</TableCell>
                     <TableCell className="max-w-xs truncate" title={log.notes || undefined}>{log.notes || '-'}</TableCell>
-                    {/* <TableCell className="text-center">
-                        <Button variant="ghost" size="sm" disabled> <Edit className="h-4 w-4 mr-1"/> Edit</Button>
+                    <TableCell className="text-center space-x-1">
+                        <Button variant="ghost" size="sm" onClick={() => handleEditLogEntry(log.id)}> <Edit className="h-4 w-4 mr-1"/> Edit</Button>
                          <AlertDialog>
                             <AlertDialogTrigger asChild>
-                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled>
+                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
                                     <Trash2 className="h-4 w-4 mr-1"/> Delete
                                 </Button>
                             </AlertDialogTrigger>
@@ -200,7 +224,8 @@ export default function ProductStockLogPage() {
                                 <AlertDialogHeader>
                                 <AlertDialogTitle>Confirm Delete</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                    Are you sure you want to delete log entry "{log.logNumber}"? This will attempt to reverse the stock change.
+                                    Are you sure you want to delete log entry "{log.logNumber}" for product "{log.productName}"? 
+                                    This will attempt to reverse the stock change of {log.quantityAdjusted} {log.productName}. This action cannot be undone.
                                 </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
@@ -211,12 +236,12 @@ export default function ProductStockLogPage() {
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
-                    </TableCell> */}
+                    </TableCell>
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                  <TableCell colSpan={9} className="text-center text-muted-foreground py-8">
                     No stock adjustment logs match the current filters.
                   </TableCell>
                 </TableRow>
@@ -226,10 +251,11 @@ export default function ProductStockLogPage() {
         </CardContent>
         <CardFooter>
           <div className="text-xs text-muted-foreground">
-            End of list. Edit/Delete functionality for logs will be implemented in a future update.
+            End of list.
           </div>
         </CardFooter>
       </Card>
     </div>
   );
 }
+
