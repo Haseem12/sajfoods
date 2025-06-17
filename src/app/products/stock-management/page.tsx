@@ -8,10 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Search, PackagePlus, Layers, Edit, AlertTriangle, CheckCircle2, PlusCircle, CalendarDays, RefreshCw } from 'lucide-react';
+import { Search, PackagePlus, Layers, Edit, AlertTriangle, CheckCircle2, PlusCircle, CalendarDays, RefreshCw, ListChecks } from 'lucide-react';
 import type { Product, Sale, CreditNote, SaleItem as CreditNoteSaleItem, ProductCategory, UnitOfMeasure, PriceTier } from '@/types';
 import Image from 'next/image';
-import AddStockDialog from './AddStockDialog';
+// AddStockDialog removed as it's replaced by a form page
 import { useToast } from '@/hooks/use-toast';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
@@ -24,8 +24,6 @@ export default function ProductStockManagementPage() {
   const [isLoadingSales, setIsLoadingSales] = useState(true);
   const [isLoadingCreditNotes, setIsLoadingCreditNotes] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [isAddStockDialogOpen, setIsAddStockDialogOpen] = useState(false);
-  const [selectedProductForStock, setSelectedProductForStock] = useState<Product | null>(null);
   const { toast } = useToast();
 
   const [fromDate, setFromDate] = useState<Date | undefined>(undefined);
@@ -37,18 +35,17 @@ export default function ProductStockManagementPage() {
         return isValid(dateString) ? dateString : null;
     }
     
-    const normalizedDateString = String(dateString).replace(" ", "T"); // Handle "YYYY-MM-DD HH:MM:SS"
+    const normalizedDateString = String(dateString).replace(" ", "T"); 
     let parsed = parseISO(normalizedDateString);
 
     if (isValid(parsed)) {
         return parsed;
     } else {
-        // Attempt to parse "YYYY-MM-DD" directly if ISO parsing failed
         const parts = String(dateString).split('-');
         if (parts.length === 3) {
             const year = parseInt(parts[0], 10);
-            const month = parseInt(parts[1], 10) - 1; // Month is 0-indexed
-            const day = parseInt(parts[2].substring(0,2), 10); // Handle potential time part like "DD HH:MM:SS"
+            const month = parseInt(parts[1], 10) - 1; 
+            const day = parseInt(parts[2].substring(0,2), 10); 
             if (!isNaN(year) && !isNaN(month) && !isNaN(day)) {
                 const directDate = new Date(year, month, day);
                 if (isValid(directDate)) return directDate;
@@ -65,13 +62,10 @@ export default function ProductStockManagementPage() {
       setIsLoading(true);
       setIsLoadingSales(true);
       setIsLoadingCreditNotes(true);
-      console.log("[StockMngmt Fetch] Starting initial data fetch...");
       try {
-        // Product fetch
         const productsRes = await fetch("https://sajfoods.net/busa-api/database/get_products.php");
         if (!productsRes.ok) {
           const errorText = await productsRes.text().catch(() => `Products fetch failed: ${productsRes.statusText}`);
-          console.error("[StockMngmt Fetch Error] Products API non-OK response:", productsRes.status, errorText.substring(0, 500));
           throw new Error(`Products fetch failed: ${productsRes.status} - ${errorText.substring(0,100)}`);
         }
         
@@ -81,75 +75,45 @@ export default function ProductStockManagementPage() {
         } catch (jsonError: any) {
            let responseTextForError = "Could not read response body for JSON parse error.";
            try {
-             // Re-fetch or clone response if possible to get text, but fetch() response body can be consumed once
-             // This is a simplified attempt; in production, server should send proper JSON errors
-             // For now, we log the error and that reading response text failed.
-             console.error("[StockMngmt Fetch Error] Attempting to read response text after JSON parse failure for products...");
-             // const textResponse = await productsRes.text(); // This line will error if body already consumed or not text
-             // responseTextForError = textResponse.substring(0, 500);
+             const textResponse = await productsRes.clone().text(); // Clone to read text
+             responseTextForError = textResponse.substring(0, 500);
            } catch (textReadError) {
-             console.error("[StockMngmt Fetch Error] Could not read response text after JSON parse failure:", textReadError);
+             console.error("[StockMngmt Fetch Error] Could not read response text after JSON parse failure for products:", textReadError);
            }
-          console.error("[StockMngmt Fetch Error] Products API JSON parse error:", jsonError.message, "Potentially problematic response start:", responseTextForError);
-          throw new Error(`Failed to parse product data as JSON: ${jsonError.message}. Check server response format. Response text (partial): ${responseTextForError}`);
+          throw new Error(`Failed to parse product data as JSON: ${jsonError.message}. Response (partial): ${responseTextForError}`);
         }
-
-        console.log("[StockMngmt Fetch] Raw Products API Response:", productsData);
 
         if (productsData && productsData.success === true && Array.isArray(productsData.data)) {
           setProducts(productsData.data.map((p: any) => ({
+            ...p,
             id: String(p.id || `fallback_prod_${Math.random().toString(36).substring(2, 9)}`),
             name: String(p.name || 'Unnamed Product'),
-            description: String(p.description || ''),
-            price: Number(p.price || 0),
-            costPrice: Number(p.costPrice || 0),
-            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
-            productCategory: String(p.productCategory || 'Other Finished Good') as ProductCategory,
-            alternateUnits: String(p.alternateUnits || ''),
-            pcsPerUnit: Number(p.pcsPerUnit || 0),
-            unitOfMeasure: String(p.unitOfMeasure || 'PCS') as UnitOfMeasure,
-            litres: Number(p.litres || 0),
-            sku: String(p.sku || `SKU_fallback_${Math.random().toString(36).substring(2, 7)}`),
             stock: Number(p.stock || 0),
             lowStockThreshold: Number(p.lowStockThreshold || 0),
-            imageUrl: String(p.imageUrl || ''),
-            createdAt: parseApiDateString(p.createdAt) || new Date(0), // Fallback to epoch if parsing fails
-            updatedAt: parseApiDateString(p.updatedAt) || new Date(0), // Fallback to epoch
-          } as Product)));
-          console.log("[StockMngmt Fetch] Products successfully processed.");
-        } else if (Array.isArray(productsData)) { 
-          console.warn("[StockMngmt Fetch] Products API returned a direct array (no 'success' wrapper). Processing items directly.");
-          setProducts(productsData.map((p: any) => ({
-            id: String(p.id || `fallback_prod_arr_${Math.random().toString(36).substring(2, 9)}`),
-            name: String(p.name || 'Unnamed Product (Array)'),
-            description: String(p.description || ''),
-            price: Number(p.price || 0),
-            costPrice: Number(p.costPrice || 0),
-            priceTiers: typeof p.priceTiers === 'string' ? JSON.parse(p.priceTiers || '[]') : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
-            productCategory: String(p.productCategory || 'Other Finished Good') as ProductCategory,
-            alternateUnits: String(p.alternateUnits || ''),
-            pcsPerUnit: Number(p.pcsPerUnit || 0),
-            unitOfMeasure: String(p.unitOfMeasure || 'PCS') as UnitOfMeasure,
-            litres: Number(p.litres || 0),
-            sku: String(p.sku || `SKU_fallback_arr_${Math.random().toString(36).substring(2, 7)}`),
-            stock: Number(p.stock || 0),
-            lowStockThreshold: Number(p.lowStockThreshold || 0),
-            imageUrl: String(p.imageUrl || ''),
             createdAt: parseApiDateString(p.createdAt) || new Date(0),
             updatedAt: parseApiDateString(p.updatedAt) || new Date(0),
+            priceTiers: typeof p.priceTiers === 'string' && p.priceTiers.trim() !== '' && p.priceTiers !== "0" ? JSON.parse(p.priceTiers) : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
+          } as Product)));
+        } else if (Array.isArray(productsData)) { 
+          setProducts(productsData.map((p: any) => ({
+            ...p,
+            id: String(p.id || `fallback_prod_arr_${Math.random().toString(36).substring(2, 9)}`),
+            name: String(p.name || 'Unnamed Product (Array)'),
+            stock: Number(p.stock || 0),
+            lowStockThreshold: Number(p.lowStockThreshold || 0),
+            createdAt: parseApiDateString(p.createdAt) || new Date(0),
+            updatedAt: parseApiDateString(p.updatedAt) || new Date(0),
+            priceTiers: typeof p.priceTiers === 'string' && p.priceTiers.trim() !== '' && p.priceTiers !== "0" ? JSON.parse(p.priceTiers) : (Array.isArray(p.priceTiers) ? p.priceTiers : []),
           } as Product)));
         }
         else {
-          console.error("[StockMngmt Fetch Error] Products API response format incorrect or success flag false. Full Response:", productsData);
-          toast({ title: "Error Loading Products", description: productsData?.message || "Could not load products: Unexpected data format from server. Check console for details.", variant: "destructive" });
+          toast({ title: "Error Loading Products", description: productsData?.message || "Could not load products: Unexpected data format from server.", variant: "destructive" });
           setProducts([]);
         }
 
-        // Sales fetch
         const salesRes = await fetch("https://sajfoods.net/busa-api/database/get_sales.php");
         if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.status}`);
         const salesData = await salesRes.json();
-        console.log("[StockMngmt Fetch] Raw Sales API Response:", salesData);
         if (salesData.success && Array.isArray(salesData.data)) {
           setSales(salesData.data.map((s:any) => ({
             ...s,
@@ -157,45 +121,35 @@ export default function ProductStockManagementPage() {
             items: Array.isArray(s.items) ? s.items.map((si:any) => ({...si, quantity: Number(si.quantity || 0)})) : []
           })));
         } else {
-          console.error("[StockMngmt Fetch Error] Sales API response format incorrect. Response:", salesData);
           toast({ title: "Error Loading Sales", description: salesData.message || "Could not load sales data.", variant: "destructive" });
           setSales([]);
         }
         setIsLoadingSales(false);
 
-        // Credit Notes fetch
         const creditNotesRes = await fetch("https://sajfoods.net/busa-api/database/get_credit_notes.php");
         if (!creditNotesRes.ok) throw new Error(`Credit Notes fetch failed: ${creditNotesRes.status}`);
         const creditNotesData = await creditNotesRes.json();
-        console.log("[StockMngmt Fetch] Raw Credit Notes API Response:", creditNotesData);
         if (creditNotesData.success && Array.isArray(creditNotesData.data)) {
           setCreditNotes(creditNotesData.data.map((cn:any) => ({
             ...cn,
             creditNoteDate: parseApiDateString(cn.creditNoteDate) || new Date(0),
-            items: Array.isArray(cn.items) ? cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0)})) : (typeof cn.items === 'string' && cn.items.trim() !== '' ? JSON.parse(cn.items) : [])
+            items: Array.isArray(cn.items) ? cn.items.map((cni:any) => ({...cni, quantity: Number(cni.quantity || 0)})) : (typeof cn.items === 'string' && cn.items.trim() !== '' && cn.items.trim().toLowerCase() !== 'null' && cn.items.trim() !== '0' ? JSON.parse(cn.items) : [])
           })));
         } else {
-          console.error("[StockMngmt Fetch Error] Credit Notes API response format incorrect. Response:", creditNotesData);
           toast({ title: "Error Loading Credit Notes", description: creditNotesData.message || "Could not load credit notes.", variant: "destructive" });
           setCreditNotes([]);
         }
         setIsLoadingCreditNotes(false);
 
       } catch (error: any) {
-        console.error("[StockMngmt Fetch] Overall fetch error:", error);
         let description = error.message || 'Could not load data from the server.';
         if (error.message && (error.message.toLowerCase().includes("failed to fetch") || error.message.toLowerCase().includes("networkerror"))) {
-            description = "Network Error: Could not connect to the server or the server is unresponsive. Please check your internet connection and ensure the server at sajfoods.net is accessible.";
+            description = "Network Error: Could not connect to the server or the server is unresponsive.";
         }
         toast({ title: 'Error Fetching Data', description, variant: 'destructive' });
-        setProducts([]);
-        setSales([]);
-        setCreditNotes([]);
+        setProducts([]); setSales([]); setCreditNotes([]);
       } finally {
-        setIsLoading(false);
-        setIsLoadingSales(false); 
-        setIsLoadingCreditNotes(false);
-        console.log("[StockMngmt Fetch] Initial data fetch attempt completed.");
+        setIsLoading(false); setIsLoadingSales(false); setIsLoadingCreditNotes(false);
       }
     };
     fetchInitialData();
@@ -210,10 +164,8 @@ export default function ProductStockManagementPage() {
 
   const productsWithNetSalesData = useMemo(() => {
     if (isLoadingSales || isLoadingCreditNotes || products.length === 0) {
-        console.log("[StockMngmt Calc] Skipping net sales calculation due to loading state or no products.");
         return filteredProducts.map(p => ({...p, netQuantitySoldInPeriod: 0}));
     }
-    console.log("[StockMngmt Calc] Recalculating net sales data. Filtered products count:", filteredProducts.length);
 
     return filteredProducts.map(product => {
       let totalSoldInPeriod = 0;
@@ -221,7 +173,7 @@ export default function ProductStockManagementPage() {
 
       sales.forEach(sale => {
         const saleDate = sale.saleDate; 
-        if (!saleDate || !isValid(saleDate) || saleDate.getTime() === 0) return; 
+        if (!saleDate || !isValid(saleDate) || (saleDate instanceof Date && saleDate.getTime() === 0)) return; 
 
         const isAfterFromDate = !fromDate || saleDate >= startOfDay(fromDate);
         const isBeforeToDate = !toDate || saleDate <= endOfDay(toDate);
@@ -238,7 +190,7 @@ export default function ProductStockManagementPage() {
       creditNotes.forEach(cn => {
         if (cn.reason === 'Returned Goods' && Array.isArray(cn.items)) {
           const cnDate = cn.creditNoteDate;
-          if (!cnDate || !isValid(cnDate) || cnDate.getTime() === 0) return;
+          if (!cnDate || !isValid(cnDate) || (cnDate instanceof Date && cnDate.getTime() === 0)) return;
 
           const isAfterFromDate = !fromDate || cnDate >= startOfDay(fromDate);
           const isBeforeToDate = !toDate || cnDate <= endOfDay(toDate);
@@ -253,7 +205,6 @@ export default function ProductStockManagementPage() {
         }
       });
       const netSold = totalSoldInPeriod - totalReturnedInPeriod;
-      // console.log(`[StockMngmt Calc] Product ${product.name} (ID: ${product.id}): Sold ${totalSoldInPeriod}, Returned ${totalReturnedInPeriod}, Net ${netSold}`);
       return { ...product, netQuantitySoldInPeriod: netSold };
     });
   }, [filteredProducts, sales, creditNotes, fromDate, toDate, isLoadingSales, isLoadingCreditNotes, products.length]);
@@ -261,46 +212,6 @@ export default function ProductStockManagementPage() {
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(event.target.value);
-  };
-
-  const handleAddStockClick = (product: Product) => {
-    setSelectedProductForStock(product);
-    setIsAddStockDialogOpen(true);
-  };
-
-  const handleConfirmAddStock = async (productId: string, quantityToAdd: number) => {
-    const productToUpdate = products.find(p => p.id === productId);
-    if (!productToUpdate) return;
-
-    try {
-      const response = await fetch('https://sajfoods.net/busa-api/database/update_product_stock.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId, quantityToAdd }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ message: `HTTP error! status: ${response.status}` }));
-        throw new Error(errorData.message || 'Failed to update stock on server.');
-      }
-      const result = await response.json();
-
-      if (result.success) {
-        setProducts(prevProducts =>
-          prevProducts.map(p =>
-            p.id === productId ? { ...p, stock: result.newStock !== undefined ? result.newStock : p.stock + quantityToAdd, updatedAt: new Date() } : p
-          )
-        );
-        toast({
-          title: 'Stock Added',
-          description: `${quantityToAdd} units added to "${productToUpdate.name}". New stock: ${result.newStock !== undefined ? result.newStock : productToUpdate.stock + quantityToAdd}.`,
-        });
-      } else {
-        throw new Error(result.message || "Server responded with an error during stock update.");
-      }
-    } catch (error: any) {
-      toast({ title: 'Stock Update Failed', description: error.message || 'Could not update stock.', variant: 'destructive' });
-    }
   };
   
   const getStockStatus = (product: Product): { text: string; variant: "default" | "destructive" | "secondary" | "outline"; icon: React.ElementType } => {
@@ -325,6 +236,9 @@ export default function ProductStockManagementPage() {
           <Layers className="mr-2 h-6 w-6" /> Product Stock Management
         </h1>
         <div className="flex items-center gap-2">
+           <Link href="/products/stock-management/log">
+            <Button variant="outline"> <ListChecks className="mr-2 h-4 w-4" /> View Stock Log </Button>
+          </Link>
            <Link href="/products/new">
             <Button> <PackagePlus className="mr-2 h-4 w-4" /> Add New Product </Button>
           </Link>
@@ -411,11 +325,13 @@ export default function ProductStockManagementPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-center space-x-1">
-                      <Button size="sm" variant="outline" onClick={() => handleAddStockClick(product)}>
-                        <PlusCircle className="mr-1 h-3.5 w-3.5" /> Add
-                      </Button>
+                      <Link href={`/products/stock-management/add?productId=${product.id}&productName=${encodeURIComponent(product.name)}&currentStock=${product.stock}&unit=${product.unitOfMeasure}`} passHref>
+                        <Button size="sm" variant="outline">
+                          <PlusCircle className="mr-1 h-3.5 w-3.5" /> Add Stock
+                        </Button>
+                      </Link>
                       <Link href={`/products/${product.id}/edit`} passHref>
-                        <Button size="sm" variant="ghost"><Edit className="mr-1 h-3.5 w-3.5"/>Edit</Button>
+                        <Button size="sm" variant="ghost"><Edit className="mr-1 h-3.5 w-3.5"/>Edit Prod.</Button>
                       </Link>
                     </TableCell>
                   </TableRow>
@@ -436,39 +352,6 @@ export default function ProductStockManagementPage() {
           </div>
         </CardFooter>
       </Card>
-      <AddStockDialog
-        isOpen={isAddStockDialogOpen}
-        onOpenChange={setIsAddStockDialogOpen}
-        product={selectedProductForStock}
-        onAddStock={handleConfirmAddStock}
-      />
     </div>
   );
 }
- 
-// Reminder for backend changes in save_credit_note.php:
-// When a credit note with reason 'Returned Goods' is saved,
-// the PHP script should iterate through its items and
-// for each item, *increase* the stock of the corresponding
-// product ID in the 'products' table by the returned quantity.
-// This should be done transactionally. Example:
-//
-// if ($data->reason === 'Returned Goods' && isset($data->items) && is_array($data->items)) {
-//   $conn->begin_transaction();
-//   try {
-//     $stmtUpdateStock = $conn->prepare("UPDATE products SET stock = stock + ?, updatedAt = NOW() WHERE id = ?");
-//     foreach ($data->items as $item) {
-//       $returnedQuantity = (float)$item->quantity;
-//       $productIdToUpdate = $item->productId;
-//       $stmtUpdateStock->bind_param("ds", $returnedQuantity, $productIdToUpdate);
-//       if (!$stmtUpdateStock->execute()) {
-//         throw new Exception("Stock update failed for product " . $productIdToUpdate);
-//       }
-//     }
-//     $stmtUpdateStock->close();
-//     $conn->commit();
-//   } catch (Exception $e) {
-//     $conn->rollback();
-//     // Log error and potentially inform client of partial success (CN saved, stock not updated)
-//   }
-// }

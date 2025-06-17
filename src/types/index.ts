@@ -63,8 +63,8 @@ export interface Product {
   stock: number; 
   lowStockThreshold?: number;
   imageUrl?: string;
-  createdAt: Date | Timestamp;
-  updatedAt: Date | Timestamp;
+  createdAt: Date | Timestamp | string; // Allow string for initial fetch
+  updatedAt: Date | Timestamp | string; // Allow string for initial fetch
 }
 
 export interface RawMaterial {
@@ -80,8 +80,8 @@ export interface RawMaterial {
   lowStockThreshold?: number;
   imageUrl?: string;
   supplierId?: string; 
-  createdAt: Date | Timestamp;
-  updatedAt: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt: Date | Timestamp | string;
 }
 
 
@@ -106,7 +106,7 @@ export interface SaleItem {
 export interface Sale {
   id: string; // Firestore document ID
   invoiceId?: string; 
-  saleDate: Date | Timestamp;
+  saleDate: Date | Timestamp | string;
   customer: {
     id: string; 
     name: string;
@@ -117,19 +117,19 @@ export interface Sale {
   discountAmount?: number; 
   taxAmount?: number; 
   totalAmount: number; 
-  paymentMethod: 'Cash' | 'Card' | 'Transfer' | 'Online';
+  paymentMethod: 'Cash' | 'Card' | 'Transfer' | 'Online' | 'Credit'; // Added Credit
   status: 'Pending' | 'Completed' | 'Cancelled';
   notes?: string;
-  createdAt: Date | Timestamp;
-  updatedAt?: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt?: Date | Timestamp | string;
 }
 
 export interface Invoice {
   id: string; // Firestore document ID
   saleId?: string;
   invoiceNumber: string;
-  issueDate: Date | Timestamp;
-  dueDate: Date | Timestamp;
+  issueDate: Date | Timestamp | string;
+  dueDate: Date | Timestamp | string;
   customer: {
     id: string; 
     name: string;
@@ -151,8 +151,8 @@ export interface Invoice {
     email?: string;
     logoUrl?: string;
   };
-  createdAt: Date | Timestamp;
-  updatedAt?: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt?: Date | Timestamp | string;
 }
 
 export const defaultCompanyDetails = {
@@ -180,8 +180,8 @@ export interface LedgerAccount {
   phone: string;
   accountType: LedgerAccountType;
   bankDetails: string;
-  createdAt: Date | Timestamp;
-  updatedAt: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt: Date | Timestamp | string;
 }
 
 export type ReceiptPaymentMethod = 'Cash' | 'Card' | 'Transfer' | 'Online' | 'Cheque';
@@ -203,7 +203,7 @@ export const bankNames: BankName[] = [
 export interface Receipt {
   id: string; // Firestore document ID
   receiptNumber: string;
-  receiptDate: Date | Timestamp;
+  receiptDate: Date | Timestamp | string;
   ledgerAccountId: string;
   ledgerAccountName: string; 
   amountReceived: number; 
@@ -211,13 +211,14 @@ export interface Receipt {
   bankName?: BankName; 
   referenceNumber?: string; 
   notes?: string;
-  createdAt: Date | Timestamp;
-  updatedAt: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt: Date | Timestamp | string;
 }
 
 export interface PurchaseItem {
-  productId: string; 
+  productId?: string; // Can be optional initially if backend handles lookup/creation
   productName: string; 
+  category?: RawMaterialCategory; // For raw materials/store items
   quantity: number;
   unitCost: number; 
   totalCost: number; 
@@ -231,8 +232,8 @@ export const purchaseOrderStatuses: PurchaseOrderStatus[] = ['Draft', 'Ordered',
 export interface PurchaseOrder {
   id: string; // Firestore document ID
   poNumber: string;
-  orderDate: Date | Timestamp;
-  expectedDeliveryDate?: Date | Timestamp;
+  orderDate: Date | Timestamp | string;
+  expectedDeliveryDate?: Date | Timestamp | string;
   supplier: {
     id: string; 
     name: string;
@@ -244,8 +245,8 @@ export interface PurchaseOrder {
   totalCost: number; 
   status: PurchaseOrderStatus;
   notes?: string;
-  createdAt: Date | Timestamp;
-  updatedAt?: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt?: Date | Timestamp | string;
   receivedItems?: PurchaseItem[]; 
 }
 
@@ -277,7 +278,7 @@ export const creditNoteReasons: CreditNoteReason[] = [
 export interface CreditNote {
   id: string; // Firestore document ID
   creditNoteNumber: string;
-  creditNoteDate: Date | Timestamp;
+  creditNoteDate: Date | Timestamp | string;
   ledgerAccountId: string;
   ledgerAccountName: string; 
   amount: number; 
@@ -285,8 +286,8 @@ export interface CreditNote {
   description?: string; 
   relatedInvoiceId?: string; 
   items?: SaleItem[]; 
-  createdAt: Date | Timestamp;
-  updatedAt: Date | Timestamp;
+  createdAt: Date | Timestamp | string;
+  updatedAt: Date | Timestamp | string;
 }
 
 export type UsageDepartment = 'Production' | 'Cleaning' | 'Packaging' | 'Maintenance' | 'Office' | 'Wastage' | 'Other';
@@ -300,9 +301,32 @@ export interface RawMaterialUsageLog {
   quantityUsed: number;
   unitOfMeasure: UnitOfMeasure; 
   department: UsageDepartment;
-  usageDate: Date | Timestamp;
+  usageDate: Date | Timestamp | string;
   notes?: string;
   recordedBy?: string; 
-  createdAt: Date | Timestamp;
-  updatedAt?: Date | Timestamp; 
+  createdAt: Date | Timestamp | string;
+  updatedAt?: Date | Timestamp | string; 
 }
+
+// New Type for Product Stock Adjustment Log
+export type ProductStockAdjustmentType = 'ADDITION' | 'MANUAL_CORRECTION_ADD' | 'MANUAL_CORRECTION_SUBTRACT' | 'INITIAL_STOCK';
+export const productStockAdjustmentTypes: ProductStockAdjustmentType[] = ['ADDITION', 'MANUAL_CORRECTION_ADD', 'MANUAL_CORRECTION_SUBTRACT', 'INITIAL_STOCK'];
+
+export interface ProductStockAdjustmentLog {
+  id: string; // Log entry ID
+  logNumber: string; // Human-readable log number
+  productId: string;
+  productName: string; // Denormalized for easy display
+  quantityAdjusted: number; // Positive for additions, negative for subtractions
+  adjustmentType: ProductStockAdjustmentType;
+  adjustmentDate: Date | Timestamp | string;
+  notes?: string; // Reason for adjustment
+  previousStock: number; // Stock level before this adjustment
+  newStock: number; // Stock level after this adjustment
+  recordedBy?: string; // User who made the change (optional)
+  createdAt: Date | Timestamp | string;
+  updatedAt?: Date | Timestamp | string;
+}
+
+// Updated Sale type to allow `Credit` as payment method
+export type { Sale as UpdatedSale };
