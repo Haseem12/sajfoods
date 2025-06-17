@@ -114,15 +114,8 @@ export default function SalesPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <Link href={`/sales/${sale.id}`} passHref>
-                          <DropdownMenuItem>
-                            <Eye className="mr-2 h-4 w-4" /> View Details
-                          </DropdownMenuItem>
-                        </Link>
-                         <Link href={`/sales/${sale.id}/edit`} passHref>
-                           <DropdownMenuItem><Edit className="mr-2 h-4 w-4" />Edit Sale</DropdownMenuItem>
-                        </Link> 
-                        <DropdownMenuSeparator />
+                        {/* "View Details" and "Edit Sale" links removed */}
+                        {/* <DropdownMenuSeparator /> // Separator removed as there's only one action left */}
                         <DropdownMenuItem className="text-destructive">Cancel Sale</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
