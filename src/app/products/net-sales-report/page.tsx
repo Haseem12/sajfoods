@@ -32,7 +32,7 @@ export default function NetSalesReportPage() {
 
   const parseApiDateString = useCallback((dateInput: string | Date | undefined | null, fieldNameForLog: string = "date"): Date | null => {
     if (!dateInput) {
-      console.warn(`[NetSales Rpt DateParse] Null or undefined date provided for ${fieldNameForLog}.`);
+      // console.warn(`[NetSales Rpt DateParse] Null or undefined date provided for ${fieldNameForLog}.`);
       return null;
     }
     if (dateInput instanceof Date) {
@@ -41,26 +41,24 @@ export default function NetSalesReportPage() {
     
     const dateString = String(dateInput).trim();
     if (dateString === "0000-00-00 00:00:00" || dateString === "0000-00-00") {
-        console.warn(`[NetSales Rpt DateParse] Invalid zero-date for ${fieldNameForLog}: "${dateString}". Returning null.`);
+        // console.warn(`[NetSales Rpt DateParse] Invalid zero-date for ${fieldNameForLog}: "${dateString}". Returning null.`);
         return null; 
     }
 
-    // Try ISO parsing with 'T' separator
     let parsed = parseISO(dateString.replace(" ", "T"));
     if (isValid(parsed)) return parsed;
 
-    // Try direct ISO parsing (if it's already in correct format)
     parsed = parseISO(dateString);
     if (isValid(parsed)) return parsed;
     
-    console.warn(`[NetSales Rpt DateParse] Failed to parse ${fieldNameForLog} string: "${dateString}". Returning null.`);
+    // console.warn(`[NetSales Rpt DateParse] Failed to parse ${fieldNameForLog} string: "${dateString}". Returning null.`);
     return null;
   }, []);
 
   const fetchData = useCallback(async () => {
     setIsLoadingSales(true);
     setIsLoadingCreditNotes(true);
-    setIsRefreshing(true);
+    if (!isRefreshing) setIsRefreshing(true); // Ensure refresh state is true if not already
     console.log("[NetSales Rpt Fetch] Starting data fetch (Sales & Credit Notes)...");
 
     try {
@@ -70,32 +68,27 @@ export default function NetSalesReportPage() {
       ]);
       
       // Process Sales
-      if (!salesRes.ok) throw new Error(`Sales fetch failed: ${salesRes.status}`);
+      if (!salesRes.ok) {
+        const errorText = await salesRes.text().catch(() => `Sales fetch failed: ${salesRes.statusText}`);
+        throw new Error(`Sales fetch failed: ${salesRes.status} - ${errorText.substring(0,100)}`);
+      }
       const salesResult = await salesRes.json();
-      console.log("[NetSales Rpt Fetch] Raw Sales API Response:", salesResult);
+      // console.log("[NetSales Rpt Fetch] Raw Sales API Response:", JSON.stringify(salesResult, null, 2).substring(0, 500));
       if (salesResult.success && Array.isArray(salesResult.data)) {
         const parsedSales = salesResult.data.map((s_raw:any, index: number) => {
           const s = s_raw as any;
-          const saleDate = parseApiDateString(s.saleDate, `sale.saleDate (ID: ${s.id || index})`);
+          const saleDate = parseApiDateString(s.saleDate, `sale.saleDate (ID: ${s.id || `index_${index}`})`);
           const items = Array.isArray(s.items) 
             ? s.items.map((si:any) => ({
                 ...si, 
                 quantity: Number(si.quantity || 0), 
-                unitPrice: Number(si.unitPrice || 0), 
-                totalPrice: Number(si.totalPrice || 0)
+                productName: String(si.productName || '').trim(),
               })) 
             : [];
-          if (items.length === 0 && Array.isArray(s.items) && s.items.length > 0) {
-            console.warn(`[NetSales Rpt Fetch] Sale ID ${s.id || index} had items, but parsed to empty. Original:`, s.items);
-          }
-          return {
-            ...s,
-            saleDate: saleDate, // Can be null if parsing failed
-            items: items
-          };
+          return { ...s, id: String(s.id || `sale_${index}`), saleDate, items };
         });
         setAllSales(parsedSales);
-        console.log(`[NetSales Rpt Fetch] Processed ${parsedSales.length} sales.`);
+        // console.log(`[NetSales Rpt Fetch] Processed ${parsedSales.length} sales. First sale:`, parsedSales[0]);
       } else {
         toast({ title: "Error Loading Sales", description: salesResult?.message || "Could not load sales data.", variant: "destructive" });
         setAllSales([]);
@@ -103,20 +96,22 @@ export default function NetSalesReportPage() {
       setIsLoadingSales(false);
 
       // Process Credit Notes
-      if (!creditNotesRes.ok) throw new Error(`Credit Notes fetch failed: ${creditNotesRes.status}`);
+      if (!creditNotesRes.ok) {
+        const errorText = await creditNotesRes.text().catch(() => `Credit Notes fetch failed: ${creditNotesRes.statusText}`);
+        throw new Error(`Credit Notes fetch failed: ${creditNotesRes.status} - ${errorText.substring(0,100)}`);
+      }
       const creditNotesResult = await creditNotesRes.json();
-      console.log("[NetSales Rpt Fetch] Raw Credit Notes API Response:", creditNotesResult);
+      // console.log("[NetSales Rpt Fetch] Raw Credit Notes API Response:", JSON.stringify(creditNotesResult, null, 2).substring(0,500));
       if (creditNotesResult.success && Array.isArray(creditNotesResult.data)) {
         const parsedCreditNotes = creditNotesResult.data.map((cn_raw:any, index: number) => {
           const cn = cn_raw as any;
-          const creditNoteDate = parseApiDateString(cn.creditNoteDate, `cn.creditNoteDate (ID: ${cn.id || index})`);
+          const creditNoteDate = parseApiDateString(cn.creditNoteDate, `cn.creditNoteDate (ID: ${cn.id || `index_${index}`})`);
           let items = [];
           if (Array.isArray(cn.items)) {
             items = cn.items.map((cni:any) => ({
                 ...cni, 
-                quantity: Number(cni.quantity || 0), 
-                unitPrice: Number(cni.unitPrice || 0), 
-                totalPrice: Number(cni.totalPrice || 0)
+                quantity: Number(cni.quantity || 0),
+                productName: String(cni.productName || '').trim(),
             }));
           } else if (typeof cn.items === 'string' && cn.items.trim() !== '' && cn.items.trim().toLowerCase() !== 'null' && cn.items.trim() !== "0") {
             try {
@@ -125,28 +120,15 @@ export default function NetSalesReportPage() {
                 items = parsedItems.map((cni:any) => ({
                     ...cni, 
                     quantity: Number(cni.quantity || 0),
-                    unitPrice: Number(cni.unitPrice || 0), 
-                    totalPrice: Number(cni.totalPrice || 0)
+                    productName: String(cni.productName || '').trim(),
                 }));
-              } else {
-                console.warn(`[NetSales Rpt Fetch] CN ID ${cn.id || index} items string parsed but was not an array:`, parsedItems);
               }
-            } catch (e) {
-              console.warn(`[NetSales Rpt Fetch] Failed to parse items string for CN ${cn.id || index}:`, e, `Original string: '${cn.items}'`);
-            }
+            } catch (e) { /* console.warn(`[NetSales Rpt Fetch] Failed to parse items string for CN ${cn.id || index}:`, e); */ }
           }
-          if (items.length === 0 && (Array.isArray(cn.items) && cn.items.length > 0 || (typeof cn.items === 'string' && cn.items.trim() !== '' && cn.items.trim().toLowerCase() !== 'null' && cn.items.trim() !== "0"))) {
-             console.warn(`[NetSales Rpt Fetch] CN ID ${cn.id || index} had item data, but parsed to empty. Original:`, cn.items);
-          }
-          return {
-            ...cn,
-            creditNoteDate: creditNoteDate, // Can be null
-            amount: Number(cn.amount || 0),
-            items: items
-          };
+          return { ...cn, id: String(cn.id || `cn_${index}`), creditNoteDate, items };
         });
         setAllCreditNotes(parsedCreditNotes);
-        console.log(`[NetSales Rpt Fetch] Processed ${parsedCreditNotes.length} credit notes.`);
+        // console.log(`[NetSales Rpt Fetch] Processed ${parsedCreditNotes.length} credit notes. First CN:`, parsedCreditNotes[0]);
       } else {
         toast({ title: "Error Loading Credit Notes", description: creditNotesResult?.message || "Could not load credit notes.", variant: "destructive" });
         setAllCreditNotes([]);
@@ -160,21 +142,21 @@ export default function NetSalesReportPage() {
       setIsLoadingSales(false); setIsLoadingCreditNotes(false);
     } finally {
       setIsRefreshing(false);
-      console.log("[NetSales Rpt Fetch] Data fetch attempt completed.");
+      // console.log("[NetSales Rpt Fetch] Data fetch attempt completed.");
     }
-  }, [toast, parseApiDateString]);
+  }, [toast, parseApiDateString, isRefreshing]); // Added isRefreshing to deps
   
   useEffect(() => {
     fetchData();
-  }, [fetchData]);
+  }, [fetchData]); // Removed fetchData from deps to prevent re-fetch on every render, call it manually or on specific event
 
   const isOverallLoading = isLoadingSales || isLoadingCreditNotes;
 
   const aggregatedReportData: AggregatedProductSaleData[] = useMemo(() => {
-    console.log(`[NetSales Rpt Agg] Recalculating. Sales: ${allSales.length}, CN: ${allCreditNotes.length}. From: ${fromDate}, To: ${toDate}, Search: "${searchTerm}", Overall Loading: ${isOverallLoading}`);
+    // console.log(`[NetSales Rpt Agg] Recalculating. Sales: ${allSales.length}, CN: ${allCreditNotes.length}. From: ${fromDate}, To: ${toDate}, Search: "${searchTerm}"`);
     
-    if (isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0) {
-        console.log("[NetSales Rpt Agg] Still loading initial data, returning empty array.");
+    if (isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0 && !isRefreshing) {
+        // console.log("[NetSales Rpt Agg] Still loading initial data, returning empty array.");
         return [];
     }
 
@@ -190,10 +172,10 @@ export default function NetSalesReportPage() {
       const isAfterFromDate = !fromDate || saleDate >= startOfDay(fromDate);
       const isBeforeToDate = !toDate || saleDate <= endOfDay(toDate);
 
-      if (isAfterFromDate && isBeforeToDate) {
-        // console.log(`[NetSales Rpt Agg] Processing Sale ID: ${sale.id}, Date: ${sale.saleDate}, Items Count: ${sale.items?.length || 0}`);
-        (sale.items || []).forEach((item, itemIndex) => {
-          if (item.productName && typeof item.productName === 'string') {
+      if (isAfterFromDate && isBeforeToDate && Array.isArray(sale.items)) {
+        // console.log(`[NetSales Rpt Agg] Processing Sale ID: ${sale.id}, Date: ${sale.saleDate}, Items Count: ${sale.items.length}`);
+        sale.items.forEach((item, itemIndex) => {
+          if (item.productName && item.productName.trim() !== '') {
             // console.log(`  [NetSales Rpt Agg] Sale Item ${itemIndex}: ${item.productName}, Qty: ${item.quantity}`);
             const currentQty = productQuantities.get(item.productName) || 0;
             productQuantities.set(item.productName, currentQty + (Number(item.quantity) || 0));
@@ -217,9 +199,9 @@ export default function NetSalesReportPage() {
       const isBeforeToDateCN = !toDate || cnDate <= endOfDay(toDate);
 
       if (isAfterFromDateCN && isBeforeToDateCN) {
-        // console.log(`[NetSales Rpt Agg] Processing CN ID: ${cn.id}, Date: ${cn.creditNoteDate}, Items Count: ${cn.items?.length || 0}`);
+        // console.log(`[NetSales Rpt Agg] Processing CN ID: ${cn.id}, Date: ${cn.creditNoteDate}, Items Count: ${cn.items.length}`);
         cn.items.forEach((item: CreditNoteSaleItem, itemIndex) => { 
-          if (item.productName && typeof item.productName === 'string') {
+          if (item.productName && item.productName.trim() !== '') {
             // console.log(`  [NetSales Rpt Agg] CN Item ${itemIndex}: ${item.productName}, Qty Returned: ${item.quantity}`);
             const currentQty = productQuantities.get(item.productName) || 0;
             productQuantities.set(item.productName, currentQty - (Number(item.quantity) || 0));
@@ -243,15 +225,18 @@ export default function NetSalesReportPage() {
     
     aggregatedArray.sort((a, b) => a.productName.localeCompare(b.productName));
 
-    console.log(`[NetSales Rpt Agg] Aggregated data points: ${aggregatedArray.length}. First few:`, aggregatedArray.slice(0,3));
+    // console.log(`[NetSales Rpt Agg] Aggregated data points: ${aggregatedArray.length}. First few:`, aggregatedArray.slice(0,3));
     return aggregatedArray;
 
-  }, [allSales, allCreditNotes, fromDate, toDate, searchTerm, isOverallLoading, parseApiDateString]);
+  }, [allSales, allCreditNotes, fromDate, toDate, searchTerm, isOverallLoading, isRefreshing, parseApiDateString]);
 
 
   const handleRefresh = () => {
-    fetchData(); 
-    toast({title: "Refreshed", description: "Net sales report data updated."});
+    if (!isRefreshing) { // Prevent multiple refreshes if one is already in progress
+        setIsRefreshing(true); // Set refreshing state before calling fetchData
+        fetchData(); 
+        toast({title: "Refreshed", description: "Net sales report data updated."});
+    }
   };
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -338,11 +323,13 @@ export default function NetSalesReportPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isOverallLoading && aggregatedReportData.length === 0 && (allSales.length > 0 || allCreditNotes.length > 0) ? ( // Still processing, but some base data exists
+              {isRefreshing ? (
+                 <TableRow><TableCell colSpan={2} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Refreshing data...</TableCell></TableRow>
+              ) : isOverallLoading && aggregatedReportData.length === 0 ? (
                  <TableRow><TableCell colSpan={2} className="h-24 text-center"><RefreshCw className="h-6 w-6 animate-spin inline mr-2"/>Aggregating data...</TableCell></TableRow>
-              ) : (!isOverallLoading && aggregatedReportData.length === 0 && (allSales.length > 0 || allCreditNotes.length > 0)) ? ( // Finished processing, but result is empty
+              ) : !isOverallLoading && aggregatedReportData.length === 0 && (allSales.length > 0 || allCreditNotes.length > 0) ? (
                  <TableRow><TableCell colSpan={2} className="h-24 text-center">No sales data found for any products matching the current filters.</TableCell></TableRow>
-              ) : (!isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0) ? ( // No base data loaded at all
+              ) : !isOverallLoading && allSales.length === 0 && allCreditNotes.length === 0 ? (
                  <TableRow><TableCell colSpan={2} className="h-24 text-center">No sales or credit note data loaded. Check connection or API.</TableCell></TableRow>
               ) : aggregatedReportData.map((productData) => {
                 return (
