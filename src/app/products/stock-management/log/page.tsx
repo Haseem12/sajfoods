@@ -106,22 +106,16 @@ export default function ProductStockLogPage() {
             setStockLogs(prevLogs => prevLogs.filter(log => log.id !== logId));
             toast({
                 title: "Log Entry Deleted",
-                description: `Log entry "${logToDelete.logNumber}" for product "${logToDelete.productName}" has been successfully deleted and stock reversed.`,
+                description: `Log entry "${logToDelete.logNumber}" for product "${logToDelete.productName}" has been successfully deleted and stock reversed (if applicable).`,
             });
             // Optionally, trigger a full data refresh if backend stock changes are complex
-            // fetchData(); 
+            fetchData(); 
         } else {
             throw new Error(result.message || "Failed to delete log entry from server.");
         }
      } catch (error: any) {
         toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
      }
-  };
-
-  const handleEditLogEntry = (logId: string) => {
-    // For now, this is a placeholder. In a future step, this would navigate to an edit page.
-    // Example: router.push(`/products/stock-management/log/${logId}/edit`);
-    toast({ title: "Feature Not Implemented", description: `Editing log entry ${logId} is not yet available.`, variant: "default" });
   };
 
 
@@ -140,7 +134,7 @@ export default function ProductStockLogPage() {
           </Button>
           <Link href="/products/stock-management/add">
             <Button>
-              <PlusCircle className="mr-2 h-4 w-4" /> Record Stock Addition
+              <PlusCircle className="mr-2 h-4 w-4" /> Record Stock Adjustment
             </Button>
           </Link>
         </div>
@@ -202,21 +196,23 @@ export default function ProductStockLogPage() {
                     <TableCell>{formatDateSafe(log.adjustmentDate)}</TableCell>
                     <TableCell>{log.productName}</TableCell>
                     <TableCell>
-                        <Badge variant={log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' ? 'default' : (log.adjustmentType === 'MANUAL_CORRECTION_SUBTRACT' ? 'destructive' : 'secondary')}>
-                            {log.adjustmentType.replace('_', ' ')}
+                        <Badge variant={log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' ? 'default' : (log.adjustmentType === 'MANUAL_CORRECTION_SUBTRACT' || log.adjustmentType === 'SALE_DEDUCTION' ? 'destructive' : 'secondary')}>
+                            {log.adjustmentType.replace(/_/g, ' ')}
                         </Badge>
                     </TableCell>
-                    <TableCell className={`text-right font-semibold ${log.quantityAdjusted > 0 ? 'text-green-600' : 'text-destructive'}`}>
-                        {log.quantityAdjusted > 0 ? `+${log.quantityAdjusted}` : log.quantityAdjusted}
+                    <TableCell className={`text-right font-semibold ${log.quantityAdjusted >= 0 ? 'text-green-600' : 'text-destructive'}`}>
+                        {log.quantityAdjusted >= 0 ? `+${log.quantityAdjusted}` : log.quantityAdjusted}
                     </TableCell>
                     <TableCell className="text-right">{log.previousStock}</TableCell>
                     <TableCell className="text-right">{log.newStock}</TableCell>
                     <TableCell className="max-w-xs truncate" title={log.notes || undefined}>{log.notes || '-'}</TableCell>
                     <TableCell className="text-center space-x-1">
-                        <Button variant="ghost" size="sm" onClick={() => handleEditLogEntry(log.id)}> <Edit className="h-4 w-4 mr-1"/> Edit</Button>
+                        <Link href={`/products/stock-management/log/${log.id}/edit`} passHref>
+                            <Button variant="ghost" size="sm" disabled={log.adjustmentType === 'SALE_DEDUCTION' || log.adjustmentType === 'RETURN_ADDITION'}> <Edit className="h-4 w-4 mr-1"/> Edit</Button>
+                        </Link>
                          <AlertDialog>
                             <AlertDialogTrigger asChild>
-                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive">
+                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={log.adjustmentType === 'SALE_DEDUCTION' || log.adjustmentType === 'RETURN_ADDITION'}>
                                     <Trash2 className="h-4 w-4 mr-1"/> Delete
                                 </Button>
                             </AlertDialogTrigger>
@@ -226,6 +222,7 @@ export default function ProductStockLogPage() {
                                 <AlertDialogDescription>
                                     Are you sure you want to delete log entry "{log.logNumber}" for product "{log.productName}"? 
                                     This will attempt to reverse the stock change of {log.quantityAdjusted} {log.productName}. This action cannot be undone.
+                                    Sales-related deductions/returns cannot be deleted here.
                                 </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>

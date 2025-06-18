@@ -1,16 +1,14 @@
 
 "use client";
 
-import React, { Suspense } from 'react'; // Removed useSearchParams
+import React, { Suspense } from 'react'; 
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import AddStockLogForm from '@/components/products/AddStockLogForm';
+import ProductStockLogForm from '@/components/products/ProductStockLogForm'; // Updated import
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 function AddStockPageContent() {
-  // Removed useSearchParams and related logic as the form now handles multiple products
-
   return (
     <div className="flex flex-col h-full">
       <header className="flex items-center gap-4 pb-4 mb-4 border-b">
@@ -28,11 +26,11 @@ function AddStockPageContent() {
         <CardHeader>
             <CardTitle>Record Batch Stock Addition</CardTitle>
             <CardDescription>
-                Log new stock received for one or more products.
+                Log new stock received for one or more products. Use positive values for additions, negative for deductions (e.g., for spoilage or manual corrections).
             </CardDescription>
         </CardHeader>
         <CardContent>
-            <AddStockLogForm />
+            <ProductStockLogForm isEditMode={false} /> {/* Pass isEditMode={false} explicitly */}
         </CardContent>
       </Card>
     </div>
@@ -40,10 +38,10 @@ function AddStockPageContent() {
 }
 
 export default function AddStockPage() {
-  // Suspense might still be useful if AddStockLogForm fetches products internally
   return (
     <Suspense fallback={<div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading...</div>}>
       <AddStockPageContent />
     </Suspense>
   );
 }
+
