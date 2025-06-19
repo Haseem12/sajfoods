@@ -22,7 +22,7 @@ export default function LoginPage() {
   useEffect(() => {
     // If user is already authenticated, redirect them away from login page
     if (isAuthenticated()) {
-      router.replace('/dashboard'); // Or your main app page
+      router.replace('/dashboard'); 
     }
   }, [router]);
 
@@ -44,7 +44,7 @@ export default function LoginPage() {
         title: 'Login Successful',
         description: `Welcome, ${loginResult.user?.name}! Role: ${loginResult.user?.role}`,
       });
-      router.push('/dashboard'); // Redirect to dashboard after successful login
+      router.push('/dashboard'); 
     } else {
       setError(loginResult.message || 'Invalid User ID.');
       toast({
@@ -56,7 +56,6 @@ export default function LoginPage() {
     setIsLoading(false);
   };
   
-  // If still checking auth status or redirecting, show loading to prevent flicker
   if (typeof window !== 'undefined' && isAuthenticated()) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-muted/40">
@@ -67,13 +66,13 @@ export default function LoginPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-muted/40 px-4">
-      <Card className="w-full max-w-sm shadow-xl">
+      <Card className="w-full max-w-md shadow-xl"> {/* Increased max-w for more space */}
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center mb-4">
             <Logo />
           </div>
-          <CardTitle className="text-2xl">Welcome Back</CardTitle>
-          <CardDescription>Enter your User ID to access your account</CardDescription>
+          <CardTitle className="text-2xl">Welcome</CardTitle>
+          <CardDescription>Enter your User ID to access the SAJ Foods Dashboard.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -82,15 +81,33 @@ export default function LoginPage() {
               <Input
                 id="userId"
                 type="text"
-                placeholder="e.g., FIN001"
+                placeholder="Enter your User ID"
                 value={userId}
                 onChange={(e) => setUserId(e.target.value)}
                 required
                 disabled={isLoading}
               />
             </div>
-            {error && <p className="text-sm font-medium text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={isLoading}>
+
+            {/* Guidance Text */}
+            <div className="pt-2 space-y-3 text-left px-1"> {/* Added text-left and padding */}
+              <div className="p-3 border rounded-md bg-muted/30">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  <strong className="text-foreground block mb-1">Administrators, Finance, Store, Purchases, Marketing Managers:</strong>
+                  Please enter your assigned alphanumeric User ID (e.g., ADMIN001, MKTG001, FIN001).
+                </p>
+              </div>
+              <div className="p-3 border rounded-md bg-muted/30">
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  <strong className="text-foreground block mb-1">Sales Representatives:</strong>
+                  Please enter your Sales Rep ID (this is typically your Ledger Account ID, e.g., REP001 or a system-generated ID like ledger_...).
+                </p>
+              </div>
+            </div>
+            {/* End Guidance Text */}
+
+            {error && <p className="text-sm font-medium text-destructive text-center pt-1">{error}</p>}
+            <Button type="submit" className="w-full !mt-6" disabled={isLoading}> {/* Added !mt-6 for spacing */}
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -107,4 +124,3 @@ export default function LoginPage() {
   );
 }
 
-    
