@@ -3,7 +3,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ShoppingCart, UserCircle, Layers, FileText, PackagePlus, BarChartHorizontalBig } from "lucide-react";
+import { UserCircle, Layers, FileText, PackagePlus, BarChartHorizontalBig } from "lucide-react"; // Removed ShoppingCart
 import Link from "next/link";
 
 export default function SalesRepDashboardPage() {
@@ -17,18 +17,7 @@ export default function SalesRepDashboardPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Sales Representative Dashboard</h1>
       
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Record New Sale</CardTitle>
-            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <Link href="/sales/new" passHref> {/* Assuming reps use the general new sale page */}
-              <Button className="w-full mt-2">Record Sale</Button>
-            </Link>
-             <p className="text-xs text-muted-foreground mt-1">Create a new sales transaction.</p>
-          </CardContent>
-        </Card>
+        {/* "Record New Sale" Card REMOVED */}
         
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -38,8 +27,8 @@ export default function SalesRepDashboardPage() {
           <CardContent>
             <div className="text-2xl font-bold">{assignedStock} units</div> {/* Placeholder */}
             <p className="text-xs text-muted-foreground">Stock assigned to you for distribution.</p>
-             <Link href="#" passHref className="mt-2">
-                <Button variant="outline" size="sm" disabled>View Stock Details (Coming Soon)</Button>
+             <Link href="/sales-rep-dashboard/my-stock" passHref className="mt-2"> {/* Updated Link */}
+                <Button variant="outline" size="sm">View Stock Details</Button>
             </Link>
           </CardContent>
         </Card>
@@ -50,8 +39,8 @@ export default function SalesRepDashboardPage() {
             <PackagePlus className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-             <Link href="#" passHref className="mt-2">
-                <Button className="w-full" disabled={!canDistribute}>Initiate Distribution (Coming Soon)</Button>
+             <Link href="/sales-rep-dashboard/distribute" passHref className="mt-2"> {/* Updated Link */}
+                <Button className="w-full" disabled={!canDistribute}>Initiate Distribution</Button>
             </Link>
             {!canDistribute && <p className="text-xs text-destructive mt-1">No stock assigned for distribution.</p>}
             {canDistribute && <p className="text-xs text-muted-foreground mt-1">Distribute your assigned stock for orders.</p>}
@@ -64,8 +53,8 @@ export default function SalesRepDashboardPage() {
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-             <Link href="#" passHref className="mt-2">
-                <Button variant="outline" size="sm" disabled>View My Sales (Coming Soon)</Button>
+             <Link href="/invoices" passHref className="mt-2"> {/* SalesReps can view invoices, so direct link to general invoices page */}
+                <Button variant="outline" size="sm">View My Invoices</Button>
             </Link>
              <p className="text-xs text-muted-foreground mt-1">Track your sales records and generated invoices.</p>
           </CardContent>
@@ -77,7 +66,7 @@ export default function SalesRepDashboardPage() {
             <BarChartHorizontalBig className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-             <Link href="#" passHref className="mt-2">
+             <Link href="/sales-rep-dashboard/reports" passHref className="mt-2"> {/* Updated Link */}
                 <Button variant="outline" size="sm" disabled>View Reports (Coming Soon)</Button>
             </Link>
              <p className="text-xs text-muted-foreground mt-1">See reports on goods you have distributed.</p>
@@ -90,7 +79,7 @@ export default function SalesRepDashboardPage() {
             <UserCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-             <Link href="#" passHref className="mt-2">
+             <Link href="/sales-rep-dashboard/profile" passHref className="mt-2"> {/* Updated Link */}
                 <Button variant="outline" size="sm" disabled>View Profile (Coming Soon)</Button>
             </Link>
              <p className="text-xs text-muted-foreground mt-1">View and manage your profile information.</p>

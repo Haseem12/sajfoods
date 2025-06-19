@@ -11,35 +11,39 @@ import AppHeader from './AppHeader';
 import { isAuthenticated, getCurrentUserRole } from '@/lib/auth'; 
 import { Loader2 } from 'lucide-react';
 import type { UserRole } from '@/lib/users';
-import { Button } from '@/components/ui/button'; // Added Button import
+import { Button } from '@/components/ui/button';
+import BottomNavigationBar from './BottomNavigationBar'; // Import the new component
+import { useIsMobile } from '@/hooks/use-mobile'; // Import useIsMobile
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const [isSidebarOpen, setIsSidebarOpen] = React.useState(true); // Default to true
+  const [isSidebarOpen, setIsSidebarOpen] = React.useState(true);
   const [isMounted, setIsMounted] = React.useState(false);
   const [isAuthorized, setIsAuthorized] = React.useState(false); 
   const [isAuthCheckComplete, setIsAuthCheckComplete] = React.useState(false);
-  
+  const [currentUserRole, setCurrentUserRole] = React.useState<UserRole | null>(null); // State for role
+
   const router = useRouter();
   const pathname = usePathname();
+  const isMobile = useIsMobile(); // Get mobile status
 
   React.useEffect(() => {
     setIsMounted(true);
     const userRole = getCurrentUserRole();
+    setCurrentUserRole(userRole); // Set role in state
     
     const cookieValue = document.cookie
       .split('; ')
       .find(row => row.startsWith('sidebar_state='))
       ?.split('=')[1];
 
-    let initialSidebarOpenState = true; // Default for most users
+    let initialSidebarOpenState = true; 
     if (cookieValue !== undefined) {
       initialSidebarOpenState = cookieValue === 'true';
     } else if (userRole === 'SalesRep') {
-      initialSidebarOpenState = false; // SalesRep defaults to collapsed if no cookie
+      initialSidebarOpenState = false; 
     }
     setIsSidebarOpen(initialSidebarOpenState);
     
-    // Authentication and Authorization check
     const authenticated = isAuthenticated();
 
     if (!authenticated && pathname !== '/') {
@@ -93,16 +97,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const showSidebar = !(currentUserRole === 'SalesRep' && isMobile);
+  const showBottomNav = currentUserRole === 'SalesRep' && isMobile;
+
   return (
     <SidebarProvider open={isSidebarOpen} onOpenChange={handleSidebarOpenChange} defaultOpen={isSidebarOpen}>
       <div className="flex min-h-screen">
-        <AppSidebar />
-        <SidebarInset className="flex-1 flex flex-col">
+        {showSidebar && <AppSidebar />}
+        <SidebarInset className={cn("flex-1 flex flex-col", showBottomNav ? "pb-16" : "")}> {/* Add padding-bottom if bottom nav is shown */}
           <AppHeader />
           <main className="flex-1 p-6 bg-background overflow-y-auto">
             {children}
           </main>
         </SidebarInset>
+        {showBottomNav && <BottomNavigationBar />}
       </div>
     </SidebarProvider>
   );
