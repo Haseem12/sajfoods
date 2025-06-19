@@ -11,7 +11,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, PackageUp } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
@@ -52,7 +52,7 @@ const allNavItems: NavItem[] = [
   // Ledger & Admin & Marketing
   { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases', 'MarketingManager'] },
   { href: '/marketing-dashboard/register-sales-rep', label: 'Register Sales Rep', icon: UserPlus, roles: ['Admin', 'MarketingManager'] },
-  { href: '/marketing-dashboard/assign-goods', label: 'Assign Goods to Reps', icon: PackageUp, roles: ['MarketingManager', 'Admin'] },
+  { href: '/marketing-dashboard/assign-goods', label: 'Assign Goods to Reps', icon: PackagePlus, roles: ['MarketingManager', 'Admin'] }, 
   
   // SalesRep Specific (Sidebar Fallback for Desktop)
   { href: '/sales-rep-dashboard/distribute', label: 'Distribute Goods', icon: PackagePlus, roles: ['SalesRep', 'Admin'] }, 

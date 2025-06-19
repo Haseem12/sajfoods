@@ -1,10 +1,9 @@
-
 // src/app/marketing-dashboard/page.tsx
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BarChart3, CheckSquare, Users, UserPlus, PackageUp } from "lucide-react";
+import { BarChart3, CheckSquare, Users, UserPlus, PackagePlus } from "lucide-react"; // Changed PackageUp to PackagePlus
 import Link from "next/link";
 
 export default function MarketingDashboardPage() {
@@ -46,7 +45,7 @@ export default function MarketingDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Assign Goods to Reps</CardTitle>
-            <PackageUp className="h-4 w-4 text-muted-foreground" />
+            <PackagePlus className="h-4 w-4 text-muted-foreground" /> {/* Changed PackageUp to PackagePlus */}
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground mb-2">Allocate product stock to sales representatives for distribution.</p>
