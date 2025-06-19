@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import ProductStockLogForm from '@/components/products/ProductStockLogForm';
+import ProductStockLogForm from '@/components/products/AddStockLogForm'; // Corrected import path
 import type { ProductStockAdjustmentLog } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -130,3 +130,4 @@ export default function EditStockLogPage() {
     </Suspense>
   );
 }
+
