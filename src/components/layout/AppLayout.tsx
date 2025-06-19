@@ -14,6 +14,7 @@ import type { UserRole } from '@/lib/users';
 import { Button } from '@/components/ui/button';
 import BottomNavigationBar from './BottomNavigationBar'; // Import the new component
 import { useIsMobile } from '@/hooks/use-mobile'; // Import useIsMobile
+import { cn } from '@/lib/utils'; // Added import for cn
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(true);
