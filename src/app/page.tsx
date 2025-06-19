@@ -22,7 +22,15 @@ export default function LoginPage() {
   useEffect(() => {
     // If user is already authenticated, redirect them away from login page
     if (isAuthenticated()) {
-      router.replace('/dashboard'); 
+      // Perform role-based redirect if already authenticated
+      const userRole = localStorage.getItem('currentUserRole'); // Assuming role is stored
+      if (userRole === 'MarketingManager') {
+        router.replace('/marketing-dashboard');
+      } else if (userRole === 'SalesRep') {
+        router.replace('/sales-rep-dashboard');
+      } else {
+        router.replace('/dashboard');
+      }
     }
   }, [router]);
 
@@ -39,12 +47,19 @@ export default function LoginPage() {
 
     const loginResult = loginUser(userId);
 
-    if (loginResult.success) {
+    if (loginResult.success && loginResult.user) {
       toast({
         title: 'Login Successful',
-        description: `Welcome, ${loginResult.user?.name}! Role: ${loginResult.user?.role}`,
+        description: `Welcome, ${loginResult.user.name}! Role: ${loginResult.user.role}`,
       });
-      router.push('/dashboard'); 
+      // Role-specific redirection
+      if (loginResult.user.role === 'MarketingManager') {
+        router.push('/marketing-dashboard');
+      } else if (loginResult.user.role === 'SalesRep') {
+        router.push('/sales-rep-dashboard');
+      } else {
+        router.push('/dashboard'); // Default dashboard for other roles
+      }
     } else {
       setError(loginResult.message || 'Invalid User ID.');
       toast({
@@ -123,4 +138,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

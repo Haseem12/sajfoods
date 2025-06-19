@@ -11,9 +11,10 @@ import AppHeader from './AppHeader';
 import { isAuthenticated, getCurrentUserRole } from '@/lib/auth'; 
 import { Loader2 } from 'lucide-react';
 import type { UserRole } from '@/lib/users';
+import { Button } from '@/components/ui/button'; // Added Button import
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const [isSidebarOpen, setIsSidebarOpen] = React.useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = React.useState(true); // Default to true
   const [isMounted, setIsMounted] = React.useState(false);
   const [isAuthorized, setIsAuthorized] = React.useState(false); 
   const [isAuthCheckComplete, setIsAuthCheckComplete] = React.useState(false);
@@ -23,17 +24,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     setIsMounted(true);
+    const userRole = getCurrentUserRole();
+    
     const cookieValue = document.cookie
       .split('; ')
       .find(row => row.startsWith('sidebar_state='))
       ?.split('=')[1];
+
+    let initialSidebarOpenState = true; // Default for most users
     if (cookieValue !== undefined) {
-      setIsSidebarOpen(cookieValue === 'true');
+      initialSidebarOpenState = cookieValue === 'true';
+    } else if (userRole === 'SalesRep') {
+      initialSidebarOpenState = false; // SalesRep defaults to collapsed if no cookie
     }
+    setIsSidebarOpen(initialSidebarOpenState);
     
     // Authentication and Authorization check
     const authenticated = isAuthenticated();
-    const userRole = getCurrentUserRole();
 
     if (!authenticated && pathname !== '/') {
       router.replace('/');
@@ -46,11 +53,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         setIsAuthorized(true);
       } else {
         setIsAuthorized(false);
-        if (authenticated) router.replace('/dashboard'); // Redirect non-admins away from /admin
-        else router.replace('/'); // Redirect unauthenticated users away from /admin
+        if (authenticated) router.replace('/dashboard'); 
+        else router.replace('/'); 
       }
     } else {
-      setIsAuthorized(true); // Non-admin routes are accessible if authenticated
+      setIsAuthorized(true); 
     }
     setIsAuthCheckComplete(true);
 
@@ -71,15 +78,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // If on the login page (root), don't render the main app layout
   if (pathname === '/') {
     return <>{children}</>;
   }
   
-  // If user is not authorized for the current route (specifically for /admin)
   if (!isAuthorized && pathname.startsWith('/admin')) {
      return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-muted/40">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-muted/40 text-center px-4">
         <Loader2 className="h-10 w-10 animate-spin text-destructive mb-4" />
         <p className="text-lg font-semibold text-destructive">Access Denied</p>
         <p className="text-muted-foreground">You do not have permission to view this page.</p>
@@ -88,9 +93,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-
   return (
-    <SidebarProvider open={isSidebarOpen} onOpenChange={handleSidebarOpenChange} defaultOpen={true}>
+    <SidebarProvider open={isSidebarOpen} onOpenChange={handleSidebarOpenChange} defaultOpen={isSidebarOpen}>
       <div className="flex min-h-screen">
         <AppSidebar />
         <SidebarInset className="flex-1 flex flex-col">

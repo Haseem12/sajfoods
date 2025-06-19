@@ -1,3 +1,4 @@
+
 // src/components/layout/AppSidebar.tsx
 "use client";
 import Link from 'next/link';
@@ -15,7 +16,7 @@ import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
 import { getCurrentUserRole } from '@/lib/auth';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 
 interface NavItem {
   href: string;
@@ -56,6 +57,12 @@ export default function AppSidebar() {
     setCurrentUserRole(getCurrentUserRole());
   }, []);
 
+  const navItems = useMemo(() => {
+    if (!isMounted || !currentUserRole) return [];
+    if (currentUserRole === 'Admin') return allNavItems;
+    return allNavItems.filter(item => item.roles.includes(currentUserRole));
+  }, [isMounted, currentUserRole]);
+
   if (!isMounted) {
     return (
       <Sidebar collapsible="icon" side="left" className="border-r">
@@ -68,10 +75,6 @@ export default function AppSidebar() {
     );
   }
   
-  const navItems = currentUserRole 
-    ? allNavItems.filter(item => item.roles.includes(currentUserRole) || currentUserRole === 'Admin')
-    : []; 
-
   return (
     <Sidebar collapsible="icon" side="left" className="border-r">
       <SidebarHeader className="p-4">
@@ -84,7 +87,7 @@ export default function AppSidebar() {
               <Link href={item.href}>
                 <SidebarMenuButton
                   asChild
-                  isActive={pathname === item.href || (item.href !== '/dashboard' && item.href !== '/products' && pathname.startsWith(item.href))}
+                  isActive={pathname === item.href || (item.href !== '/dashboard' && item.href !== '/products' && item.href !== '/' && pathname.startsWith(item.href))}
                   tooltip={item.label}
                 >
                   <span> 
