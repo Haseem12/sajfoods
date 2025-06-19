@@ -16,13 +16,16 @@ import { parseAccountCodeDetails } from '@/lib/utils';
 
 interface LedgerAccountFormProps {
   account?: LedgerAccount; 
-  onSaveSuccess?: (accountId: string) => void;
+  onSaveSuccess?: (accountId: string, accountName: string) => void; // Modified to pass accountName
+  registrationMode?: 'salesRep'; // New prop
 }
 
-export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAccountFormProps) {
+export default function LedgerAccountForm({ account, onSaveSuccess, registrationMode }: LedgerAccountFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   
+  const initialAccountType = registrationMode === 'salesRep' ? 'Sales Rep' : (account?.accountType || ledgerAccountTypes[0]);
+
   const [formData, setFormData] = useState<Partial<LedgerAccount>>({
     name: account?.name || '',
     accountCode: account?.accountCode || '',
@@ -30,7 +33,7 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
     creditLimit: account?.creditLimit || 0,
     address: account?.address || '',
     phone: account?.phone || '',
-    accountType: account?.accountType || ledgerAccountTypes[0],
+    accountType: initialAccountType,
     bankDetails: account?.bankDetails || '',
   });
 
@@ -49,18 +52,20 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
       setFormData({
         name: account.name,
         accountCode: account.accountCode,
-        priceLevel: account.priceLevel, // Ensure priceLevel and zone are part of formData if they are to be saved or derive them pre-save
+        priceLevel: account.priceLevel, 
         zone: account.zone,
         creditPeriod: account.creditPeriod,
         creditLimit: account.creditLimit,
         address: account.address,
         phone: account.phone,
-        accountType: account.accountType,
+        accountType: registrationMode === 'salesRep' ? 'Sales Rep' : account.accountType, // Prioritize registrationMode
         bankDetails: account.bankDetails,
       });
       updateDerivedFields(account.accountCode);
+    } else if (registrationMode === 'salesRep') {
+      setFormData(prev => ({ ...prev, accountType: 'Sales Rep' }));
     }
-  }, [account, updateDerivedFields]);
+  }, [account, updateDerivedFields, registrationMode]);
 
   useEffect(() => {
     if (formData.accountCode) {
@@ -104,8 +109,8 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
     const payload: any = {
       name: formData.name,
       accountCode: formData.accountCode,
-      priceLevel: derivedPL, // Use derived price level
-      zone: derivedZ,       // Use derived zone
+      priceLevel: derivedPL,
+      zone: derivedZ,      
       creditPeriod: formData.creditPeriod || 0,
       creditLimit: formData.creditLimit || 0,
       address: formData.address || '',
@@ -139,17 +144,19 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
 
       if (result.success) {
         toast({ title: "Success", description: result.message });
-
-        const savedAccountId = result.id || account?.id || ''; // Use returned ID or existing if updating
+        const savedAccountId = result.id || account?.id || ''; 
+        const savedAccountName = payload.name || 'N/A';
 
         if (onSaveSuccess) {
-          onSaveSuccess(savedAccountId); // Pass the ID for redirection logic in parent
-        } else if (result.redirect) { // If PHP suggests a redirect path
+          onSaveSuccess(savedAccountId, savedAccountName); 
+        } else if (registrationMode === 'salesRep') {
+          // For sales rep registration, we typically don't auto-redirect
+          // The parent page handles displaying the new ID
+        } else if (result.redirect) { 
           router.push(result.redirect);
-        } else if (savedAccountId) { // Fallback to detail page if ID is known
+        } else if (savedAccountId) { 
           router.push(`/ledger-accounts/${savedAccountId}`);
-        }
-         else { // Default fallback
+        } else { 
           router.push('/ledger-accounts');
         }
       } else {
@@ -169,19 +176,26 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
     }
   };
 
+  const pageTitle = registrationMode === 'salesRep' 
+    ? (account ? 'Edit Sales Representative' : 'Register New Sales Representative')
+    : (account ? 'Edit Ledger Account' : 'Create New Ledger Account');
+
+  const pageDescription = registrationMode === 'salesRep'
+    ? (account ? 'Edit the details of this sales representative.' : 'Enter the details for the new sales representative. The generated ID will be their login ID.')
+    : (account ? 'Edit the details of this ledger account.' : 'Enter the details for the new ledger account.');
+
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>{account ? 'Edit Ledger Account' : 'Create New Ledger Account'}</CardTitle>
-          <CardDescription>
-            {account ? 'Edit the details of this ledger account.' : 'Enter the details for the new ledger account.'}
-          </CardDescription>
+          <CardTitle>{pageTitle}</CardTitle>
+          <CardDescription>{pageDescription}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-6">
           <div className="grid md:grid-cols-2 gap-6">
             <div className="grid gap-3">
-              <Label htmlFor="name">Name <span className="text-destructive">*</span></Label>
+              <Label htmlFor="name">{registrationMode === 'salesRep' ? 'Sales Rep Name' : 'Name'} <span className="text-destructive">*</span></Label>
               <Input id="name" name="name" value={formData.name} onChange={handleInputChange} required />
             </div>
             <div className="grid gap-3">
@@ -213,16 +227,17 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
           <div className="grid md:grid-cols-2 gap-6">
             <div className="grid gap-3">
               <Label htmlFor="accountType">Account Type <span className="text-destructive">*</span></Label>
-              <Select name="accountType" onValueChange={handleAccountTypeChange} value={formData.accountType} required>
+              <Select name="accountType" onValueChange={handleAccountTypeChange} value={formData.accountType} required disabled={registrationMode === 'salesRep'}>
                 <SelectTrigger id="accountType" aria-label="Select account type">
                   <SelectValue placeholder="Select account type" />
                 </SelectTrigger>
                 <SelectContent>
                   {ledgerAccountTypes.map(type => (
-                    <SelectItem key={type} value={type}>{type}</SelectItem>
+                    <SelectItem key={type} value={type} disabled={registrationMode === 'salesRep' && type !== 'Sales Rep'}>{type}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {registrationMode === 'salesRep' && <p className="text-xs text-muted-foreground">Account type is fixed to 'Sales Rep'.</p>}
             </div>
             <div className="grid gap-3">
               <Label htmlFor="phone">Phone</Label>
@@ -234,26 +249,31 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
             <Label htmlFor="address">Address</Label>
             <Textarea id="address" name="address" value={formData.address} onChange={handleInputChange} className="min-h-24" />
           </div>
+          
+          {registrationMode !== 'salesRep' && (
+            <>
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="grid gap-3">
+                  <Label htmlFor="creditPeriod">Credit Period (days)</Label>
+                  <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod || ''} onChange={handleInputChange} />
+                </div>
+                <div className="grid gap-3">
+                  <Label htmlFor="creditLimit">Credit Limit</Label>
+                  <Input id="creditLimit" name="creditLimit" type="number" value={formData.creditLimit || ''} onChange={handleInputChange} />
+                </div>
+              </div>
 
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="grid gap-3">
-              <Label htmlFor="creditPeriod">Credit Period (days)</Label>
-              <Input id="creditPeriod" name="creditPeriod" type="number" value={formData.creditPeriod || ''} onChange={handleInputChange} />
-            </div>
-            <div className="grid gap-3">
-              <Label htmlFor="creditLimit">Credit Limit</Label>
-              <Input id="creditLimit" name="creditLimit" type="number" value={formData.creditLimit || ''} onChange={handleInputChange} />
-            </div>
-          </div>
+              <div className="grid gap-3">
+                <Label htmlFor="bankDetails">Bank Details</Label>
+                <Textarea id="bankDetails" name="bankDetails" value={formData.bankDetails} onChange={handleInputChange} className="min-h-20" />
+              </div>
+            </>
+          )}
 
-          <div className="grid gap-3">
-            <Label htmlFor="bankDetails">Bank Details</Label>
-            <Textarea id="bankDetails" name="bankDetails" value={formData.bankDetails} onChange={handleInputChange} className="min-h-20" />
-          </div>
 
           <div className="pt-4">
             <Button type="submit" disabled={isLoading} className="w-full">
-              {isLoading ? 'Saving...' : account ? 'Update Account' : 'Create Account'}
+              {isLoading ? 'Saving...' : account ? 'Update Account' : (registrationMode === 'salesRep' ? 'Register Sales Rep' : 'Create Account')}
             </Button>
           </div>
         </CardContent>
@@ -261,4 +281,3 @@ export default function LedgerAccountForm({ account, onSaveSuccess }: LedgerAcco
     </form>
   );
 }
-
