@@ -45,7 +45,7 @@ export default function LoginPage() {
       return;
     }
 
-    const loginResult = loginUser(loginInput);
+    const loginResult = await loginUser(loginInput);
 
     if (loginResult.success && loginResult.user) {
       toast({

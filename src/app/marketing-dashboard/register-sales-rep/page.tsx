@@ -74,7 +74,7 @@ export default function RegisterSalesRepPageForMarketing() {
               </Button>
             </div>
             <p className="text-sm text-muted-foreground text-center">
-              Please communicate this to the new Sales Representative. They should enter their full name exactly as shown above to sign in.
+              Please communicate this to the new Sales Representative. They must enter their full name exactly as shown above to sign in.
             </p>
             <Button onClick={() => { setNewlyCreatedRepId(null); setNewlyCreatedRepName(null); }} className="w-full mt-4">
               Register Another Sales Rep
