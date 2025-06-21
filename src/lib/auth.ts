@@ -1,60 +1,47 @@
 
 // src/lib/auth.ts
-import { mockUsers, type User, type UserRole } from './users';
+import type { User, UserRole } from './users';
 
 const USER_ROLE_KEY = 'currentUserRole';
 const USER_ID_KEY = 'currentUserId';
 const USER_NAME_KEY = 'currentUserName';
 
-export async function loginUser(loginInput: string): Promise<{ success: boolean; message?: string; user?: User }> {
-  // 1. Check for Admin/Finance/etc. by ID in mockUsers (local check)
-  const standardUser = mockUsers.find(u => u.id.toLowerCase() === loginInput.toLowerCase());
-  if (standardUser) {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(USER_ROLE_KEY, standardUser.role);
-      localStorage.setItem(USER_ID_KEY, standardUser.id);
-      localStorage.setItem(USER_NAME_KEY, standardUser.name);
-    }
-    return { success: true, user: standardUser };
-  }
-
-  // 2. If not a standard user, check for Sales Rep via PHP endpoint
+export async function loginUser(username: string, password: string): Promise<{ success: boolean; message?: string; user?: User }> {
   try {
-    const response = await fetch('https://sajfoods.net/busa-api/database/login_sales_rep.php', {
+    const response = await fetch('https://sajfoods.net/sales/api/users.php', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ name: loginInput }),
+      body: JSON.stringify({ 
+        action: 'login', // Specify the action for the backend
+        username: username, 
+        password: password 
+      }),
     });
 
-    if (!response.ok) {
-        const errorText = await response.text().catch(() => 'Server returned an unreadable error.');
-        console.error("Sales Rep Login - Server Error Response:", errorText);
-        throw new Error(`Server error: ${response.status}. Please check server logs.`);
-    }
-    
     const result = await response.json();
 
-    if (result.success && result.user) {
-      const salesRepUser: User = {
+    if (response.ok && result.success && result.user) {
+      const loggedInUser: User = {
         id: result.user.id,
-        name: result.user.name,
-        role: 'SalesRep', // The endpoint confirms they are a sales rep
+        name: result.user.username, // API returns 'username'
+        role: result.user.role as UserRole,
       };
+
       if (typeof window !== 'undefined') {
-        localStorage.setItem(USER_ROLE_KEY, salesRepUser.role);
-        localStorage.setItem(USER_ID_KEY, salesRepUser.id);
-        localStorage.setItem(USER_NAME_KEY, salesRepUser.name);
+        localStorage.setItem(USER_ROLE_KEY, loggedInUser.role);
+        localStorage.setItem(USER_ID_KEY, loggedInUser.id);
+        localStorage.setItem(USER_NAME_KEY, loggedInUser.name);
       }
-      return { success: true, user: salesRepUser };
+      return { success: true, user: loggedInUser };
     } else {
-      // This will now catch both "user not found" from the API and any other API-level errors
-      return { success: false, message: result.message || 'Invalid User ID or Name.' };
+      // Handle login failure from the API
+      return { success: false, message: result.error || 'Invalid username or password.' };
     }
   } catch (error: any) {
-    console.error("Sales Rep Login - Fetch Error:", error);
-    return { success: false, message: 'Could not connect to the server to verify credentials. Please try again later.' };
+    console.error("Login API call failed:", error);
+    return { success: false, message: 'Could not connect to the authentication server. Please try again later.' };
   }
 }
 
@@ -70,7 +57,7 @@ export function isAuthenticated(): boolean {
   if (typeof window !== 'undefined') {
     return !!localStorage.getItem(USER_ROLE_KEY);
   }
-  return false; // Cannot determine on server, assume not authenticated for client-side redirects
+  return false;
 }
 
 export function getCurrentUserRole(): UserRole | null {

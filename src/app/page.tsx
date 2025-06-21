@@ -13,17 +13,16 @@ import { Loader2 } from 'lucide-react';
 import Logo from '@/components/layout/Logo';
 
 export default function LoginPage() {
-  const [loginInput, setLoginInput] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
 
   useEffect(() => {
-    // If user is already authenticated, redirect them away from login page
     if (isAuthenticated()) {
-      // Perform role-based redirect if already authenticated
-      const userRole = localStorage.getItem('currentUserRole'); // Assuming role is stored
+      const userRole = localStorage.getItem('currentUserRole');
       if (userRole === 'MarketingManager') {
         router.replace('/marketing-dashboard');
       } else if (userRole === 'SalesRep') {
@@ -39,13 +38,13 @@ export default function LoginPage() {
     setError('');
     setIsLoading(true);
 
-    if (!loginInput.trim()) {
-      setError('User ID or Name cannot be empty.');
+    if (!username.trim() || !password.trim()) {
+      setError('Username and password cannot be empty.');
       setIsLoading(false);
       return;
     }
 
-    const loginResult = await loginUser(loginInput);
+    const loginResult = await loginUser(username, password);
 
     if (loginResult.success && loginResult.user) {
       toast({
@@ -64,7 +63,7 @@ export default function LoginPage() {
       setError(loginResult.message || 'Invalid credentials.');
       toast({
         title: 'Login Failed',
-        description: loginResult.message || 'Invalid User ID or Name.',
+        description: loginResult.message || 'Invalid username or password.',
         variant: 'destructive',
       });
     }
@@ -92,34 +91,29 @@ export default function LoginPage() {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="loginInput">User ID or Name</Label>
+              <Label htmlFor="username">Username</Label>
               <Input
-                id="loginInput"
+                id="username"
                 type="text"
-                placeholder="Enter your User ID or full name"
-                value={loginInput}
-                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder="Enter your username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 required
                 disabled={isLoading}
               />
             </div>
-
-            {/* Guidance Text */}
-            <div className="pt-2 space-y-3 text-left px-1">
-              <div className="p-3 border rounded-md bg-muted/30">
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground block mb-1">Administrators, Finance, etc:</strong>
-                  Please enter your assigned User ID (e.g., ADMIN001, MKTG001, FIN001).
-                </p>
-              </div>
-              <div className="p-3 border rounded-md bg-muted/30">
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground block mb-1">Sales Representatives:</strong>
-                   Please enter your full registered name to log in (e.g., John Doe). Your name is case-insensitive.
-                </p>
-              </div>
+             <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                disabled={isLoading}
+              />
             </div>
-            {/* End Guidance Text */}
 
             {error && <p className="text-sm font-medium text-destructive text-center pt-1">{error}</p>}
             <Button type="submit" className="w-full !mt-6" disabled={isLoading}>

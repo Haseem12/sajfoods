@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 
 export default function RegisterSalesRepPage() {
-  const [repName, setRepName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [newlyCreatedRepName, setNewlyCreatedRepName] = useState<string | null>(null);
   const { toast } = useToast();
@@ -19,11 +20,12 @@ export default function RegisterSalesRepPage() {
   const handleRegisterSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsLoading(true);
+    setNewlyCreatedRepName(null);
 
-    if (!repName.trim()) {
+    if (!username.trim() || !password.trim()) {
       toast({
         title: "Validation Error",
-        description: "Sales Representative name cannot be empty.",
+        description: "Username and password cannot be empty.",
         variant: "destructive",
       });
       setIsLoading(false);
@@ -31,28 +33,28 @@ export default function RegisterSalesRepPage() {
     }
 
     try {
-      const response = await fetch('https://sajfoods.net/busa-api/database/create_sales_rep.php', {
+      const response = await fetch('https://sajfoods.net/sales/api/users.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: repName }),
+        body: JSON.stringify({ 
+            username: username, 
+            password: password, 
+            role: 'SalesRep' 
+        }),
       });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "Failed to read server error response.");
-        throw new Error(`Server error: ${response.status} - ${errorText}`);
-      }
 
       const result = await response.json();
 
-      if (result.success) {
+      if (response.ok && result.success) {
         toast({
           title: "Registration Successful",
-          description: `Sales Representative "${repName}" has been created.`,
+          description: `Sales Representative "${result.user.username}" has been created.`,
         });
-        setNewlyCreatedRepName(repName);
-        setRepName(''); // Clear the form
+        setNewlyCreatedRepName(result.user.username);
+        setUsername(''); // Clear the form
+        setPassword('');
       } else {
-        throw new Error(result.message || "An unknown error occurred on the server.");
+        throw new Error(result.error || "An unknown error occurred on the server.");
       }
 
     } catch (error: any) {
@@ -66,25 +68,10 @@ export default function RegisterSalesRepPage() {
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-      toast({
-        title: "Copied to Clipboard!",
-        description: `Name: ${text}`,
-      });
-    }).catch(err => {
-      console.error('Failed to copy: ', err);
-      toast({
-        title: "Copy Failed",
-        description: "Could not copy the name.",
-        variant: "destructive",
-      });
-    });
-  };
-
   const resetForm = () => {
     setNewlyCreatedRepName(null);
-    setRepName('');
+    setUsername('');
+    setPassword('');
   };
 
   return (
@@ -110,18 +97,30 @@ export default function RegisterSalesRepPage() {
                 Create New Sales Rep
               </CardTitle>
               <CardDescription>
-                Enter the full name of the new representative. This name will be used for login.
+                Enter a username and temporary password for the new representative.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
                 <div>
-                  <Label htmlFor="repName">Full Name</Label>
+                  <Label htmlFor="username">Username</Label>
                   <Input
-                    id="repName"
-                    value={repName}
-                    onChange={(e) => setRepName(e.target.value)}
-                    placeholder="e.g., Jane Smith"
+                    id="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g., janesmith"
+                    required
+                    disabled={isLoading}
+                  />
+                </div>
+                 <div>
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter a secure password"
                     required
                     disabled={isLoading}
                   />
@@ -149,16 +148,13 @@ export default function RegisterSalesRepPage() {
             </CardHeader>
             <CardContent className="space-y-4 text-center">
               <p className="text-lg">
-                They can now log in using their full name:
+                They can now log in using their username:
               </p>
               <div className="flex items-center justify-center gap-2 p-3 border rounded-md bg-muted">
                 <strong className="text-xl font-mono">{newlyCreatedRepName}</strong>
-                <Button variant="ghost" size="icon" onClick={() => copyToClipboard(newlyCreatedRepName)} title="Copy Name">
-                  <Copy className="h-5 w-5" />
-                </Button>
               </div>
               <p className="text-sm text-muted-foreground">
-                Please communicate this to the new Sales Representative. They must enter their full name exactly as shown above to sign in.
+                Please communicate the username and password to the new Sales Representative.
               </p>
               <Button onClick={resetForm} className="w-full mt-4">
                 Register Another Sales Rep
