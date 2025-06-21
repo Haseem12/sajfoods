@@ -13,7 +13,7 @@ import { Loader2 } from 'lucide-react';
 import Logo from '@/components/layout/Logo';
 
 export default function LoginPage() {
-  const [userId, setUserId] = useState('');
+  const [loginInput, setLoginInput] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
@@ -39,13 +39,13 @@ export default function LoginPage() {
     setError('');
     setIsLoading(true);
 
-    if (!userId.trim()) {
-      setError('User ID cannot be empty.');
+    if (!loginInput.trim()) {
+      setError('User ID or Name cannot be empty.');
       setIsLoading(false);
       return;
     }
 
-    const loginResult = loginUser(userId);
+    const loginResult = loginUser(loginInput);
 
     if (loginResult.success && loginResult.user) {
       toast({
@@ -61,10 +61,10 @@ export default function LoginPage() {
         router.push('/dashboard'); // Default dashboard for other roles
       }
     } else {
-      setError(loginResult.message || 'Invalid User ID.');
+      setError(loginResult.message || 'Invalid credentials.');
       toast({
         title: 'Login Failed',
-        description: loginResult.message || 'Invalid User ID.',
+        description: loginResult.message || 'Invalid User ID or Name.',
         variant: 'destructive',
       });
     }
@@ -81,48 +81,48 @@ export default function LoginPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-muted/40 px-4">
-      <Card className="w-full max-w-md shadow-xl"> {/* Increased max-w for more space */}
+      <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center mb-4">
             <Logo />
           </div>
           <CardTitle className="text-2xl">Welcome</CardTitle>
-          <CardDescription>Enter your User ID to access the SAJ Foods Dashboard.</CardDescription>
+          <CardDescription>Enter your credentials to access the SAJ Foods Dashboard.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="userId">User ID</Label>
+              <Label htmlFor="loginInput">User ID or Name</Label>
               <Input
-                id="userId"
+                id="loginInput"
                 type="text"
-                placeholder="Enter your User ID"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
+                placeholder="Enter your User ID or full name"
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
                 required
                 disabled={isLoading}
               />
             </div>
 
             {/* Guidance Text */}
-            <div className="pt-2 space-y-3 text-left px-1"> {/* Added text-left and padding */}
+            <div className="pt-2 space-y-3 text-left px-1">
               <div className="p-3 border rounded-md bg-muted/30">
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  <strong className="text-foreground block mb-1">Administrators, Finance, Store, Purchases, Marketing Managers:</strong>
-                  Please enter your assigned alphanumeric User ID (e.g., ADMIN001, MKTG001, FIN001).
+                  <strong className="text-foreground block mb-1">Administrators, Finance, etc:</strong>
+                  Please enter your assigned User ID (e.g., ADMIN001, MKTG001, FIN001).
                 </p>
               </div>
               <div className="p-3 border rounded-md bg-muted/30">
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   <strong className="text-foreground block mb-1">Sales Representatives:</strong>
-                  Please enter your Sales Rep ID (this is typically your Ledger Account ID, e.g., REP001 or a system-generated ID like ledger_...).
+                   Please enter your full registered name to log in (e.g., John Doe). Your name is case-insensitive.
                 </p>
               </div>
             </div>
             {/* End Guidance Text */}
 
             {error && <p className="text-sm font-medium text-destructive text-center pt-1">{error}</p>}
-            <Button type="submit" className="w-full !mt-6" disabled={isLoading}> {/* Added !mt-6 for spacing */}
+            <Button type="submit" className="w-full !mt-6" disabled={isLoading}>
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

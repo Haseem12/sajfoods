@@ -24,13 +24,13 @@ export default function RegisterSalesRepPageForMarketing() {
     navigator.clipboard.writeText(text).then(() => {
       toast({
         title: "Copied to Clipboard!",
-        description: `User ID: ${text}`,
+        description: `Name: ${text}`,
       });
     }).catch(err => {
       console.error('Failed to copy: ', err);
       toast({
         title: "Copy Failed",
-        description: "Could not copy User ID.",
+        description: "Could not copy the name.",
         variant: "destructive",
       });
     });
@@ -65,21 +65,16 @@ export default function RegisterSalesRepPageForMarketing() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-lg text-center">
-              Their User ID for login is:
+              They can now log in using their full name:
             </p>
             <div className="flex items-center justify-center gap-2 p-3 border rounded-md bg-muted text-center">
-              <strong className="text-xl font-mono">{newlyCreatedRepId}</strong>
-              <Button variant="ghost" size="icon" onClick={() => copyToClipboard(newlyCreatedRepId!)} title="Copy User ID">
+              <strong className="text-xl font-mono">{newlyCreatedRepName}</strong>
+              <Button variant="ghost" size="icon" onClick={() => copyToClipboard(newlyCreatedRepName!)} title="Copy Name">
                 <Copy className="h-5 w-5" />
               </Button>
             </div>
             <p className="text-sm text-muted-foreground text-center">
-              Please communicate this User ID to the new Sales Representative.
-            </p>
-            <p className="text-xs text-destructive text-center mt-2 p-2 border border-destructive/50 rounded-md">
-              <strong>Important:</strong> For this user to log in with the current system, their details 
-              (ID: "{newlyCreatedRepId}", Name: "{newlyCreatedRepName}", Role: 'SalesRep') 
-              must be manually added to the `mockUsers` array in the `src/lib/users.ts` file by a developer.
+              Please communicate this to the new Sales Representative. They should enter their full name exactly as shown above to sign in.
             </p>
             <Button onClick={() => { setNewlyCreatedRepId(null); setNewlyCreatedRepName(null); }} className="w-full mt-4">
               Register Another Sales Rep
@@ -90,4 +85,3 @@ export default function RegisterSalesRepPageForMarketing() {
     </div>
   );
 }
-

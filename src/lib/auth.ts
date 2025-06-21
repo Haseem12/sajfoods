@@ -1,21 +1,44 @@
 // src/lib/auth.ts
 import { mockUsers, type User, type UserRole } from './users';
+import { mockLedgerAccounts } from '@/lib/mockData';
 
 const USER_ROLE_KEY = 'currentUserRole';
 const USER_ID_KEY = 'currentUserId';
 const USER_NAME_KEY = 'currentUserName';
 
-export function loginUser(userIdInput: string): { success: boolean; message?: string; user?: User } {
-  const user = mockUsers.find(u => u.id.toLowerCase() === userIdInput.toLowerCase());
-  if (user) {
+export function loginUser(loginInput: string): { success: boolean; message?: string; user?: User } {
+  // 1. Check for Admin/Finance/etc. by ID in mockUsers
+  const standardUser = mockUsers.find(u => u.id.toLowerCase() === loginInput.toLowerCase());
+  if (standardUser) {
     if (typeof window !== 'undefined') {
-      localStorage.setItem(USER_ROLE_KEY, user.role);
-      localStorage.setItem(USER_ID_KEY, user.id);
-      localStorage.setItem(USER_NAME_KEY, user.name);
+      localStorage.setItem(USER_ROLE_KEY, standardUser.role);
+      localStorage.setItem(USER_ID_KEY, standardUser.id);
+      localStorage.setItem(USER_NAME_KEY, standardUser.name);
     }
-    return { success: true, user };
+    return { success: true, user: standardUser };
   }
-  return { success: false, message: 'Invalid User ID.' };
+
+  // 2. Check for Sales Rep by Name in mockLedgerAccounts
+  const salesRepAccount = mockLedgerAccounts.find(
+    acc => acc.accountType === 'Sales Rep' && acc.name.toLowerCase() === loginInput.toLowerCase()
+  );
+
+  if (salesRepAccount) {
+    const salesRepUser: User = {
+      id: salesRepAccount.id,
+      name: salesRepAccount.name,
+      role: 'SalesRep',
+    };
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(USER_ROLE_KEY, salesRepUser.role);
+      localStorage.setItem(USER_ID_KEY, salesRepUser.id);
+      localStorage.setItem(USER_NAME_KEY, salesRepUser.name);
+    }
+    return { success: true, user: salesRepUser };
+  }
+  
+  // 3. If no user found
+  return { success: false, message: 'Invalid User ID or Name.' };
 }
 
 export function logoutUser(): void {
