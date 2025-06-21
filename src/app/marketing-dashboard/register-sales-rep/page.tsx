@@ -36,7 +36,7 @@ export default function RegisterSalesRepPage() {
       const response = await fetch('https://sajfoods.net/sales/api/users.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
             username: username, 
             password: password, 
             role: 'SalesRep' 

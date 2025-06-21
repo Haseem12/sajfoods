@@ -67,7 +67,6 @@ switch ($method) {
 
 // Handle GET requests - Fetch users
 function handleGet($pdo) {
-    // This function remains the same as provided
     try {
         if (isset($_GET['id'])) {
             $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?");
@@ -179,7 +178,6 @@ function handleCreateUser($pdo, $input) {
 
 // Handle PUT requests - Update existing user
 function handlePut($pdo, $input) {
-    // This function remains the same as provided
     try {
         if (!isset($input['id'])) { http_response_code(400); echo json_encode(['error' => 'User ID is required']); return; }
         $userId = (int)$input['id'];
@@ -199,7 +197,9 @@ function handlePut($pdo, $input) {
             $updates[] = "password = ?"; $params[] = password_hash($input['password'], PASSWORD_DEFAULT);
         }
         if (isset($input['role'])) {
-            $validRoles = ['Administrator', 'MarketingManager', 'SalesRep']; if (!in_array($input['role'], $validRoles)) { http_response_code(400); echo json_encode(['error' => 'Invalid role']); return; }
+            // Unified role list for consistency
+            $validRoles = ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep']; 
+            if (!in_array($input['role'], $validRoles)) { http_response_code(400); echo json_encode(['error' => 'Invalid role']); return; }
             $updates[] = "role = ?"; $params[] = $input['role'];
         }
         if (empty($updates)) { http_response_code(400); echo json_encode(['error' => 'No valid fields to update']); return; }
@@ -214,16 +214,16 @@ function handlePut($pdo, $input) {
 
 // Handle DELETE requests - Delete user
 function handleDelete($pdo, $input) {
-    // This function remains the same as provided
     try {
         if (!isset($input['id'])) { http_response_code(400); echo json_encode(['error' => 'User ID is required']); return; }
         $userId = (int)$input['id'];
         $stmt = $pdo->prepare("SELECT username, role FROM users WHERE id = ?");
         $stmt->execute([$userId]); $user = $stmt->fetch();
         if (!$user) { http_response_code(404); echo json_encode(['error' => 'User not found']); return; }
-        if ($user['role'] === 'Administrator') {
-            $stmt = $pdo->query("SELECT COUNT(*) as admin_count FROM users WHERE role = 'Administrator'");
-            if ($stmt->fetch()['admin_count'] <= 1) { http_response_code(400); echo json_encode(['error' => 'Cannot delete the last administrator']); return; }
+        // Use 'Admin' for consistency
+        if ($user['role'] === 'Admin') {
+            $stmt = $pdo->query("SELECT COUNT(*) as admin_count FROM users WHERE role = 'Admin'");
+            if ($stmt->fetch()['admin_count'] <= 1) { http_response_code(400); echo json_encode(['error' => 'Cannot delete the last admin']); return; }
         }
         $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?"); $stmt->execute([$userId]);
         echo json_encode(['message' => 'User deleted successfully', 'deleted_user' => ['id' => $userId, 'username' => $user['username'], 'role' => $user['role']]]);
