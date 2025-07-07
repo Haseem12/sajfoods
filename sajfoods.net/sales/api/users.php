@@ -46,11 +46,21 @@ switch ($method) {
         handleGet($pdo);
         break;
     case 'POST':
-        // Check for 'action' to differentiate between creating a user and logging in
-        if (isset($input['action']) && $input['action'] === 'login') {
+        // Explicitly check for an action in the POST request body
+        if (!isset($input['action'])) {
+            http_response_code(400);
+            echo json_encode(['error' => 'No action specified for POST request.']);
+            exit();
+        }
+        
+        if ($input['action'] === 'login') {
             handleLogin($pdo, $input);
-        } else {
+        } elseif ($input['action'] === 'create') {
             handleCreateUser($pdo, $input);
+        } else {
+            http_response_code(400);
+            echo json_encode(['error' => 'Invalid action specified.']);
+            exit();
         }
         break;
     case 'PUT':
@@ -72,7 +82,12 @@ function handleGet($pdo) {
             $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?");
             $stmt->execute([$_GET['id']]);
             $user = $stmt->fetch();
-            if ($user) echo json_encode($user); else { http_response_code(404); echo json_encode(['error' => 'User not found']); }
+            if ($user) {
+                echo json_encode($user);
+            } else {
+                http_response_code(404);
+                echo json_encode(['error' => 'User not found']);
+            }
         } else {
             $stmt = $pdo->query("SELECT id, username, role, created_at, updated_at FROM users ORDER BY created_at DESC");
             $users = $stmt->fetchAll();
@@ -230,3 +245,4 @@ function handleDelete($pdo, $input) {
     } catch (PDOException $e) { logError("DELETE request failed: " . $e->getMessage()); http_response_code(500); echo json_encode(['error' => 'Failed to delete user', 'details' => $e->getMessage()]); }
 }
 ?>
+    

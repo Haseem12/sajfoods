@@ -37,6 +37,7 @@ export default function RegisterSalesRepPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+            action: 'create', // Explicitly set the action
             username: username, 
             password: password, 
             role: 'SalesRep' 
@@ -166,3 +167,5 @@ export default function RegisterSalesRepPage() {
     </div>
   );
 }
+
+    
