@@ -33,7 +33,7 @@ const allNavItems: NavItem[] = [
   { href: '/sales-rep-dashboard', label: 'Sales Rep Home', icon: LayoutGrid, roles: ['SalesRep', 'Admin'] }, 
   
   // Core Modules (Common)
-  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep'] },
+  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production'] },
   { href: '/products', label: 'Products Catalog', icon: Package, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases', 'Store', 'MarketingManager', 'SalesRep', 'Production'] }, 
   { href: '/invoices', label: 'My Invoices', icon: FileText, roles: ['SalesCoordinator', 'Admin', 'MarketingManager', 'SalesRep'] }, 
   { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production'] },
