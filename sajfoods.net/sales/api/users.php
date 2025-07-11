@@ -245,4 +245,3 @@ function handleDelete($pdo, $input) {
     } catch (PDOException $e) { logError("DELETE request failed: " . $e->getMessage()); http_response_code(500); echo json_encode(['error' => 'Failed to delete user', 'details' => $e->getMessage()]); }
 }
 ?>
-    
