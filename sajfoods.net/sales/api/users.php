@@ -79,7 +79,7 @@ switch ($method) {
 function handleGet($pdo) {
     try {
         if (isset($_GET['id'])) {
-            $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?");
+            $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM auth WHERE id = ?");
             $stmt->execute([$_GET['id']]);
             $user = $stmt->fetch();
             if ($user) {
@@ -89,7 +89,7 @@ function handleGet($pdo) {
                 echo json_encode(['error' => 'User not found']);
             }
         } else {
-            $stmt = $pdo->query("SELECT id, username, role, created_at, updated_at FROM users ORDER BY created_at DESC");
+            $stmt = $pdo->query("SELECT id, username, role, created_at, updated_at FROM auth ORDER BY created_at DESC");
             $users = $stmt->fetchAll();
             echo json_encode($users);
         }
@@ -112,7 +112,7 @@ function handleLogin($pdo, $input) {
         $username = trim($input['username']);
         $password = $input['password'];
 
-        $stmt = $pdo->prepare("SELECT id, username, role, password FROM users WHERE username = ?");
+        $stmt = $pdo->prepare("SELECT id, username, role, password FROM auth WHERE username = ?");
         $stmt->execute([$username]);
         $user = $stmt->fetch();
 
@@ -163,7 +163,7 @@ function handleCreateUser($pdo, $input) {
             return;
         }
 
-        $stmt = $pdo->prepare("SELECT id FROM users WHERE username = ?");
+        $stmt = $pdo->prepare("SELECT id FROM auth WHERE username = ?");
         $stmt->execute([$username]);
         if ($stmt->fetch()) {
             http_response_code(409);
@@ -173,11 +173,11 @@ function handleCreateUser($pdo, $input) {
 
         $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-        $stmt = $pdo->prepare("INSERT INTO users (username, password, role, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())");
+        $stmt = $pdo->prepare("INSERT INTO auth (username, password, role, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())");
         $stmt->execute([$username, $hashedPassword, $role]);
         $userId = $pdo->lastInsertId();
         
-        $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM auth WHERE id = ?");
         $stmt->execute([$userId]);
         $user = $stmt->fetch();
         
@@ -198,12 +198,12 @@ function handlePut($pdo, $input) {
         $userId = (int)$input['id'];
         $updates = [];
         $params = [];
-        $stmt = $pdo->prepare("SELECT id FROM users WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id FROM auth WHERE id = ?");
         $stmt->execute([$userId]);
         if (!$stmt->fetch()) { http_response_code(404); echo json_encode(['error' => 'User not found']); return; }
         if (isset($input['username']) && !empty(trim($input['username']))) {
             $newUsername = trim($input['username']);
-            $stmt = $pdo->prepare("SELECT id FROM users WHERE username = ? AND id != ?");
+            $stmt = $pdo->prepare("SELECT id FROM auth WHERE username = ? AND id != ?");
             $stmt->execute([$newUsername, $userId]);
             if ($stmt->fetch()) { http_response_code(409); echo json_encode(['error' => 'Username already exists']); return; }
             $updates[] = "username = ?"; $params[] = $newUsername;
@@ -219,9 +219,9 @@ function handlePut($pdo, $input) {
         }
         if (empty($updates)) { http_response_code(400); echo json_encode(['error' => 'No valid fields to update']); return; }
         $updates[] = "updated_at = NOW()"; $params[] = $userId;
-        $sql = "UPDATE users SET " . implode(', ', $updates) . " WHERE id = ?";
+        $sql = "UPDATE auth SET " . implode(', ', $updates) . " WHERE id = ?";
         $stmt = $pdo->prepare($sql); $stmt->execute($params);
-        $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM auth WHERE id = ?");
         $stmt->execute([$userId]); $user = $stmt->fetch();
         echo json_encode(['message' => 'User updated successfully', 'user' => $user]);
     } catch (PDOException $e) { logError("PUT request failed: " . $e->getMessage()); http_response_code(500); echo json_encode(['error' => 'Failed to update user', 'details' => $e->getMessage()]); }
@@ -232,16 +232,17 @@ function handleDelete($pdo, $input) {
     try {
         if (!isset($input['id'])) { http_response_code(400); echo json_encode(['error' => 'User ID is required']); return; }
         $userId = (int)$input['id'];
-        $stmt = $pdo->prepare("SELECT username, role FROM users WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT username, role FROM auth WHERE id = ?");
         $stmt->execute([$userId]); $user = $stmt->fetch();
         if (!$user) { http_response_code(404); echo json_encode(['error' => 'User not found']); return; }
         // Use 'Admin' for consistency
         if ($user['role'] === 'Admin') {
-            $stmt = $pdo->query("SELECT COUNT(*) as admin_count FROM users WHERE role = 'Admin'");
+            $stmt = $pdo->query("SELECT COUNT(*) as admin_count FROM auth WHERE role = 'Admin'");
             if ($stmt->fetch()['admin_count'] <= 1) { http_response_code(400); echo json_encode(['error' => 'Cannot delete the last admin']); return; }
         }
-        $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?"); $stmt->execute([$userId]);
+        $stmt = $pdo->prepare("DELETE FROM auth WHERE id = ?"); $stmt->execute([$userId]);
         echo json_encode(['message' => 'User deleted successfully', 'deleted_user' => ['id' => $userId, 'username' => $user['username'], 'role' => $user['role']]]);
     } catch (PDOException $e) { logError("DELETE request failed: " . $e->getMessage()); http_response_code(500); echo json_encode(['error' => 'Failed to delete user', 'details' => $e->getMessage()]); }
 }
 ?>
+    
