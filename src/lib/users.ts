@@ -1,7 +1,7 @@
 
 // src/lib/users.ts
 
-export type UserRole = 'Finance' | 'SalesCoordinator' | 'Purchases' | 'Store' | 'Admin' | 'MarketingManager' | 'SalesRep';
+export type UserRole = 'Finance' | 'SalesCoordinator' | 'Purchases' | 'Store' | 'Admin' | 'MarketingManager' | 'SalesRep' | 'Production';
 
 export interface User {
   id: string;

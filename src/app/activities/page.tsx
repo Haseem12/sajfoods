@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { Badge } from '@/components/ui/badge';
-import { Search, Filter, Eye, DollarSign, ShoppingCart, FileText, ReceiptText, NotebookPen, ClipboardList, Warehouse, Layers, Activity as ActivityIcon, RefreshCw, AlertCircle, PackagePlus } from 'lucide-react';
+import { Search, Filter, Eye, DollarSign, ShoppingCart, FileText, ReceiptText, NotebookPen, ClipboardList, Warehouse, Layers, Activity as ActivityIcon, RefreshCw, AlertCircle, PackagePlus, Factory } from 'lucide-react';
 import type { Sale, Invoice, Receipt, CreditNote, PurchaseOrder, RawMaterialUsageLog, ProductStockAdjustmentLog, ActivityType } from '@/types';
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -30,7 +30,7 @@ interface UnifiedActivity {
   itemDetails?: string; // For material usage, stock additions
 }
 
-const activityTypeOptions: ActivityType[] = ['Sale', 'Invoice', 'Receipt', 'Credit Note', 'Purchase Order', 'Material Usage', 'Stock Addition'];
+const activityTypeOptions: ActivityType[] = ['Sale', 'Invoice', 'Receipt', 'Credit Note', 'Purchase Order', 'Material Usage', 'Stock Addition', 'Production Batch'];
 
 export default function OverallActivitiesPage() {
   const [allActivities, setAllActivities] = useState<UnifiedActivity[]>([]);
@@ -61,7 +61,7 @@ export default function OverallActivitiesPage() {
           'get_credit_notes.php',
           'get_purchase_orders.php',
           'get_raw_material_usage_logs.php',
-          'get_product_stock_logs.php' // New endpoint for product stock additions
+          'get_product_stock_logs.php' // This should include PRODUCTION_YIELD types
         ];
 
         const responses = await Promise.all(
@@ -89,7 +89,7 @@ export default function OverallActivitiesPage() {
           creditNotesData,
           purchaseOrdersData,
           materialUsageData,
-          productStockLogData // New data for product stock additions
+          productStockLogData
         ] = await Promise.all(dataPromises);
 
         const fetchedSales: Sale[] = (salesData.success && Array.isArray(salesData.data)) ? salesData.data : (Array.isArray(salesData) ? salesData : []);
@@ -178,13 +178,13 @@ export default function OverallActivitiesPage() {
         }));
         
         const stockAdditionActivities: UnifiedActivity[] = fetchedProductStockLogs
-          .filter(log => log.quantityAdjusted > 0 && (log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' || log.adjustmentType === 'INITIAL_STOCK'))
+          .filter(log => log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' || log.adjustmentType === 'INITIAL_STOCK')
           .map(log => ({
             id: `stock-log-${log.id}`,
             date: parseDateString(log.adjustmentDate as string) || new Date(),
             type: 'Stock Addition',
             documentNumber: log.logNumber,
-            description: `Added ${log.quantityAdjusted} of ${log.productName} (${log.adjustmentType.replace('_', ' ')})`,
+            description: `Added ${log.quantityAdjusted} of ${log.productName} (${log.adjustmentType.replace(/_/g, ' ')})`,
             amount: 0, // No direct financial amount for this summary, focus on operation
             balanceEffect: 'neutral', // Operationally, not a direct financial inflow/outflow for this view
             status: log.adjustmentType,
@@ -193,6 +193,23 @@ export default function OverallActivitiesPage() {
             itemDetails: `${log.quantityAdjusted} units of ${log.productName}`
           }));
 
+        const productionBatchActivities: UnifiedActivity[] = fetchedProductStockLogs
+          .filter(log => log.adjustmentType === 'PRODUCTION_YIELD')
+          .map(log => ({
+            id: `prod-batch-${log.id}`,
+            date: parseDateString(log.adjustmentDate as string) || new Date(),
+            type: 'Production Batch',
+            documentNumber: log.logNumber,
+            description: `Produced ${log.quantityAdjusted} of ${log.productName}`,
+            amount: 0,
+            balanceEffect: 'neutral',
+            status: 'Completed',
+            link: `/production`, // Link to production dashboard or specific batch page if available
+            customerOrSupplierName: 'Production',
+            itemDetails: `Yielded ${log.quantityAdjusted} units of ${log.productName}`
+          }));
+
+
         const combined = [
           ...salesActivities,
           ...invoiceActivities,
@@ -200,7 +217,8 @@ export default function OverallActivitiesPage() {
           ...creditNoteActivities,
           ...purchaseOrderActivities,
           ...usageActivities,
-          ...stockAdditionActivities, // Added stock additions
+          ...stockAdditionActivities,
+          ...productionBatchActivities, // Added production batches
         ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
         setAllActivities(combined);
@@ -262,7 +280,8 @@ export default function OverallActivitiesPage() {
       case 'Credit Note': return 'destructive';
       case 'Purchase Order': return 'outline';
       case 'Material Usage': return 'outline';
-      case 'Stock Addition': return 'secondary'; // Example: green-ish or blue-ish
+      case 'Stock Addition': return 'secondary';
+      case 'Production Batch': return 'default';
       default: return 'outline';
     }
   };
@@ -308,7 +327,7 @@ export default function OverallActivitiesPage() {
       <Card>
         <CardHeader>
           <CardTitle>Summary (Based on Filters)</CardTitle>
-          <CardDescription>Key financial metrics from the filtered activities. Stock additions are not included in these financial totals.</CardDescription>
+          <CardDescription>Key financial metrics from the filtered activities. Stock and production activities are not included in these financial totals.</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <SummaryCard icon={ShoppingCart} title="Total Sales Value" value={formatCurrency(summaryStats.salesTotal)} />
@@ -386,14 +405,14 @@ export default function OverallActivitiesPage() {
                     <TableCell className="max-w-[150px] truncate" title={activity.customerOrSupplierName}>{activity.customerOrSupplierName || '-'}</TableCell>
                     <TableCell className={cn(
                       "text-right font-semibold",
-                      activity.type !== 'Material Usage' && activity.type !== 'Stock Addition' && activity.balanceEffect === 'increase' && activity.type !== 'Credit Note' && 'text-green-600',
-                      activity.type !== 'Material Usage' && activity.type !== 'Stock Addition' && activity.balanceEffect === 'decrease' && 'text-destructive',
+                      activity.balanceEffect === 'increase' && activity.type !== 'Credit Note' && 'text-green-600',
+                      activity.balanceEffect === 'decrease' && 'text-destructive',
                       activity.type === 'Credit Note' && 'text-destructive' 
                     )}>
-                      {activity.type === 'Material Usage' || activity.type === 'Stock Addition' ? 'N/A' : (activity.amount > 0 ? (activity.type === 'Credit Note' || activity.type === 'Purchase Order' ? `-${formatCurrency(activity.amount)}` : formatCurrency(activity.amount)) : formatCurrency(0))}
+                      {activity.balanceEffect === 'neutral' ? 'N/A' : (activity.amount > 0 ? (activity.type === 'Credit Note' || activity.type === 'Purchase Order' ? `-${formatCurrency(activity.amount)}` : formatCurrency(activity.amount)) : formatCurrency(0))}
                     </TableCell>
                     <TableCell>
-                      {activity.status ? <Badge variant={activity.status === 'Paid' || activity.status === 'Completed' || activity.status === 'Received' || activity.status.startsWith('ADDITION') || activity.status.startsWith('MANUAL_CORRECTION') ? 'default' : activity.status === 'Cancelled' || activity.status === 'Overdue' ? 'destructive' : 'secondary' }>{activity.status.replace('_', ' ')}</Badge> : '-'}
+                      {activity.status ? <Badge variant={activity.status === 'Paid' || activity.status === 'Completed' || activity.status === 'Received' || activity.status.startsWith('ADDITION') || activity.status.startsWith('MANUAL_CORRECTION') ? 'default' : activity.status === 'Cancelled' || activity.status === 'Overdue' ? 'destructive' : 'secondary' }>{activity.status.replace(/_/g, ' ')}</Badge> : '-'}
                     </TableCell>
                     <TableCell>
                       <Link href={activity.link} passHref>
@@ -437,6 +456,3 @@ const SummaryCard: React.FC<SummaryCardProps> = ({ icon: Icon, title, value, col
     </CardContent>
   </Card>
 );
-
-
-    
