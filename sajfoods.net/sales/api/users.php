@@ -1,11 +1,11 @@
 <?php
-// Complete PHP API for SAJ Foods User Management
+// Complete PHP API for SAJ Foods User Management (v4 - Focused Fix)
 // Place this file at: sajfoods.net/sales/api/users.php
 
-header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Content-Type: application/json');
 
 // Handle preflight OPTIONS request
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -13,105 +13,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-// Database configuration - Update these with your actual database credentials
+// --- Database Configuration ---
 $servername = "localhost";
 $username = "sajfood1_sageer";
 $password = "Sajfoods1234@";
 $dbname = "sajfood1_sajsystem";
 
-
-// Error logging function
-function logError($message) {
-    error_log(date('Y-m-d H:i:s') . " - SAJ Foods API Error: " . $message . "\n", 3, "api_errors.log");
+// --- Error Logging ---
+function log_error($message) {
+    error_log(date('[Y-m-d H:i:s] ') . $message . "\n", 3, "api_errors.log");
 }
 
-// Database connection with error handling
+// --- Database Connection ---
 try {
-   $pdo = new PDO("mysql:host=$servername;dbname=$dbname;charset=utf8mb4", $username, $password);
+    $pdo = new PDO("mysql:host=$servername;dbname=$dbname;charset=utf8mb4", $username, $password);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
-    logError("Database connection failed: " . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(['error' => 'Database connection failed', 'details' => $e->getMessage()]);
+    log_error("Database Connection Failed: " . $e->getMessage());
+    http_response_code(503); // Service Unavailable
+    echo json_encode(['success' => false, 'error' => 'Database connection failed. Please try again later.']);
     exit();
 }
 
-$method = $_SERVER['REQUEST_METHOD'];
 $input = json_decode(file_get_contents('php://input'), true);
 
-// Route requests based on HTTP method
-switch ($method) {
-    case 'GET':
-        handleGet($pdo);
-        break;
-    case 'POST':
-        // Explicitly check for an action in the POST request body
-        if (!isset($input['action'])) {
+// --- Request Routing ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($input['action'])) {
+    switch ($input['action']) {
+        case 'login':
+            handle_login($pdo, $input);
+            break;
+        case 'create':
+            handle_create_user($pdo, $input);
+            break;
+        default:
             http_response_code(400);
-            echo json_encode(['error' => 'No action specified for POST request.']);
-            exit();
-        }
-        
-        if ($input['action'] === 'login') {
-            handleLogin($pdo, $input);
-        } elseif ($input['action'] === 'create') {
-            handleCreateUser($pdo, $input);
-        } else {
-            http_response_code(400);
-            echo json_encode(['error' => 'Invalid action specified.']);
-            exit();
-        }
-        break;
-    case 'PUT':
-        handlePut($pdo, $input);
-        break;
-    case 'DELETE':
-        handleDelete($pdo, $input);
-        break;
-    default:
-        http_response_code(405);
-        echo json_encode(['error' => 'Method not allowed']);
-        break;
-}
-
-// Handle GET requests - Fetch users
-function handleGet($pdo) {
-    try {
-        if (isset($_GET['id'])) {
-            $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM auth WHERE id = ?");
-            $stmt->execute([$_GET['id']]);
-            $user = $stmt->fetch();
-            if ($user) {
-                echo json_encode($user);
-            } else {
-                http_response_code(404);
-                echo json_encode(['error' => 'User not found']);
-            }
-        } else {
-            $stmt = $pdo->query("SELECT id, username, role, created_at, updated_at FROM auth ORDER BY created_at DESC");
-            $users = $stmt->fetchAll();
-            echo json_encode($users);
-        }
-    } catch (PDOException $e) {
-        logError("GET request failed: " . $e->getMessage());
-        http_response_code(500);
-        echo json_encode(['error' => 'Database error occurred', 'details' => $e->getMessage()]);
+            echo json_encode(['success' => false, 'error' => 'Invalid action specified.']);
+            break;
     }
+} else {
+    // Fallback for other methods or missing action
+    http_response_code(405);
+    echo json_encode(['success' => false, 'error' => 'Method not allowed or action not specified.']);
 }
 
-// Handle Login requests
-function handleLogin($pdo, $input) {
+// --- Login Handler ---
+function handle_login($pdo, $input) {
+    if (!isset($input['username']) || !isset($input['password'])) {
+        http_response_code(400); // Bad Request
+        echo json_encode(['success' => false, 'error' => 'Username and password are required.']);
+        return;
+    }
+
+    $username = trim($input['username']);
+    $password = $input['password'];
+
     try {
-        if (!isset($input['username']) || !isset($input['password'])) {
-            http_response_code(400);
-            echo json_encode(['error' => 'Username and password are required']);
-            return;
-        }
-
-        $username = trim($input['username']);
-        $password = $input['password'];
-
         $stmt = $pdo->prepare("SELECT id, username, role, password FROM auth WHERE username = ?");
         $stmt->execute([$username]);
         $user = $stmt->fetch();
@@ -126,122 +84,63 @@ function handleLogin($pdo, $input) {
             ]);
         } else {
             // Invalid credentials
-            http_response_code(401);
-            echo json_encode(['success' => false, 'error' => 'Invalid username or password']);
+            http_response_code(401); // Unauthorized
+            log_error("Failed login attempt for username: " . $username);
+            echo json_encode(['success' => false, 'error' => 'Invalid username or password.']);
         }
     } catch (PDOException $e) {
-        logError("Login failed: " . $e->getMessage());
+        log_error("Login DB Error: " . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['success' => false, 'error' => 'Database error during login']);
+        echo json_encode(['success' => false, 'error' => 'Database error during login.']);
     }
 }
 
+// --- User Creation Handler ---
+function handle_create_user($pdo, $input) {
+    if (!isset($input['username']) || !isset($input['password']) || !isset($input['role'])) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Missing required fields: username, password, role']);
+        return;
+    }
 
-// Handle POST requests - Create new user
-function handleCreateUser($pdo, $input) {
+    $username = trim($input['username']);
+    $password = $input['password'];
+    $role = $input['role'];
+    $validRoles = ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production'];
+
+    if (empty($username) || empty($password) || !in_array($role, $validRoles)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Invalid data provided. Check username, password, and role.']);
+        return;
+    }
+
     try {
-        if (!isset($input['username']) || !isset($input['password']) || !isset($input['role'])) {
-            http_response_code(400);
-            echo json_encode(['error' => 'Missing required fields: username, password, role']);
-            return;
-        }
-
-        $username = trim($input['username']);
-        $password = $input['password'];
-        $role = $input['role'];
-
-        if (empty($username) || empty($password)) {
-            http_response_code(400);
-            echo json_encode(['error' => 'Username and password cannot be empty']);
-            return;
-        }
-
-        $validRoles = ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep'];
-        if (!in_array($role, $validRoles)) {
-            http_response_code(400);
-            echo json_encode(['error' => 'Invalid role.']);
-            return;
-        }
-
+        // Check if username exists
         $stmt = $pdo->prepare("SELECT id FROM auth WHERE username = ?");
         $stmt->execute([$username]);
         if ($stmt->fetch()) {
-            http_response_code(409);
-            echo json_encode(['error' => 'Username already exists']);
+            http_response_code(409); // Conflict
+            echo json_encode(['success' => false, 'error' => 'Username already exists.']);
             return;
         }
 
         $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-
-        $stmt = $pdo->prepare("INSERT INTO auth (username, password, role, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())");
+        
+        $stmt = $pdo->prepare("INSERT INTO auth (username, password, role) VALUES (?, ?, ?)");
         $stmt->execute([$username, $hashedPassword, $role]);
         $userId = $pdo->lastInsertId();
-        
-        $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM auth WHERE id = ?");
+
+        $stmt = $pdo->prepare("SELECT id, username, role FROM auth WHERE id = ?");
         $stmt->execute([$userId]);
-        $user = $stmt->fetch();
-        
-        http_response_code(201);
-        echo json_encode(['success' => true, 'message' => 'User created successfully', 'user' => $user]);
-        
+        $newUser = $stmt->fetch();
+
+        http_response_code(201); // Created
+        echo json_encode(['success' => true, 'message' => 'User created successfully.', 'user' => $newUser]);
+
     } catch (PDOException $e) {
-        logError("POST request failed: " . $e->getMessage());
+        log_error("Create User DB Error: " . $e->getMessage());
         http_response_code(500);
-        echo json_encode(['success' => false, 'error' => 'Failed to create user', 'details' => $e->getMessage()]);
+        echo json_encode(['success' => false, 'error' => 'Database error during user creation.']);
     }
-}
-
-// Handle PUT requests - Update existing user
-function handlePut($pdo, $input) {
-    try {
-        if (!isset($input['id'])) { http_response_code(400); echo json_encode(['error' => 'User ID is required']); return; }
-        $userId = (int)$input['id'];
-        $updates = [];
-        $params = [];
-        $stmt = $pdo->prepare("SELECT id FROM auth WHERE id = ?");
-        $stmt->execute([$userId]);
-        if (!$stmt->fetch()) { http_response_code(404); echo json_encode(['error' => 'User not found']); return; }
-        if (isset($input['username']) && !empty(trim($input['username']))) {
-            $newUsername = trim($input['username']);
-            $stmt = $pdo->prepare("SELECT id FROM auth WHERE username = ? AND id != ?");
-            $stmt->execute([$newUsername, $userId]);
-            if ($stmt->fetch()) { http_response_code(409); echo json_encode(['error' => 'Username already exists']); return; }
-            $updates[] = "username = ?"; $params[] = $newUsername;
-        }
-        if (isset($input['password']) && !empty($input['password'])) {
-            $updates[] = "password = ?"; $params[] = password_hash($input['password'], PASSWORD_DEFAULT);
-        }
-        if (isset($input['role'])) {
-            // Unified role list for consistency
-            $validRoles = ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep']; 
-            if (!in_array($input['role'], $validRoles)) { http_response_code(400); echo json_encode(['error' => 'Invalid role']); return; }
-            $updates[] = "role = ?"; $params[] = $input['role'];
-        }
-        if (empty($updates)) { http_response_code(400); echo json_encode(['error' => 'No valid fields to update']); return; }
-        $updates[] = "updated_at = NOW()"; $params[] = $userId;
-        $sql = "UPDATE auth SET " . implode(', ', $updates) . " WHERE id = ?";
-        $stmt = $pdo->prepare($sql); $stmt->execute($params);
-        $stmt = $pdo->prepare("SELECT id, username, role, created_at, updated_at FROM auth WHERE id = ?");
-        $stmt->execute([$userId]); $user = $stmt->fetch();
-        echo json_encode(['message' => 'User updated successfully', 'user' => $user]);
-    } catch (PDOException $e) { logError("PUT request failed: " . $e->getMessage()); http_response_code(500); echo json_encode(['error' => 'Failed to update user', 'details' => $e->getMessage()]); }
-}
-
-// Handle DELETE requests - Delete user
-function handleDelete($pdo, $input) {
-    try {
-        if (!isset($input['id'])) { http_response_code(400); echo json_encode(['error' => 'User ID is required']); return; }
-        $userId = (int)$input['id'];
-        $stmt = $pdo->prepare("SELECT username, role FROM auth WHERE id = ?");
-        $stmt->execute([$userId]); $user = $stmt->fetch();
-        if (!$user) { http_response_code(404); echo json_encode(['error' => 'User not found']); return; }
-        // Use 'Admin' for consistency
-        if ($user['role'] === 'Admin') {
-            $stmt = $pdo->query("SELECT COUNT(*) as admin_count FROM auth WHERE role = 'Admin'");
-            if ($stmt->fetch()['admin_count'] <= 1) { http_response_code(400); echo json_encode(['error' => 'Cannot delete the last admin']); return; }
-        }
-        $stmt = $pdo->prepare("DELETE FROM auth WHERE id = ?"); $stmt->execute([$userId]);
-        echo json_encode(['message' => 'User deleted successfully', 'deleted_user' => ['id' => $userId, 'username' => $user['username'], 'role' => $user['role']]]);
-    } catch (PDOException $e) { logError("DELETE request failed: " . $e->getMessage()); http_response_code(500); echo json_encode(['error' => 'Failed to delete user', 'details' => $e->getMessage()]); }
 }
 ?>
