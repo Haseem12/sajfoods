@@ -1,4 +1,3 @@
-
 // src/lib/auth.ts
 import type { User, UserRole } from './users';
 
@@ -8,7 +7,7 @@ const USER_NAME_KEY = 'currentUserName';
 
 export async function loginUser(username: string, password: string): Promise<{ success: boolean; message?: string; user?: User }> {
   try {
-    const response = await fetch('https://sajfoods.net/sales/api/auth.php', {
+    const response = await fetch('https://sajfoods.net/sales/api/users.php', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
