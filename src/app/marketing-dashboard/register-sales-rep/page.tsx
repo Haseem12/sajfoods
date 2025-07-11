@@ -33,7 +33,7 @@ export default function RegisterSalesRepPage() {
     }
 
     try {
-      const response = await fetch('https://sajfoods.net/sales/api/users.php', {
+      const response = await fetch('https://sajfoods.net/sales/api/auth.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -167,5 +167,3 @@ export default function RegisterSalesRepPage() {
     </div>
   );
 }
-
-    
