@@ -1,6 +1,6 @@
 // src/lib/users.ts
 
-export type UserRole = 'Finance' | 'SalesCoordinator' | 'Purchases' | 'Store' | 'Admin' | 'MarketingManager' | 'SalesRep' | 'Production' | 'Inventory';
+export type UserRole = 'Finance' | 'SalesCoordinator' | 'Purchases' | 'Store' | 'Admin' | 'MarketingManager' | 'SalesRep' | 'Production' | 'Inventory' | 'Packaging';
 
 export interface User {
   id: string;
@@ -22,4 +22,5 @@ export const mockUsers: User[] = [
   { id: 'user_production', name: 'Production User', role: 'Production', password: 'password123' },
   { id: 'user_milk_collection', name: 'Milk Collector', role: 'Store', password: 'password123' }, // Milk collection maps to Store role
   { id: 'user_inventory', name: 'Inventory User', role: 'Inventory', password: 'password123' },
+  { id: 'user_packaging', name: 'Packaging User', role: 'Packaging', password: 'password123' },
 ];

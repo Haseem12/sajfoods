@@ -10,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2 } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
@@ -26,32 +26,36 @@ interface NavItem {
 
 // Define all navigation items with their roles
 const allNavItems: NavItem[] = [
-  // General Dashboards - now more specific or removed for certain roles later
+  // General Dashboards
   { href: '/dashboard', label: 'Main Dashboard', icon: LayoutGrid, roles: ['Finance', 'SalesCoordinator', 'Admin'] }, 
   { href: '/marketing-dashboard', label: 'Marketing Dashboard', icon: ShieldCheck, roles: ['MarketingManager', 'Admin'] },
   { href: '/sales-rep-dashboard', label: 'Sales Rep Home', icon: LayoutGrid, roles: ['SalesRep', 'Admin'] }, 
+  { href: '/inventory-dashboard', label: 'Inventory Dashboard', icon: Archive, roles: ['Inventory', 'Admin'] },
+  { href: '/packaging-dashboard', label: 'Packaging Dashboard', icon: Package, roles: ['Packaging', 'Admin'] },
   
   // Core Modules (Common)
-  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory'] },
-  { href: '/products', label: 'Products Catalog', icon: Package, roles: ['Admin', 'Inventory'] }, 
+  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory', 'Packaging'] },
   { href: '/invoices', label: 'My Invoices', icon: FileText, roles: ['SalesCoordinator', 'Admin', 'MarketingManager', 'SalesRep'] }, 
-  { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory'] },
+  { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory', 'Packaging'] },
 
-  // Sales Coordinator Specific (or also for Admin/Finance)
-  { href: '/sales', label: 'All Sales Records', icon: ShoppingCart, roles: ['SalesCoordinator', 'Admin', 'MarketingManager'] }, 
+  // Inventory Role Links
+  { href: '/products', label: 'Products Catalog', icon: Package, roles: ['Admin', 'Inventory'] }, 
   { href: '/products/stock-management', label: 'Product Stock Mgt.', icon: Layers, roles: ['Admin', 'Inventory'] },
-  { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['Admin', 'Inventory'] },
-  { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases', 'MarketingManager'] },
+  { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['Admin', 'Inventory', 'Finance'] },
+
+  // Sales Coordinator Specific
+  { href: '/sales', label: 'All Sales Records', icon: ShoppingCart, roles: ['SalesCoordinator', 'Admin', 'MarketingManager'] }, 
+  { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['Admin', 'Finance', 'MarketingManager', 'SalesCoordinator'] },
 
   // Finance Specific
   { href: '/receipts', label: 'Receipts', icon: ReceiptText, roles: ['Finance', 'Admin'] },
   { href: '/receipts/activity-log', label: 'Receipt Log', icon: ListChecks, roles: ['Finance', 'Admin'] },
   { href: '/credit-notes', label: 'Credit Notes', icon: NotebookPen, roles: ['Finance', 'Admin'] },
   
-  // Purchases & Store Specific
+  // Purchases, Store, Packaging Specific
   { href: '/purchases', label: 'Purchase Orders', icon: ClipboardList, roles: ['Purchases', 'Admin'] },
-  { href: '/store', label: 'Store Inventory', icon: Warehouse, roles: ['Store', 'Admin', 'Production', 'Purchases'] },
-  { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin', 'Production'] },
+  { href: '/store', label: 'Store Inventory', icon: Warehouse, roles: ['Store', 'Admin', 'Production', 'Purchases', 'Inventory', 'Packaging'] },
+  { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin', 'Production', 'Packaging'] },
   
   // Production & Milk Collection
   { href: '/milk-collection', label: 'Milk Collection', icon: MilkIcon, roles: ['Admin', 'Store', 'Production'] },
@@ -85,39 +89,51 @@ export default function AppSidebar() {
     if (!isMounted || !currentUserRole) return [];
 
     let itemsToDisplay = allNavItems.filter(item => {
-      if (currentUserRole === 'Admin') return true; // Admin sees all items defined for Admin
+      if (currentUserRole === 'Admin') return true;
       return item.roles.includes(currentUserRole);
     });
     
     // Role-specific dashboard and navigation adjustments
-    if (currentUserRole === 'MarketingManager') {
-      itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard' && item.href !== '/sales-rep-dashboard');
-      const marketingHome = allNavItems.find(item => item.href === '/marketing-dashboard' && item.roles.includes('MarketingManager'));
-      if (marketingHome && !itemsToDisplay.some(item => item.href === marketingHome.href)) {
-        itemsToDisplay.unshift(marketingHome); 
-      }
-    } else if (currentUserRole === 'SalesRep') {
-      itemsToDisplay = itemsToDisplay.filter(item =>
-        item.href !== '/dashboard' &&
-        item.href !== '/marketing-dashboard' &&
-        item.href !== '/marketing-dashboard/register-sales-rep' &&
-        item.href !== '/marketing-dashboard/assign-goods' &&
-        item.href !== '/marketing-dashboard/validate-sales' &&
-        item.href !== '/sales' // SalesReps don't see "All Sales Records"
-      );
-      const salesRepHome = allNavItems.find(item => item.href === '/sales-rep-dashboard' && item.roles.includes('SalesRep'));
-      if (salesRepHome && !itemsToDisplay.some(item => item.href === salesRepHome.href)) {
-        itemsToDisplay.unshift(salesRepHome); 
-      }
-    } else if (currentUserRole === 'Store') {
-        itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard');
-    } else if (currentUserRole === 'Production') {
-        itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard');
-    } else if (currentUserRole === 'Purchases') {
-        itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard');
+    const dashboardsToRemove = ['/dashboard', '/marketing-dashboard', '/sales-rep-dashboard', '/inventory-dashboard', '/packaging-dashboard'];
+    let primaryDashboardHref = '/dashboard';
+
+    switch (currentUserRole) {
+      case 'MarketingManager':
+        primaryDashboardHref = '/marketing-dashboard';
+        break;
+      case 'SalesRep':
+        primaryDashboardHref = '/sales-rep-dashboard';
+        break;
+      case 'Inventory':
+        primaryDashboardHref = '/inventory-dashboard';
+        break;
+      case 'Packaging':
+        primaryDashboardHref = '/packaging-dashboard';
+        break;
+      case 'Production':
+        primaryDashboardHref = '/production';
+        break;
+      case 'Store':
+         primaryDashboardHref = '/store';
+        break;
+      case 'Purchases':
+        primaryDashboardHref = '/purchases';
+        break;
+    }
+    
+    // Filter out all other main dashboards except the one for the current role
+    itemsToDisplay = itemsToDisplay.filter(item => 
+        !dashboardsToRemove.includes(item.href) || item.href === primaryDashboardHref
+    );
+
+    // Ensure the primary dashboard is at the top if it exists in the filtered list
+    const primaryDashboardIndex = itemsToDisplay.findIndex(item => item.href === primaryDashboardHref);
+    if (primaryDashboardIndex > 0) {
+        const [primaryDashboard] = itemsToDisplay.splice(primaryDashboardIndex, 1);
+        itemsToDisplay.unshift(primaryDashboard);
     }
 
-    // Ensure items are unique by href in case of unshift logic
+    // Ensure items are unique by href in case of logic overlap
     const uniqueItems = Array.from(new Set(itemsToDisplay.map(item => item.href)))
       .map(href => itemsToDisplay.find(item => item.href === href)!);
 
@@ -148,7 +164,7 @@ export default function AppSidebar() {
               <Link href={item.href}>
                 <SidebarMenuButton
                   asChild
-                  isActive={pathname === item.href || (item.href !== '/' && !['/dashboard', '/marketing-dashboard', '/sales-rep-dashboard'].includes(item.href) && pathname.startsWith(item.href))}
+                  isActive={pathname === item.href || (item.href !== '/' && ![...dashboardsToRemove, '/production', '/store', '/purchases'].includes(item.href) && pathname.startsWith(item.href))}
                   tooltip={item.label}
                 >
                   <span> 

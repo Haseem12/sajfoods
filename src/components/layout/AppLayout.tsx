@@ -46,11 +46,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setIsSidebarOpen(initialSidebarOpenState);
     
     const authenticated = isAuthenticated();
+    let intendedDestination = '/dashboard';
+    if(userRole === 'MarketingManager') intendedDestination = '/marketing-dashboard';
+    if(userRole === 'SalesRep') intendedDestination = '/sales-rep-dashboard';
+    if(userRole === 'Inventory') intendedDestination = '/inventory-dashboard';
+    if(userRole === 'Packaging') intendedDestination = '/packaging-dashboard';
+    if(userRole === 'Production') intendedDestination = '/production';
+    if(userRole === 'Purchases') intendedDestination = '/purchases';
+    if(userRole === 'Store') intendedDestination = '/store';
+
 
     if (!authenticated && pathname !== '/') {
       router.replace('/');
       setIsAuthCheckComplete(true);
       return;
+    }
+    
+    if (authenticated && pathname === '/') {
+        router.replace(intendedDestination);
+        setIsAuthCheckComplete(true);
+        return;
     }
 
     if (pathname.startsWith('/admin')) {
@@ -58,7 +73,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         setIsAuthorized(true);
       } else {
         setIsAuthorized(false);
-        if (authenticated) router.replace('/dashboard'); 
+        if (authenticated) router.replace(intendedDestination); 
         else router.replace('/'); 
       }
     } else {
