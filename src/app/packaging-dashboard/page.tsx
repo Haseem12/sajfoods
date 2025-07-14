@@ -1,9 +1,10 @@
+
 // src/app/packaging-dashboard/page.tsx
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Warehouse, ClipboardSignature, Package } from "lucide-react";
+import { Warehouse, ClipboardSignature, Package, ListChecks } from "lucide-react";
 import Link from "next/link";
 
 export default function PackagingDashboardPage() {
@@ -26,6 +27,12 @@ export default function PackagingDashboardPage() {
           icon={ClipboardSignature}
           title="Record Material Usage"
           description="Log the consumption of packaging materials."
+        />
+        <ActionCard
+          href="/store/usage"
+          icon={ListChecks}
+          title="View Usage Log"
+          description="Review the history of all material usage records."
         />
       </div>
     </div>

@@ -300,7 +300,7 @@ export default function ProductStockLogForm({
                 {productStockAdjustmentTypes
                   .filter(type => !(isEditMode && (type === 'SALE_DEDUCTION' || type === 'RETURN_ADDITION')) || type === existingLogEntry?.adjustmentType) // Filter out sales types in edit unless it's the original type
                   .map(type => (
-                    <SelectItem key={type} value={type}>{type.replace('_', ' ')}</SelectItem>
+                    <SelectItem key={type} value={type}>{type.replace(/_/g, ' ')}</SelectItem>
                 ))}
             </SelectContent>
         </Select>
@@ -383,4 +383,3 @@ export default function ProductStockLogForm({
     </form>
   );
 }
-

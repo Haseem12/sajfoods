@@ -1,3 +1,4 @@
+
 // src/components/layout/AppSidebar.tsx
 "use client";
 import Link from 'next/link';
@@ -10,7 +11,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive, PlusCircle } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
@@ -32,6 +33,7 @@ const allNavItems: NavItem[] = [
   { href: '/sales-rep-dashboard', label: 'Sales Rep Home', icon: LayoutGrid, roles: ['SalesRep', 'Admin'] }, 
   { href: '/inventory-dashboard', label: 'Inventory Dashboard', icon: Archive, roles: ['Inventory', 'Admin'] },
   { href: '/packaging-dashboard', label: 'Packaging Dashboard', icon: Package, roles: ['Packaging', 'Admin'] },
+  { href: '/production', label: 'Production Dashboard', icon: Factory, roles: ['Production', 'Admin'] },
   
   // Core Modules (Common)
   { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory', 'Packaging'] },
@@ -41,6 +43,8 @@ const allNavItems: NavItem[] = [
   // Inventory Role Links
   { href: '/products', label: 'Products Catalog', icon: Package, roles: ['Admin', 'Inventory'] }, 
   { href: '/products/stock-management', label: 'Product Stock Mgt.', icon: Layers, roles: ['Admin', 'Inventory'] },
+  { href: '/products/stock-management/add', label: 'Add Product Stock', icon: PlusCircle, roles: ['Admin', 'Inventory'] },
+  { href: '/products/stock-management/log', label: 'Product Stock Log', icon: ListChecks, roles: ['Admin', 'Inventory'] },
   { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['Admin', 'Inventory', 'Finance'] },
 
   // Sales Coordinator Specific
@@ -59,9 +63,8 @@ const allNavItems: NavItem[] = [
   
   // Production & Milk Collection
   { href: '/milk-collection', label: 'Milk Collection', icon: MilkIcon, roles: ['Admin', 'Store', 'Production'] },
-  { href: '/production', label: 'Production', icon: Factory, roles: ['Admin', 'Production'] },
+  { href: '/production/new-batch', label: 'New Production Batch', icon: PlusCircle, roles: ['Production', 'Admin'] },
   { href: '/production/quality-assurance', label: 'Quality Assurance', icon: TestTube2, roles: ['Production', 'Admin'] },
-
 
   // Marketing Manager Specific
   { href: '/marketing-dashboard/register-sales-rep', label: 'Register Sales Rep', icon: UserPlus, roles: ['MarketingManager', 'Admin'] },
@@ -94,7 +97,7 @@ export default function AppSidebar() {
     });
     
     // Role-specific dashboard and navigation adjustments
-    const dashboardsToRemove = ['/dashboard', '/marketing-dashboard', '/sales-rep-dashboard', '/inventory-dashboard', '/packaging-dashboard'];
+    const dashboardsToRemove = ['/dashboard', '/marketing-dashboard', '/sales-rep-dashboard', '/inventory-dashboard', '/packaging-dashboard', '/production'];
     let primaryDashboardHref = '/dashboard';
 
     switch (currentUserRole) {

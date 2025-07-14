@@ -1,3 +1,4 @@
+
 // src/app/inventory-dashboard/page.tsx
 "use client";
 
