@@ -1,4 +1,3 @@
-
 // src/components/layout/AppSidebar.tsx
 "use client";
 import Link from 'next/link';
@@ -33,15 +32,15 @@ const allNavItems: NavItem[] = [
   { href: '/sales-rep-dashboard', label: 'Sales Rep Home', icon: LayoutGrid, roles: ['SalesRep', 'Admin'] }, 
   
   // Core Modules (Common)
-  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production'] },
-  { href: '/products', label: 'Products Catalog', icon: Package, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases', 'Store', 'MarketingManager', 'SalesRep', 'Production'] }, 
+  { href: '/activities', label: 'Overall Activities', icon: Activity, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory'] },
+  { href: '/products', label: 'Products Catalog', icon: Package, roles: ['Admin', 'Inventory'] }, 
   { href: '/invoices', label: 'My Invoices', icon: FileText, roles: ['SalesCoordinator', 'Admin', 'MarketingManager', 'SalesRep'] }, 
-  { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production'] },
+  { href: '/report', label: 'About the App', icon: ReportIconOriginal, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin', 'MarketingManager', 'SalesRep', 'Production', 'Inventory'] },
 
   // Sales Coordinator Specific (or also for Admin/Finance)
   { href: '/sales', label: 'All Sales Records', icon: ShoppingCart, roles: ['SalesCoordinator', 'Admin', 'MarketingManager'] }, 
-  { href: '/products/stock-management', label: 'Product Stock Mgt.', icon: Layers, roles: ['SalesCoordinator', 'Store', 'Admin', 'Finance', 'Production'] },
-  { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['SalesCoordinator', 'Finance', 'Admin', 'MarketingManager'] },
+  { href: '/products/stock-management', label: 'Product Stock Mgt.', icon: Layers, roles: ['Admin', 'Inventory'] },
+  { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['Admin', 'Inventory'] },
   { href: '/ledger-accounts', label: 'Ledger Accounts', icon: BookUser, roles: ['SalesCoordinator', 'Admin', 'Finance', 'Purchases', 'MarketingManager'] },
 
   // Finance Specific
