@@ -1,48 +1,44 @@
+
 // src/lib/auth.ts
+import { mockUsers } from './users';
 import type { User, UserRole } from './users';
 
 const USER_ROLE_KEY = 'currentUserRole';
 const USER_ID_KEY = 'currentUserId';
 const USER_NAME_KEY = 'currentUserName';
 
+/**
+ * Logs a user in by checking credentials against the mock user list.
+ * This is for client-side authentication and does not make an API call.
+ */
 export async function loginUser(username: string, password: string): Promise<{ success: boolean; message?: string; user?: User }> {
-  try {
-    const response = await fetch('https://sajfoods.net/sales/api/users.php', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ 
-        action: 'login', // Specify the action for the backend
-        username: username, 
-        password: password 
-      }),
-    });
+  console.log(`Attempting to log in user: ${username}`);
 
-    const result = await response.json();
+  const user = mockUsers.find(u => u.name.toLowerCase() === username.toLowerCase() || u.id.toLowerCase() === username.toLowerCase());
 
-    if (response.ok && result.success && result.user) {
-      const loggedInUser: User = {
-        id: result.user.id,
-        name: result.user.username, // API returns 'username'
-        role: result.user.role as UserRole,
-      };
-
-      if (typeof window !== 'undefined') {
-        localStorage.setItem(USER_ROLE_KEY, loggedInUser.role);
-        localStorage.setItem(USER_ID_KEY, loggedInUser.id);
-        localStorage.setItem(USER_NAME_KEY, loggedInUser.name);
-      }
-      return { success: true, user: loggedInUser };
-    } else {
-      // Handle login failure from the API
-      return { success: false, message: result.error || 'Invalid username or password.' };
-    }
-  } catch (error: any) {
-    console.error("Login API call failed:", error);
-    return { success: false, message: 'Could not connect to the authentication server. Please try again later.' };
+  if (!user) {
+    console.log(`Login failed: User '${username}' not found.`);
+    return { success: false, message: 'Invalid username or password.' };
   }
+
+  if (user.password !== password) {
+    console.log(`Login failed: Incorrect password for user '${username}'.`);
+    return { success: false, message: 'Invalid username or password.' };
+  }
+
+  // If credentials are correct
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(USER_ROLE_KEY, user.role);
+    localStorage.setItem(USER_ID_KEY, user.id);
+    localStorage.setItem(USER_NAME_KEY, user.name);
+  }
+  
+  console.log(`Login successful for user: ${user.name}, Role: ${user.role}`);
+  // We don't return the password in the user object
+  const { password: _, ...userWithoutPassword } = user;
+  return { success: true, user: userWithoutPassword };
 }
+
 
 export function logoutUser(): void {
   if (typeof window !== 'undefined') {
