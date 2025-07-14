@@ -89,8 +89,8 @@ export default function MilkCollectionDashboardPage() {
             <Link href="#" passHref>
                 <Button variant="outline" disabled> <ListChecks className="mr-2 h-4 w-4" /> View History</Button>
             </Link>
-             <Link href="#" passHref>
-                <Button disabled> <PlusCircle className="mr-2 h-4 w-4" /> Record Delivery</Button>
+             <Link href="/milk-collection/new" passHref>
+                <Button> <PlusCircle className="mr-2 h-4 w-4" /> Record Delivery</Button>
             </Link>
         </div>
       </div>
@@ -156,8 +156,8 @@ export default function MilkCollectionDashboardPage() {
         </CardHeader>
         <CardContent>
           <ol className="list-decimal pl-5 space-y-2 text-sm text-muted-foreground">
-            <li><strong>Record Delivery:</strong> When milk arrives from a collection point or supplier, use the 'Record New Milk Delivery' form. This logs the quantity and source.</li>
-            <li><strong>Quality Check:</strong> Perform necessary quality checks on the delivered milk (managed externally or in a future feature). Update the status of the delivery record accordingly.</li>
+            <li><strong>Record Delivery:</strong> When milk arrives from a collection point or supplier, use the 'Record Delivery' form. This logs the quantity and source.</li>
+            <li><strong>Quality Check:</strong> Perform necessary quality checks on the delivered milk (managed in the <Link href="/production/quality-assurance" className="text-primary hover:underline">QA section</Link>). Update the status of the delivery record accordingly.</li>
             <li><strong>Transfer to Production:</strong> Once accepted, the milk is transferred to the main store. This action will officially add the milk quantity to the <Link href="/store" className="text-primary hover:underline">Store Inventory</Link> under the appropriate "Fresh Cow Milk" item, making it available for production usage.</li>
           </ol>
         </CardContent>
@@ -184,5 +184,3 @@ const SummaryCard: React.FC<SummaryCardProps> = ({ icon: Icon, title, value, col
     </CardContent>
   </Card>
 );
-
-    

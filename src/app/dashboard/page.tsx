@@ -309,50 +309,30 @@ export default function DashboardPage() {
           <CardContent className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             {/* Sales Coordinator specific */}
             {canUser(['SalesCoordinator']) && (
-              <Link href="/sales/new" passHref>
-                <Button className="w-full"><ShoppingCart className="mr-2 h-4 w-4" /> New Sale</Button>
-              </Link>
-            )}
-            {canUser(['SalesCoordinator']) && (
-              <Link href="/invoices/new" passHref>
-                <Button className="w-full"><FileText className="mr-2 h-4 w-4" /> New Invoice</Button>
-              </Link>
-            )}
-             {canUser(['SalesCoordinator']) && (
-              <Link href="/products/new" passHref>
-                <Button className="w-full"><Package className="mr-2 h-4 w-4" /> Add Product</Button>
-              </Link>
-            )}
-            {canUser(['SalesCoordinator']) && (
-              <Link href="/ledger-accounts/new" passHref>
-               <Button className="w-full"><Users className="mr-2 h-4 w-4" /> Add Ledger Account</Button>
-              </Link>
+              <>
+                <Link href="/sales/new" passHref><Button className="w-full"><ShoppingCart className="mr-2 h-4 w-4" /> New Sale</Button></Link>
+                <Link href="/invoices/new" passHref><Button className="w-full"><FileText className="mr-2 h-4 w-4" /> New Invoice</Button></Link>
+                <Link href="/products/new" passHref><Button className="w-full"><Package className="mr-2 h-4 w-4" /> Add Product</Button></Link>
+                <Link href="/ledger-accounts/new" passHref><Button className="w-full"><Users className="mr-2 h-4 w-4" /> Add Ledger Account</Button></Link>
+              </>
             )}
 
             {/* Finance specific */}
             {canUser(['Finance']) && (
-              <Link href="/receipts" passHref>
-                <Button className="w-full"><ReceiptText className="mr-2 h-4 w-4" /> Receipts</Button>
-              </Link>
-            )}
-            {canUser(['Finance']) && (
-              <Link href="/receipts/activity-log" passHref>
-                <Button className="w-full"><ListChecks className="mr-2 h-4 w-4" /> Receipt Log</Button>
-              </Link>
-            )}
-            {canUser(['Finance']) && (
-              <Link href="/credit-notes/new" passHref>
-                <Button className="w-full"><NotebookPen className="mr-2 h-4 w-4" /> New Credit Note</Button>
-              </Link>
+              <>
+                <Link href="/receipts" passHref><Button className="w-full"><ReceiptText className="mr-2 h-4 w-4" /> Receipts</Button></Link>
+                <Link href="/receipts/activity-log" passHref><Button className="w-full"><ListChecks className="mr-2 h-4 w-4" /> Receipt Log</Button></Link>
+                <Link href="/credit-notes/new" passHref><Button className="w-full"><NotebookPen className="mr-2 h-4 w-4" /> New Credit Note</Button></Link>
+              </>
             )}
             
             {/* Common Actions visible to multiple roles */}
-            {canUser(['Finance', 'SalesCoordinator', 'Purchases', 'Store']) && (
+            {canUser(['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin']) && (
               <Link href="/activities" passHref>
                 <Button className="w-full"><Activity className="mr-2 h-4 w-4" /> View All Activities</Button>
               </Link>
             )}
-            {canUser(['Finance', 'SalesCoordinator', 'Purchases', 'Store']) && (
+            {canUser(['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin']) && (
               <Link href="/report" passHref>
                 <Button className="w-full"><FileText className="mr-2 h-4 w-4" /> About the App</Button>
               </Link>
@@ -397,4 +377,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
