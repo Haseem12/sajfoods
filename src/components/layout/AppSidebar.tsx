@@ -1,4 +1,3 @@
-
 // src/components/layout/AppSidebar.tsx
 "use client";
 import Link from 'next/link';
@@ -24,6 +23,8 @@ interface NavItem {
   icon: React.ElementType;
   roles: UserRole[]; 
 }
+
+const dashboardsToRemove = ['/dashboard', '/marketing-dashboard', '/sales-rep-dashboard', '/inventory-dashboard', '/packaging-dashboard', '/production'];
 
 // Define all navigation items with their roles
 const allNavItems: NavItem[] = [
@@ -97,7 +98,6 @@ export default function AppSidebar() {
     });
     
     // Role-specific dashboard and navigation adjustments
-    const dashboardsToRemove = ['/dashboard', '/marketing-dashboard', '/sales-rep-dashboard', '/inventory-dashboard', '/packaging-dashboard', '/production'];
     let primaryDashboardHref = '/dashboard';
 
     switch (currentUserRole) {
