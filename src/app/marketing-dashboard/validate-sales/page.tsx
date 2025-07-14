@@ -1,3 +1,4 @@
+
 // src/app/marketing-dashboard/validate-sales/page.tsx
 "use client";
 
