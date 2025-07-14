@@ -1,4 +1,3 @@
-
 // src/components/layout/AppSidebar.tsx
 "use client";
 import Link from 'next/link';
@@ -11,7 +10,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2 } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
@@ -28,7 +27,7 @@ interface NavItem {
 // Define all navigation items with their roles
 const allNavItems: NavItem[] = [
   // General Dashboards - now more specific or removed for certain roles later
-  { href: '/dashboard', label: 'Main Dashboard', icon: LayoutGrid, roles: ['Finance', 'SalesCoordinator', 'Purchases', 'Store', 'Admin'] }, 
+  { href: '/dashboard', label: 'Main Dashboard', icon: LayoutGrid, roles: ['Finance', 'SalesCoordinator', 'Admin'] }, 
   { href: '/marketing-dashboard', label: 'Marketing Dashboard', icon: ShieldCheck, roles: ['MarketingManager', 'Admin'] },
   { href: '/sales-rep-dashboard', label: 'Sales Rep Home', icon: LayoutGrid, roles: ['SalesRep', 'Admin'] }, 
   
@@ -50,13 +49,15 @@ const allNavItems: NavItem[] = [
   { href: '/credit-notes', label: 'Credit Notes', icon: NotebookPen, roles: ['Finance', 'Admin'] },
   
   // Purchases & Store Specific
-  { href: '/purchases', label: 'Purchases', icon: ClipboardList, roles: ['Purchases', 'Admin'] },
-  { href: '/store', label: 'Store Items', icon: Warehouse, roles: ['Store', 'Admin', 'Purchases', 'Production'] },
+  { href: '/purchases', label: 'Purchase Orders', icon: ClipboardList, roles: ['Purchases', 'Admin'] },
+  { href: '/store', label: 'Store Inventory', icon: Warehouse, roles: ['Store', 'Admin', 'Production', 'Purchases'] },
   { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin', 'Production'] },
   
   // Production & Milk Collection
   { href: '/milk-collection', label: 'Milk Collection', icon: MilkIcon, roles: ['Admin', 'Store', 'Production'] },
   { href: '/production', label: 'Production', icon: Factory, roles: ['Admin', 'Production'] },
+  { href: '/production/quality-assurance', label: 'Quality Assurance', icon: TestTube2, roles: ['Production', 'Admin'] },
+
 
   // Marketing Manager Specific
   { href: '/marketing-dashboard/register-sales-rep', label: 'Register Sales Rep', icon: UserPlus, roles: ['MarketingManager', 'Admin'] },
@@ -88,6 +89,7 @@ export default function AppSidebar() {
       return item.roles.includes(currentUserRole);
     });
     
+    // Role-specific dashboard and navigation adjustments
     if (currentUserRole === 'MarketingManager') {
       itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard' && item.href !== '/sales-rep-dashboard');
       const marketingHome = allNavItems.find(item => item.href === '/marketing-dashboard' && item.roles.includes('MarketingManager'));
@@ -107,8 +109,14 @@ export default function AppSidebar() {
       if (salesRepHome && !itemsToDisplay.some(item => item.href === salesRepHome.href)) {
         itemsToDisplay.unshift(salesRepHome); 
       }
+    } else if (currentUserRole === 'Store') {
+        itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard');
+    } else if (currentUserRole === 'Production') {
+        itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard');
+    } else if (currentUserRole === 'Purchases') {
+        itemsToDisplay = itemsToDisplay.filter(item => item.href !== '/dashboard');
     }
-    // For other roles, they will see '/dashboard' if it's in their `allNavItems.roles` and no other specific dashboard rule applies here.
+
     // Ensure items are unique by href in case of unshift logic
     const uniqueItems = Array.from(new Set(itemsToDisplay.map(item => item.href)))
       .map(href => itemsToDisplay.find(item => item.href === href)!);
