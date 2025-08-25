@@ -329,6 +329,22 @@ export interface ProductStockAdjustmentLog {
   updatedAt?: Date | Timestamp | string;
 }
 
+// New Type for stock submissions between departments
+export interface StockSubmission {
+  id: string;
+  submissionNumber: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  submittedBy: string; // e.g., 'Packaging Department'
+  submittedAt: Date | string;
+  status: 'Pending' | 'Accepted' | 'Rejected';
+  acceptedBy?: string; // User ID/Name
+  acceptedAt?: Date | string;
+  notes?: string;
+}
+
+
 // Updated Sale type to allow `Credit` as payment method
 export type { Sale as UpdatedSale };
 

@@ -4,7 +4,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Layers, Package, BarChart3, PlusCircle, ListChecks } from "lucide-react";
+import { Layers, Package, BarChart3, PlusCircle, ListChecks, PackageCheck } from "lucide-react";
 import Link from "next/link";
 
 export default function InventoryDashboardPage() {
@@ -12,10 +12,22 @@ export default function InventoryDashboardPage() {
     <div className="space-y-6">
       <h1 className="text-3xl font-semibold tracking-tight">Inventory Dashboard</h1>
       <p className="text-muted-foreground">
-        Manage finished goods, view stock levels, and analyze sales performance.
+        Manage finished goods, approve incoming stock, view levels, and analyze sales performance.
       </p>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <ActionCard
+          href="/inventory-dashboard/pending-approvals"
+          icon={PackageCheck}
+          title="Approve Stock"
+          description="Accept finished goods submitted from the Packaging department."
+        />
+         <ActionCard
+          href="/products/stock-management/add"
+          icon={PlusCircle}
+          title="Add/Adjust Stock Manually"
+          description="Record new stock additions or manual adjustments for finished goods."
+        />
         <ActionCard
           href="/products"
           icon={Package}
@@ -25,14 +37,8 @@ export default function InventoryDashboardPage() {
         <ActionCard
           href="/products/stock-management"
           icon={Layers}
-          title="Product Stock Management"
-          description="Monitor and adjust stock levels for finished products."
-        />
-         <ActionCard
-          href="/products/stock-management/add"
-          icon={PlusCircle}
-          title="Add Product Stock"
-          description="Record new stock additions or adjustments for finished goods."
+          title="Product Stock Levels"
+          description="Monitor and view current stock levels for finished products."
         />
         <ActionCard
           href="/products/stock-management/log"

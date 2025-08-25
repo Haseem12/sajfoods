@@ -4,7 +4,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Warehouse, ClipboardSignature, Package, ListChecks } from "lucide-react";
+import { Warehouse, ClipboardSignature, Package, ListChecks, PackageCheck } from "lucide-react";
 import Link from "next/link";
 
 export default function PackagingDashboardPage() {
@@ -12,14 +12,14 @@ export default function PackagingDashboardPage() {
     <div className="space-y-6">
       <h1 className="text-3xl font-semibold tracking-tight">Packaging Dashboard</h1>
       <p className="text-muted-foreground">
-        Manage packaging materials and record their usage.
+        Manage packaging materials, record their usage, and submit finished goods to inventory.
       </p>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <ActionCard
           href="/store"
           icon={Warehouse}
-          title="Store Inventory"
+          title="View Store Inventory"
           description="View all raw materials and packaging supplies."
         />
         <ActionCard
@@ -27,6 +27,12 @@ export default function PackagingDashboardPage() {
           icon={ClipboardSignature}
           title="Record Material Usage"
           description="Log the consumption of packaging materials."
+        />
+         <ActionCard
+          href="/packaging-dashboard/submit-product"
+          icon={PackageCheck}
+          title="Submit Finished Product"
+          description="Submit packaged goods to the main inventory for stocking."
         />
         <ActionCard
           href="/store/usage"

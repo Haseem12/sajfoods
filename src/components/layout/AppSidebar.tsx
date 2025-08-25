@@ -1,3 +1,4 @@
+
 // src/components/layout/AppSidebar.tsx
 "use client";
 import Link from 'next/link';
@@ -10,7 +11,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive, PlusCircle } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive, PlusCircle, PackageCheck } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
@@ -47,6 +48,8 @@ const allNavItems: NavItem[] = [
   { href: '/products/stock-management/add', label: 'Add Product Stock', icon: PlusCircle, roles: ['Admin', 'Inventory'] },
   { href: '/products/stock-management/log', label: 'Product Stock Log', icon: ListChecks, roles: ['Admin', 'Inventory'] },
   { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['Admin', 'Inventory', 'Finance'] },
+  { href: '/inventory-dashboard/pending-approvals', label: 'Pending Approvals', icon: PackageCheck, roles: ['Admin', 'Inventory'] },
+
 
   // Sales Coordinator Specific
   { href: '/sales', label: 'All Sales Records', icon: ShoppingCart, roles: ['SalesCoordinator', 'Admin', 'MarketingManager'] }, 
@@ -61,6 +64,7 @@ const allNavItems: NavItem[] = [
   { href: '/purchases', label: 'Purchase Orders', icon: ClipboardList, roles: ['Purchases', 'Admin'] },
   { href: '/store', label: 'Store Inventory', icon: Warehouse, roles: ['Store', 'Admin', 'Production', 'Purchases', 'Inventory', 'Packaging'] },
   { href: '/store/usage', label: 'Material Usage', icon: ClipboardSignature, roles: ['Store', 'Admin', 'Production', 'Packaging'] },
+  { href: '/packaging-dashboard/submit-product', label: 'Submit Product', icon: PackageCheck, roles: ['Admin', 'Packaging'] },
   
   // Production & Milk Collection
   { href: '/milk-collection', label: 'Milk Collection', icon: MilkIcon, roles: ['Admin', 'Store', 'Production'] },
