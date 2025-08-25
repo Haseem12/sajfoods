@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -12,21 +12,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Trash2, PlusCircle, ArrowLeft, Factory, MinusCircle, ArrowRight } from 'lucide-react';
+import { Trash2, PlusCircle, ArrowLeft, Factory, MinusCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { RawMaterial, Product as FinishedGood } from '@/types';
-
-// Mock data for demonstration - in a real app, this would be fetched
-const mockRawMaterials: (RawMaterial & { availableStock: number })[] = [
-  { id: 'raw_1', name: 'Fresh Cow Milk', sku: 'RAWMLK001', unitOfMeasure: 'Litres', availableStock: 1000, category: 'Milk Inputs', costPrice: 450, stock: 1000, createdAt: new Date(), updatedAt: new Date() },
-  { id: 'raw_2', name: 'Granulated Sugar', sku: 'SUG001BG', unitOfMeasure: 'KG', availableStock: 2500, category: 'Sweeteners', costPrice: 600, stock: 2500, createdAt: new Date(), updatedAt: new Date() },
-  { id: 'raw_3', name: 'Yogurt Culture A', sku: 'CUL001A', unitOfMeasure: 'Grams', availableStock: 5000, category: 'Cultures', costPrice: 15, stock: 5000, createdAt: new Date(), updatedAt: new Date() },
-];
-const mockFinishedGoods: (FinishedGood & { currentStock: number })[] = [
-  { id: 'prod_1', name: 'Classic Vanilla Yogurt', sku: 'VAN001', unitOfMeasure: 'PCS', currentStock: 150, productCategory: 'Greek Yogurt', price: 1700, stock: 150, createdAt: new Date(), updatedAt: new Date() },
-  { id: 'prod_2', name: 'Strawberry Bliss Yogurt', sku: 'STR002', unitOfMeasure: 'PCS', currentStock: 200, productCategory: 'Fruit Yogurt', price: 2000, stock: 200, createdAt: new Date(), updatedAt: new Date() },
-];
-
 
 interface ConsumedItem {
   id: string;
@@ -45,6 +33,10 @@ export default function NewProductionBatchPage() {
   const router = useRouter();
   const { toast } = useToast();
 
+  const [availableRawMaterials, setAvailableRawMaterials] = useState<RawMaterial[]>([]);
+  const [availableFinishedGoods, setAvailableFinishedGoods] = useState<FinishedGood[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+
   const [batchId, setBatchId] = useState(`PRODB-${Date.now().toString().slice(-6)}`);
   const [productionDate, setProductionDate] = useState<Date | undefined>(new Date());
   const [notes, setNotes] = useState('');
@@ -52,7 +44,40 @@ export default function NewProductionBatchPage() {
   const [consumedItems, setConsumedItems] = useState<ConsumedItem[]>([{ id: `c_${Date.now()}`, materialId: '', quantity: 0 }]);
   const [producedItems, setProducedItems] = useState<ProducedItem[]>([{ id: `p_${Date.now()}`, goodId: '', quantity: 0 }]);
   
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    async function fetchData() {
+      setIsLoadingData(true);
+      try {
+        const [materialsRes, goodsRes] = await Promise.all([
+          fetch('https://sajfoods.net/busa-api/database/get_raw_materials.php'),
+          fetch('https://sajfoods.net/busa-api/database/get_products.php')
+        ]);
+
+        if (!materialsRes.ok) throw new Error("Failed to fetch raw materials.");
+        const materialsData = await materialsRes.json();
+        if (materialsData.success) setAvailableRawMaterials(materialsData.data);
+        else throw new Error(materialsData.message || "Error in raw materials response.");
+
+        if (!goodsRes.ok) throw new Error("Failed to fetch finished goods.");
+        const goodsData = await goodsRes.json();
+        if (goodsData.success || Array.isArray(goodsData)) {
+            const goods = Array.isArray(goodsData) ? goodsData : goodsData.data;
+            setAvailableFinishedGoods(goods);
+        } else {
+            throw new Error(goodsData.message || "Error in finished goods response.");
+        }
+
+      } catch (error: any) {
+        toast({ title: "Fetch Error", description: `Could not load necessary data: ${error.message}`, variant: "destructive" });
+      } finally {
+        setIsLoadingData(false);
+      }
+    }
+    fetchData();
+  }, [toast]);
+
 
   const addConsumedItem = () => setConsumedItems([...consumedItems, { id: `c_${Date.now()}`, materialId: '', quantity: 0 }]);
   const removeConsumedItem = (id: string) => setConsumedItems(consumedItems.filter(item => item.id !== id));
@@ -69,38 +94,75 @@ export default function NewProductionBatchPage() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setIsLoading(true);
+    setIsSubmitting(true);
 
-    // Basic validation
     if (!productionDate || consumedItems.some(i => !i.materialId || i.quantity <= 0) || producedItems.some(i => !i.goodId || i.quantity <= 0)) {
         toast({
             title: "Validation Error",
             description: "Please fill all fields, including production date, and ensure all quantities are greater than zero.",
             variant: "destructive"
         });
-        setIsLoading(false);
+        setIsSubmitting(false);
         return;
     }
+    
+    // Check for sufficient stock before submitting
+    for (const item of consumedItems) {
+        const material = availableRawMaterials.find(m => m.id === item.materialId);
+        if (!material || material.stock < item.quantity) {
+            toast({
+                title: "Insufficient Stock",
+                description: `Not enough stock for ${material?.name || 'the selected material'}. Required: ${item.quantity}, Available: ${material?.stock || 0}.`,
+                variant: "destructive"
+            });
+            setIsSubmitting(false);
+            return;
+        }
+    }
 
-    // TODO: Connect to a real backend endpoint
-    console.log("Submitting Production Batch:", {
+    const payload = {
         batchId,
-        productionDate,
-        consumedItems,
-        producedItems,
+        productionDate: productionDate.toISOString().split('T')[0],
+        consumedItems: consumedItems.map(item => ({ materialId: item.materialId, quantityUsed: item.quantity })),
+        producedItems: producedItems.map(item => ({ productId: item.goodId, quantityProduced: item.quantity, batchNumber: item.batchNumber || null })),
         notes
-    });
-
-    // Simulate API call
-    setTimeout(() => {
-        toast({
-            title: "Production Batch Recorded",
-            description: `Batch ${batchId} has been successfully logged. Stock levels have been adjusted.`,
+    };
+    
+    try {
+        const response = await fetch('https://sajfoods.net/busa-api/database/save_production_batch.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
         });
-        setIsLoading(false);
-        router.push('/production'); // Redirect to production dashboard on success
-    }, 1500);
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Server error: ${response.status} - ${errorText}`);
+        }
+        const result = await response.json();
+        if (result.success) {
+            toast({
+                title: "Production Batch Recorded",
+                description: `Batch ${batchId} has been successfully logged. Stock levels have been adjusted.`,
+            });
+            router.push('/production');
+        } else {
+            throw new Error(result.message || "Failed to save production batch.");
+        }
+    } catch (error: any) {
+        toast({ title: "Submission Failed", description: error.message, variant: "destructive" });
+    } finally {
+        setIsSubmitting(false);
+    }
   };
+  
+  if (isLoadingData) {
+      return (
+          <div className="flex flex-col items-center justify-center h-full">
+              <RefreshCw className="h-10 w-10 animate-spin text-primary mb-4" />
+              <p className="text-muted-foreground">Loading production data...</p>
+          </div>
+      );
+  }
 
   return (
     <div className="flex flex-col h-full">
@@ -144,13 +206,13 @@ export default function NewProductionBatchPage() {
                         <TableHeader><TableRow><TableHead>Material</TableHead><TableHead>Qty</TableHead><TableHead>Act</TableHead></TableRow></TableHeader>
                         <TableBody>
                             {consumedItems.map((item, index) => {
-                                const selectedMat = mockRawMaterials.find(m => m.id === item.materialId);
+                                const selectedMat = availableRawMaterials.find(m => m.id === item.materialId);
                                 return (
                                 <TableRow key={item.id}>
                                     <TableCell>
                                         <Select value={item.materialId} onValueChange={(val) => handleConsumedChange(item.id, 'materialId', val)}>
                                             <SelectTrigger><SelectValue placeholder="Select material..." /></SelectTrigger>
-                                            <SelectContent>{mockRawMaterials.map(m => <SelectItem key={m.id} value={m.id}>{m.name} (Stock: {m.availableStock})</SelectItem>)}</SelectContent>
+                                            <SelectContent>{availableRawMaterials.map(m => <SelectItem key={m.id} value={m.id}>{m.name} (Stock: {m.stock})</SelectItem>)}</SelectContent>
                                         </Select>
                                     </TableCell>
                                     <TableCell>
@@ -177,13 +239,13 @@ export default function NewProductionBatchPage() {
                         <TableHeader><TableRow><TableHead>Product</TableHead><TableHead>Qty</TableHead><TableHead>Act</TableHead></TableRow></TableHeader>
                         <TableBody>
                             {producedItems.map((item, index) => {
-                                 const selectedGood = mockFinishedGoods.find(g => g.id === item.goodId);
+                                 const selectedGood = availableFinishedGoods.find(g => g.id === item.goodId);
                                 return(
                                 <TableRow key={item.id}>
                                     <TableCell>
                                         <Select value={item.goodId} onValueChange={(val) => handleProducedChange(item.id, 'goodId', val)}>
                                             <SelectTrigger><SelectValue placeholder="Select product..." /></SelectTrigger>
-                                            <SelectContent>{mockFinishedGoods.map(g => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}</SelectContent>
+                                            <SelectContent>{availableFinishedGoods.map(g => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}</SelectContent>
                                         </Select>
                                     </TableCell>
                                     <TableCell>
@@ -206,9 +268,9 @@ export default function NewProductionBatchPage() {
         </Card>
 
         <CardFooter className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => router.back()} disabled={isLoading}>Cancel</Button>
-            <Button type="submit" disabled={isLoading}>
-                {isLoading ? 'Saving Batch...' : 'Complete and Save Batch'}
+            <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting}>Cancel</Button>
+            <Button type="submit" disabled={isSubmitting || isLoadingData}>
+                {isSubmitting ? 'Saving Batch...' : 'Complete and Save Batch'}
             </Button>
         </CardFooter>
       </form>

@@ -205,55 +205,7 @@ export default function RawMaterialForm({ rawMaterial: existingMaterial }: RawMa
       setIsLoading(false);
     }
   };
-  /*
-  PHP SCRIPT: save_raw_material.php
-  <?php
-  // header("Access-Control-Allow-Origin: *"); ... (all CORS headers) ...
-  // header("Content-Type: application/json");
-  // ... (database connection $conn) ...
-  // $data = json_decode(file_get_contents("php://input"));
-  // ... (input validation: name, sku, category, unitOfMeasure, stock, costPrice are crucial) ...
-
-  // $id = $data->id ?? "raw_" . uniqid("", true); // Use client ID if updating, else generate
-  // $name = $data->name;
-  // $description = $data->description ?? null;
-  // $category = $data->category;
-  // $sku = $data->sku;
-  // $unitOfMeasure = $data->unitOfMeasure;
-  // $litres = isset($data->litres) ? (float)$data->litres : null;
-  // $stock = (float)$data->stock; // Make sure this is decimal in DB if needed
-  // $costPrice = (float)$data->costPrice;
-  // $lowStockThreshold = isset($data->lowStockThreshold) ? (float)$data->lowStockThreshold : null;
-  // $imageUrl = $data->imageUrl ?? null;
-  // $supplierId = $data->supplierId ?? null;
-  // if ($supplierId === "_NONE_") $supplierId = null;
-
-  // $currentTime = date("Y-m-d H:i:s");
-
-  // if (isset($data->id) && !empty($data->id)) { // Update
-  //     $updatedAt = $data->updatedAt ?? $currentTime;
-  //     $stmt = $conn->prepare("UPDATE raw_materials SET name=?, description=?, category=?, sku=?, unitOfMeasure=?, litres=?, stock=?, costPrice=?, lowStockThreshold=?, imageUrl=?, supplierId=?, updatedAt=? WHERE id=?");
-  //     // Bind types: s,s,s,s,s, d,d,d,d, s,s,s, s (13 for set + 1 for where id)
-  //     $stmt->bind_param("sssssddddisss", $name, $description, $category, $sku, $unitOfMeasure, $litres, $stock, $costPrice, $lowStockThreshold, $imageUrl, $supplierId, $updatedAt, $id);
-  // } else { // Insert
-  //     $createdAt = $data->createdAt ?? $currentTime;
-  //     $updatedAt = $createdAt;
-  //     $stmt = $conn->prepare("INSERT INTO raw_materials (id, name, description, category, sku, unitOfMeasure, litres, stock, costPrice, lowStockThreshold, imageUrl, supplierId, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  //     // Bind types: s,s,s,s,s,s, d,d,d,d, s,s,s,s (14 params)
-  //     $stmt->bind_param("ssssssddddisss", $id, $name, $description, $category, $sku, $unitOfMeasure, $litres, $stock, $costPrice, $lowStockThreshold, $imageUrl, $supplierId, $createdAt, $updatedAt);
-  // }
-  //
-  // if ($stmt->execute()) {
-  //     echo json_encode(["success" => true, "message" => "Raw Material saved.", "id" => $id]);
-  // } else {
-  //     error_log("Raw Material save failed: " . $stmt->error);
-  //     echo json_encode(["success" => false, "message" => "Database error: " . $stmt->error]);
-  // }
-  // $stmt->close();
-  // $conn->close();
-  ?>
-  */
-
+  
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <div className="grid auto-rows-max gap-4 lg:col-span-2">
@@ -402,5 +354,3 @@ export default function RawMaterialForm({ rawMaterial: existingMaterial }: RawMa
     </form>
   );
 }
-
-    

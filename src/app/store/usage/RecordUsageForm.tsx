@@ -144,55 +144,6 @@ export default function RecordUsageForm({}: RecordUsageFormProps) { // Removed o
       setIsLoading(false);
     }
   };
-  /*
-  PHP SCRIPT: save_raw_material_usage.php
-  <?php
-  // ... (CORS headers, DB connection $conn) ...
-  // $data = json_decode(file_get_contents("php://input"));
-  // ... (validation for rawMaterialId, quantityUsed, department, usageDate) ...
-
-  // $conn->begin_transaction();
-  // try {
-  //   // 1. Fetch current stock and check if sufficient
-  //   $stmtCheck = $conn->prepare("SELECT stock FROM raw_materials WHERE id = ? FOR UPDATE"); // FOR UPDATE to lock row
-  //   $stmtCheck->bind_param("s", $data->rawMaterialId);
-  //   $stmtCheck->execute();
-  //   $resultStock = $stmtCheck->get_result();
-  //   $currentMaterial = $resultStock->fetch_assoc();
-  //   $stmtCheck->close();
-  //   if (!$currentMaterial || (float)$currentMaterial['stock'] < (float)$data->quantityUsed) {
-  //       throw new Exception("Insufficient stock for " . htmlspecialchars($data->rawMaterialName) . ". Available: " . ($currentMaterial['stock'] ?? 0));
-  //   }
-  //
-  //   // 2. Insert into raw_material_usage_logs
-  //   $usageId = "use_" . uniqid("", true);
-  //   $currentTime = date("Y-m-d H:i:s");
-  //   $stmtLog = $conn->prepare("INSERT INTO raw_material_usage_logs (id, usageNumber, rawMaterialId, rawMaterialName, quantityUsed, unitOfMeasure, department, usageDate, notes, recordedBy, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  //   $recordedBy = $data->recordedBy ?? null; // Get from client if available
-  //   $stmtLog->bind_param("sssssdssssss", 
-  //       $usageId, $data->usageNumber, $data->rawMaterialId, $data->rawMaterialName, 
-  //       $data->quantityUsed, $data->unitOfMeasure, $data->department, $data->usageDate, 
-  //       $data->notes, $recordedBy, ($data->createdAt ?? $currentTime), ($data->updatedAt ?? $currentTime)
-  //   );
-  //   if (!$stmtLog->execute()) throw new Exception("Failed to record usage log: " . $stmtLog->error);
-  //   $stmtLog->close();
-  //
-  //   // 3. UPDATE raw_materials SET stock = stock - ? WHERE id = ?
-  //   $stmtUpdateStock = $conn->prepare("UPDATE raw_materials SET stock = stock - ? WHERE id = ?");
-  //   $stmtUpdateStock->bind_param("ds", $data->quantityUsed, $data->rawMaterialId); // Assuming stock can be decimal
-  //   if (!$stmtUpdateStock->execute()) throw new Exception("Failed to update stock: " . $stmtUpdateStock->error);
-  //   $stmtUpdateStock->close();
-  //
-  //   $conn->commit();
-  //   echo json_encode(["success" => true, "message" => "Usage recorded and stock updated."]);
-  // } catch (Exception $e) {
-  //   $conn->rollback();
-  //   error_log("Save Material Usage Failed: " . $e->getMessage());
-  //   echo json_encode(["success" => false, "message" => $e->getMessage()]);
-  // }
-  // $conn->close();
-  ?>
-  */
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -287,5 +238,3 @@ export default function RecordUsageForm({}: RecordUsageFormProps) { // Removed o
     </form>
   );
 }
-
-    
