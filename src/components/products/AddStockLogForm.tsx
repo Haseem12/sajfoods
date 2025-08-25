@@ -22,13 +22,13 @@ interface StockOperationItem {
   productName: string; 
   currentStock: number; 
   unitOfMeasure: string; 
-  quantityToAdjust: number; // Renamed from quantityToAdd
+  quantityToAdjust: number;
 }
 
 interface ProductStockLogFormProps {
   isEditMode?: boolean;
   existingLogEntry?: ProductStockAdjustmentLog;
-  onSaveSuccess?: () => void; // Optional: if parent page needs to know about save
+  onSaveSuccess?: () => void;
 }
 
 const createNewStockOperationItem = (): StockOperationItem => ({
@@ -54,25 +54,28 @@ export default function ProductStockLogForm({
   const [batchLogNumber, setBatchLogNumber] = useState(
     existingLogEntry?.logNumber || `STKBTCH-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 90000) + 10000).padStart(5, '0')}`
   );
-  // For edit mode, items will be a single item array pre-filled.
+  
   const [items, setItems] = useState<StockOperationItem[]>(
     isEditMode && existingLogEntry
       ? [{
           id: existingLogEntry.id,
           productId: existingLogEntry.productId,
           productName: existingLogEntry.productName,
-          currentStock: existingLogEntry.previousStock, // Or fetch live stock if preferred
+          currentStock: existingLogEntry.previousStock,
           unitOfMeasure: availableProducts.find(p => p.id === existingLogEntry.productId)?.unitOfMeasure || 'N/A',
           quantityToAdjust: existingLogEntry.quantityAdjusted,
         }]
       : [createNewStockOperationItem()]
   );
+  
   const [adjustmentType, setAdjustmentType] = useState<ProductStockAdjustmentType>(
     existingLogEntry?.adjustmentType || 'ADDITION'
   );
+  
   const [adjustmentDate, setAdjustmentDate] = useState<Date | undefined>(
     existingLogEntry?.adjustmentDate ? (typeof existingLogEntry.adjustmentDate === 'string' ? parseISO(existingLogEntry.adjustmentDate) : existingLogEntry.adjustmentDate as Date) : new Date()
   );
+  
   const [notes, setNotes] = useState(existingLogEntry?.notes || '');
   const [isLoading, setIsLoading] = useState(false);
   
@@ -81,74 +84,35 @@ export default function ProductStockLogForm({
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(async (res) => {
         const responseText = await res.text();
-        if (!res.ok) {
-          throw new Error(`Products fetch failed with status ${res.status}. Server response snippet: ${responseText.substring(0,100)}`);
-        }
-        let jsonData;
-        try { jsonData = JSON.parse(responseText); } 
-        catch (e: any) { throw new Error("Invalid JSON response from server for products. Raw Response: " + responseText.substring(0, 200));}
-        return jsonData;
+        if (!res.ok) throw new Error(`Products fetch failed: ${responseText.substring(0,100)}`);
+        try { return JSON.parse(responseText); } 
+        catch (e) { throw new Error("Invalid JSON from server for products."); }
       })
       .then((data: any) => {
         let productsToSet: any[] = [];
         if (Array.isArray(data)) productsToSet = data;
-        else if (data && data.success === true && Array.isArray(data.data)) productsToSet = data.data;
-        else if (data && typeof data === 'object' && Array.isArray(data.data)) productsToSet = data.data;
-        else {
-          const errorMsg = (data && typeof data === 'object' && data.message) ? data.message : "Could not load products: Unexpected data format.";
-          throw new Error(errorMsg);
-        }
+        else if (data && data.success && Array.isArray(data.data)) productsToSet = data.data;
         
-        const mappedProducts = productsToSet.map((p_raw: any, index: number) => {
-          if (!p_raw || typeof p_raw !== 'object') return null;
-          const id = String(p_raw.id || `fallback_id_${Date.now()}_${index}`);
-          const name = String(p_raw.name || 'Unnamed Product');
-          let priceTiers = [];
-          if (Array.isArray(p_raw.priceTiers)) priceTiers = p_raw.priceTiers;
-          else if (typeof p_raw.priceTiers === 'string' && p_raw.priceTiers.trim() !== '' && p_raw.priceTiers !== "0") {
-            try { const parsed = JSON.parse(p_raw.priceTiers); if(Array.isArray(parsed)) priceTiers = parsed; } 
-            catch (e) { /* ignore */ }
-          }
-          return {
-            id: id, name: name, sku: String(p_raw.sku || 'N/A'), stock: Number(p_raw.stock || 0),
-            unitOfMeasure: String(p_raw.unitOfMeasure || 'PCS') as UnitOfMeasure,
-            description: String(p_raw.description || ''), price: Number(p_raw.price || 0),
-            costPrice: Number(p_raw.costPrice || 0), priceTiers: priceTiers,
-            productCategory: String(p_raw.productCategory || 'Other Finished Good') as ProductCategory,
-            alternateUnits: String(p_raw.alternateUnits || ''), pcsPerUnit: Number(p_raw.pcsPerUnit || 0),
-            litres: Number(p_raw.litres || 0), lowStockThreshold: Number(p_raw.lowStockThreshold || 10),
-            imageUrl: String(p_raw.imageUrl || ''),
-            createdAt: p_raw.createdAt ? new Date(String(p_raw.createdAt).replace(" ", "T")) : new Date(0),
-            updatedAt: p_raw.updatedAt ? new Date(String(p_raw.updatedAt).replace(" ", "T")) : new Date(0),
-          };
-        }).filter(p => p !== null) as ProductType[];
+        const mappedProducts = productsToSet.map((p: any) => ({ ...p })).filter(Boolean) as ProductType[];
         setAvailableProducts(mappedProducts);
 
-        // If in edit mode and existingLogEntry is set, update the item's unitOfMeasure and currentStock
         if (isEditMode && existingLogEntry) {
             const product = mappedProducts.find(p => p.id === existingLogEntry.productId);
             if (product) {
                 setItems(prev => [{
-                    ...prev[0], // Assuming only one item for edit mode
+                    ...prev[0],
                     unitOfMeasure: product.unitOfMeasure,
-                    currentStock: product.stock, // Potentially outdated if stock changed since log creation.
-                                                 // For accuracy, might need to fetch current stock again, or base "previous stock" on the log's value.
-                                                 // For simplicity here, we use the product's current stock from the list.
+                    currentStock: product.stock,
                 }]);
             }
         }
-
       })
       .catch(error => {
-        let toastMessage = `Products: ${error.message}`;
-        if (error.message && error.message.toLowerCase().includes("failed to fetch")) {
-            toastMessage = "Failed to fetch products. Please check your network connection, ensure the server at 'sajfoods.net' is reachable, and that CORS is configured correctly on the server if the domains differ.";
-        }
-        toast({ title: "Fetch Error", description: toastMessage, variant: "destructive" });
+        toast({ title: "Fetch Error", description: `Products: ${error.message}`, variant: "destructive" });
         setAvailableProducts([]);
       })
       .finally(() => setIsLoadingProducts(false));
-  }, [toast, isEditMode, existingLogEntry?.productId]); // existingLogEntry added to dependencies
+  }, [toast, isEditMode, existingLogEntry?.productId]);
 
   const handleAddItemRow = () => {
     setItems([...items, createNewStockOperationItem()]);
@@ -166,9 +130,9 @@ export default function ProductStockLogForm({
           const selectedProduct = availableProducts.find(p => p.id === value);
           if (selectedProduct) {
             updatedItem.productName = selectedProduct.name;
-            updatedItem.currentStock = selectedProduct.stock; // This is current stock, not necessarily previous stock for the log
+            updatedItem.currentStock = selectedProduct.stock;
             updatedItem.unitOfMeasure = selectedProduct.unitOfMeasure;
-            if (!isEditMode) updatedItem.quantityToAdjust = 0; // Reset quantity for new selections in add mode
+            if (!isEditMode) updatedItem.quantityToAdjust = 0;
           } else {
             updatedItem.productName = 'N/A'; updatedItem.currentStock = 0; updatedItem.unitOfMeasure = 'N/A';
           }
@@ -192,83 +156,69 @@ export default function ProductStockLogForm({
     }
 
     if (isEditMode && existingLogEntry) {
-      // Handle single item edit
       const itemToEdit = items[0];
       if (!itemToEdit || !itemToEdit.productId || itemToEdit.quantityToAdjust === 0) {
-        toast({ title: "Error", description: "Product and a non-zero quantity are required for editing.", variant: "destructive" });
+        toast({ title: "Error", description: "Product and a non-zero quantity are required.", variant: "destructive" });
         setIsLoading(false); return;
       }
       
-      const productDetails = availableProducts.find(p => p.id === itemToEdit.productId);
-      const originalQuantity = existingLogEntry.quantityAdjusted;
-
       const payload: any = {
-        id: existingLogEntry.id, // The ID of the log entry to update
-        logNumber: batchLogNumber, // Could be existingLogEntry.logNumber
+        id: existingLogEntry.id,
+        logNumber: batchLogNumber,
         productId: itemToEdit.productId,
         productName: itemToEdit.productName,
         quantityAdjusted: Number(itemToEdit.quantityToAdjust),
-        originalQuantity: originalQuantity, // Send original quantity for backend to calculate diff
-        adjustmentType: adjustmentType, // Send the current adjustment type
+        originalQuantity: existingLogEntry.quantityAdjusted,
+        adjustmentType: adjustmentType,
         adjustmentDate: format(adjustmentDate, "yyyy-MM-dd HH:mm:ss"),
         notes: notes,
-        // previousStock will be based on the *original* log's previousStock,
-        // or recalculated on backend based on current stock and original log's effect.
-        // newStock will be recalculated on backend.
       };
-      console.log("Submitting Edit Payload:", JSON.stringify(payload, null, 2));
+      
       try {
         const response = await fetch('https://sajfoods.net/busa-api/database/update_product_stock_log.php', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
         });
         if (!response.ok) {
-            const errorText = await response.text(); throw new Error(`Server error: ${response.status} - ${errorText.substring(0,100)}`);
+            const errorText = await response.text(); throw new Error(`Server error: ${errorText}`);
         }
         const result = await response.json();
         if (result.success) {
-            toast({ title: "Stock Log Updated", description: `Log entry ${existingLogEntry.logNumber} updated successfully.` });
+            toast({ title: "Stock Log Updated", description: `Log entry updated successfully.` });
             if (onSaveSuccess) onSaveSuccess(); else router.push('/products/stock-management/log');
-        } else { throw new Error(result.message || "Failed to update stock log entry."); }
+        } else { throw new Error(result.message); }
       } catch (error: any) { toast({ title: "Update Failed", description: error.message, variant: "destructive" });} 
       finally { setIsLoading(false); }
 
     } else {
-      // Handle batch add
       const validItems = items.filter(item => item.productId && item.quantityToAdjust !== 0);
       if (validItems.length === 0) {
-        toast({ title: "Error", description: "Please add at least one product with a non-zero quantity.", variant: "destructive" });
+        toast({ title: "Error", description: "Add at least one product with a non-zero quantity.", variant: "destructive" });
         setIsLoading(false); return;
       }
 
       const batchStockLogPayloads = validItems.map((item, index) => ({
           logNumber: `${batchLogNumber}-ITEM-${index + 1}`, productId: item.productId!,
           productName: item.productName, quantityAdjusted: Number(item.quantityToAdjust),
-          adjustmentType, // Use the form's selected adjustment type
+          adjustmentType,
           adjustmentDate: format(adjustmentDate, "yyyy-MM-dd HH:mm:ss"),
           notes: `Batch: ${batchLogNumber}. ${notes || ''}`.trim(),
-          // Previous stock is the current stock *before* this batch operation.
-          // This is tricky if multiple items in the batch affect the same product.
-          // For simplicity, we use the currentStock value fetched when the product was selected.
-          // The backend should handle the actual stock updates sequentially within a transaction.
           previousStock: Number(item.currentStock), 
-          newStock: Number(item.currentStock) + Number(item.quantityToAdjust), // Tentative, backend will recalculate
-          createdAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+          newStock: Number(item.currentStock) + Number(item.quantityToAdjust),
       }));
       const overallPayload = { batchLogNumber: batchLogNumber, items: batchStockLogPayloads };
-      console.log("Submitting Add Batch Payload:", JSON.stringify(overallPayload, null, 2));
-
+      
       try {
         const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(overallPayload),
         });
         if (!response.ok) {
-            const errorText = await response.text(); throw new Error(`Server error: ${response.status} - ${errorText.substring(0,100)}`);
+            const errorText = await response.text(); throw new Error(`Server error: ${errorText}`);
         }
         const result = await response.json();
         if (result.success) {
-            toast({ title: "Stock Added Successfully", description: `${validItems.length} product(s) stock levels updated. Batch: ${batchLogNumber}`});
+            toast({ title: "Stock Updated", description: `${validItems.length} product(s) stock levels updated.`});
             if (onSaveSuccess) onSaveSuccess(); else router.push('/products/stock-management/log');
-        } else { throw new Error(result.message || "Failed to save batch stock adjustment log."); }
+        } else { throw new Error(result.message); }
       } catch (error: any) { toast({ title: "Save Failed", description: error.message, variant: "destructive" }); }
       finally { setIsLoading(false); }
     }
@@ -291,21 +241,21 @@ export default function ProductStockLogForm({
         <Select 
             value={adjustmentType} 
             onValueChange={(value: ProductStockAdjustmentType) => setAdjustmentType(value)}
-            disabled={isEditMode && (existingLogEntry?.adjustmentType === 'SALE_DEDUCTION' || existingLogEntry?.adjustmentType === 'RETURN_ADDITION')} // Prevent changing type for sales-related logs
+            disabled={isEditMode && (existingLogEntry?.adjustmentType === 'SALE_DEDUCTION' || existingLogEntry?.adjustmentType === 'RETURN_ADDITION' || existingLogEntry?.adjustmentType === 'PENDING_APPROVAL')}
         >
             <SelectTrigger id="adjustmentType">
                 <SelectValue placeholder="Select adjustment type" />
             </SelectTrigger>
             <SelectContent>
                 {productStockAdjustmentTypes
-                  .filter(type => !(isEditMode && (type === 'SALE_DEDUCTION' || type === 'RETURN_ADDITION')) || type === existingLogEntry?.adjustmentType) // Filter out sales types in edit unless it's the original type
+                  .filter(type => !['SALE_DEDUCTION', 'RETURN_ADDITION', 'PENDING_APPROVAL'].includes(type))
                   .map(type => (
                     <SelectItem key={type} value={type}>{type.replace(/_/g, ' ')}</SelectItem>
                 ))}
             </SelectContent>
         </Select>
-        {isEditMode && (existingLogEntry?.adjustmentType === 'SALE_DEDUCTION' || existingLogEntry?.adjustmentType === 'RETURN_ADDITION') && (
-            <p className="text-xs text-muted-foreground mt-1">Adjustment type for sales-related logs cannot be changed.</p>
+        {(isEditMode && ['SALE_DEDUCTION', 'RETURN_ADDITION', 'PENDING_APPROVAL'].includes(existingLogEntry?.adjustmentType || '')) && (
+            <p className="text-xs text-muted-foreground mt-1">This adjustment type cannot be changed.</p>
         )}
       </div>
       
@@ -330,7 +280,7 @@ export default function ProductStockLogForm({
                       <SelectContent>
                         {availableProducts.length > 0 ? availableProducts.map(p => (
                           <SelectItem key={p.id} value={p.id} disabled={items.some(i => i.productId === p.id && i.id !== item.id)}>
-                            {p.name} ({p.sku || 'No SKU'}) - Stock: {p.stock}
+                            {p.name} ({p.sku || 'No SKU'})
                           </SelectItem>
                         )) : <SelectItem value="no-products" disabled>No products available</SelectItem>}
                       </SelectContent>
@@ -343,7 +293,7 @@ export default function ProductStockLogForm({
                            className={`${Number(item.quantityToAdjust) >= 0 ? 'border-green-500' : 'border-destructive'} focus:ring-primary`}/>
                   </TableCell>
                   <TableCell>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveItemRow(item.id)} disabled={items.length === 1 && !item.productId}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => handleRemoveItemRow(item.id)} disabled={items.length === 1}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -351,7 +301,7 @@ export default function ProductStockLogForm({
           </Table>
           <Button type="button" variant="outline" size="sm" onClick={handleAddItemRow} disabled={isLoadingProducts}><PlusCircle className="mr-2 h-4 w-4" /> Add Another Product</Button>
         </>
-      ) : items[0] ? ( // Single item display for edit mode
+      ) : items[0] ? (
         <div className="space-y-4 border p-4 rounded-md">
             <div>
                 <Label>Product</Label>
@@ -377,7 +327,7 @@ export default function ProductStockLogForm({
         <Button type="submit" 
             disabled={isLoading || isLoadingProducts || (isEditMode && (!items[0]?.productId || items[0]?.quantityToAdjust === 0)) || (!isEditMode && items.every(item => !item.productId || item.quantityToAdjust === 0)) || !adjustmentDate }
         >
-          {isLoading ? (isEditMode ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin"/>Updating Entry...</> : <><RefreshCw className="mr-2 h-4 w-4 animate-spin"/>Recording Batch...</>) : (isEditMode ? "Save Changes to Log Entry" : "Record Stock Adjustment(s)")}
+          {isLoading ? (isEditMode ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin"/>Updating...</> : <><RefreshCw className="mr-2 h-4 w-4 animate-spin"/>Recording...</>) : (isEditMode ? "Save Changes" : "Record Adjustment(s)")}
         </Button>
       </div>
     </form>

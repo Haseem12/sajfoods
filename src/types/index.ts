@@ -310,8 +310,8 @@ export interface RawMaterialUsageLog {
 }
 
 // New Type for Product Stock Adjustment Log
-export type ProductStockAdjustmentType = 'ADDITION' | 'MANUAL_CORRECTION_ADD' | 'MANUAL_CORRECTION_SUBTRACT' | 'INITIAL_STOCK' | 'SALE_DEDUCTION' | 'RETURN_ADDITION' | 'PRODUCTION_YIELD';
-export const productStockAdjustmentTypes: ProductStockAdjustmentType[] = ['ADDITION', 'MANUAL_CORRECTION_ADD', 'MANUAL_CORRECTION_SUBTRACT', 'INITIAL_STOCK', 'SALE_DEDUCTION', 'RETURN_ADDITION', 'PRODUCTION_YIELD'];
+export type ProductStockAdjustmentType = 'PENDING_APPROVAL' | 'ADDITION' | 'MANUAL_CORRECTION_ADD' | 'MANUAL_CORRECTION_SUBTRACT' | 'INITIAL_STOCK' | 'SALE_DEDUCTION' | 'RETURN_ADDITION' | 'PRODUCTION_YIELD';
+export const productStockAdjustmentTypes: ProductStockAdjustmentType[] = ['PENDING_APPROVAL', 'ADDITION', 'MANUAL_CORRECTION_ADD', 'MANUAL_CORRECTION_SUBTRACT', 'INITIAL_STOCK', 'SALE_DEDUCTION', 'RETURN_ADDITION', 'PRODUCTION_YIELD'];
 
 export interface ProductStockAdjustmentLog {
   id: string; // Log entry ID

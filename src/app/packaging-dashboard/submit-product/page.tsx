@@ -20,7 +20,7 @@ export default function SubmitProductPage() {
   const router = useRouter();
   const { toast } = useToast();
 
-  const [submissionId, setSubmissionId] = useState(`SUB-${Date.now().toString().slice(-6)}`);
+  const [submissionNumber, setSubmissionNumber] = useState(`SUB-${Date.now().toString().slice(-6)}`);
   const [submissionDate, setSubmissionDate] = useState<Date | undefined>(new Date());
   const [selectedProductId, setSelectedProductId] = useState<string | undefined>();
   const [quantity, setQuantity] = useState<number>(0);
@@ -35,11 +35,13 @@ export default function SubmitProductPage() {
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
       .then(res => res.ok ? res.json() : Promise.reject('Failed to fetch products'))
       .then(data => {
+        let productsToSet: Product[] = [];
         if (data.success && Array.isArray(data.data)) {
-          setAvailableProducts(data.data);
-        } else {
-          setAvailableProducts([]);
+          productsToSet = data.data;
+        } else if (Array.isArray(data)) {
+          productsToSet = data;
         }
+        setAvailableProducts(productsToSet);
       })
       .catch(error => toast({ title: "Fetch Error", description: "Could not load finished products.", variant: "destructive" }))
       .finally(() => setIsLoadingProducts(false));
@@ -62,17 +64,26 @@ export default function SubmitProductPage() {
         return;
     }
 
+    // This payload creates a log entry with a "PENDING_APPROVAL" status.
+    // The backend script for this type should NOT adjust stock.
     const payload = {
-        submissionNumber: submissionId,
-        productId: selectedProduct.id,
-        productName: selectedProduct.name,
-        quantity: Number(quantity),
-        submittedAt: format(submissionDate, "yyyy-MM-dd HH:mm:ss"),
-        notes,
+        batchLogNumber: submissionNumber, // Using batch field for a single submission number
+        items: [{
+            logNumber: submissionNumber,
+            productId: selectedProduct.id,
+            productName: selectedProduct.name,
+            quantityAdjusted: Number(quantity),
+            adjustmentType: 'PENDING_APPROVAL', // This is the key change
+            adjustmentDate: format(submissionDate, "yyyy-MM-dd HH:mm:ss"),
+            notes: `Submitted from Packaging. ${notes || ''}`.trim(),
+            previousStock: Number(selectedProduct.stock), // Log current stock for reference
+            newStock: Number(selectedProduct.stock), // New stock is same as previous for pending items
+        }]
     };
     
     try {
-        const response = await fetch('https://sajfoods.net/busa-api/database/submit_stock_for_approval.php', {
+        // Use the batch endpoint to create a single log item
+        const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -118,13 +129,13 @@ export default function SubmitProductPage() {
         <Card className="max-w-2xl mx-auto">
           <CardHeader>
             <CardTitle>Submission Details</CardTitle>
-            <CardDescription>Log a batch of finished products ready to be moved into main inventory.</CardDescription>
+            <CardDescription>Log a batch of finished products ready to be moved into main inventory. This will await acceptance from the Inventory department.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="submissionId">Submission ID</Label>
-                <Input id="submissionId" value={submissionId} onChange={e => setSubmissionId(e.target.value)} />
+                <Label htmlFor="submissionNumber">Submission ID</Label>
+                <Input id="submissionNumber" value={submissionNumber} onChange={e => setSubmissionNumber(e.target.value)} />
               </div>
               <div>
                 <Label htmlFor="submissionDate">Submission Date <span className="text-destructive">*</span></Label>
@@ -158,7 +169,7 @@ export default function SubmitProductPage() {
           </CardContent>
           <CardFooter className="flex justify-end">
              <Button type="submit" disabled={isLoading || isLoadingProducts}>
-                {isLoading ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Submitting...</> : <><PackageCheck className="mr-2 h-4 w-4"/>Submit to Inventory</>}
+                {isLoading ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Submitting...</> : <><PackageCheck className="mr-2 h-4 w-4"/>Submit for Approval</>}
             </Button>
           </CardFooter>
         </Card>

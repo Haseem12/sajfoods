@@ -31,13 +31,15 @@ export default function ProductStockLogPage() {
       if (!response.ok) throw new Error(`Failed to fetch stock logs: ${response.status}`);
       const data = await response.json();
       if (data.success && Array.isArray(data.data)) {
-        setStockLogs(data.data.map((log: any) => ({
-          ...log,
-          adjustmentDate: log.adjustmentDate ? parseISO(log.adjustmentDate) : new Date(),
-          quantityAdjusted: Number(log.quantityAdjusted || 0),
-          previousStock: Number(log.previousStock || 0),
-          newStock: Number(log.newStock || 0),
-          createdAt: log.createdAt ? parseISO(log.createdAt) : new Date(),
+        setStockLogs(data.data
+            .filter((log: any) => log.adjustmentType !== 'PENDING_APPROVAL') // Exclude pending items from this log view
+            .map((log: any) => ({
+              ...log,
+              adjustmentDate: log.adjustmentDate ? parseISO(log.adjustmentDate) : new Date(),
+              quantityAdjusted: Number(log.quantityAdjusted || 0),
+              previousStock: Number(log.previousStock || 0),
+              newStock: Number(log.newStock || 0),
+              createdAt: log.createdAt ? parseISO(log.createdAt) : new Date(),
         })));
       } else {
         setStockLogs([]);
