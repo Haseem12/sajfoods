@@ -125,25 +125,23 @@ export default function ProductStockLogForm({
   const handleItemChange = (id: string, field: keyof StockOperationItem, value: string | number) => {
     setItems(prevItems => prevItems.map(item => {
       if (item.id === id) {
-        const updatedItem = { ...item };
-        
+        let updatedItem = { ...item };
+
         if (field === 'productId') {
-          updatedItem.productId = value as string;
-          const selectedProduct = availableProducts.find(p => p.id === value);
-          if (selectedProduct) {
-            updatedItem.productName = selectedProduct.name;
-            updatedItem.currentStock = selectedProduct.stock;
-            updatedItem.unitOfMeasure = selectedProduct.unitOfMeasure;
-            if (!isEditMode) updatedItem.quantityToAdjust = 0;
-          } else {
-            updatedItem.productName = 'N/A'; 
-            updatedItem.currentStock = 0; 
-            updatedItem.unitOfMeasure = 'N/A';
-          }
+          const newProductId = value as string;
+          const selectedProduct = availableProducts.find(p => p.id === newProductId);
+          updatedItem = {
+            ...updatedItem,
+            productId: newProductId,
+            productName: selectedProduct?.name || 'N/A',
+            currentStock: selectedProduct?.stock || 0,
+            unitOfMeasure: selectedProduct?.unitOfMeasure || 'N/A',
+            quantityToAdjust: isEditMode ? updatedItem.quantityToAdjust : 0,
+          };
         } else if (field === 'quantityToAdjust') {
-            updatedItem.quantityToAdjust = Number(value) || 0;
+          updatedItem.quantityToAdjust = Number(value) || 0;
         }
-        
+
         return updatedItem;
       }
       return item;
