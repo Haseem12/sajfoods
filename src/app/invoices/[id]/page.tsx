@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Send, Download, Edit, Box, User, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Printer, Send, Download, Edit, Box, User, RefreshCw, AlertTriangle, Trash2 } from 'lucide-react';
 import type { Invoice } from '@/types';
 import { format } from 'date-fns';
 import Image from 'next/image';
@@ -96,6 +96,29 @@ export default function InvoiceDetailPage() {
   const handlePrint = () => {
     window.print();
   };
+  
+  const handleDeleteInvoice = async () => {
+    if (!invoice) return;
+    try {
+      const response = await fetch('https://sajfoods.net/busa-api/database/delete_invoice.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: invoice.id }),
+      });
+      const result = await response.json();
+      if (result.success) {
+        toast({
+          title: "Invoice Deleted",
+          description: `Invoice "${invoice?.invoiceNumber}" has been removed.`,
+        });
+        router.push('/invoices');
+      } else {
+        throw new Error(result.message || "Failed to delete invoice from server.");
+      }
+    } catch (error: any) {
+      toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+    }
+  };
 
   if (isLoading) {
     return (
@@ -120,6 +143,8 @@ export default function InvoiceDetailPage() {
       </div>
     );
   }
+  
+  const hasItems = invoice.items && Array.isArray(invoice.items) && invoice.items.length > 0;
 
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 print:p-0">
@@ -131,6 +156,27 @@ export default function InvoiceDetailPage() {
             <Link href={`/invoices/${invoice.id}/edit`} passHref><Button variant="outline"><Edit className="mr-2 h-4 w-4" /> Edit</Button></Link>
             <Button variant="outline" onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Print</Button>
             <Button variant="outline" onClick={handlePrint}><Download className="mr-2 h-4 w-4" /> Download PDF</Button>
+            <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="destructive">
+                    <Trash2 className="mr-2 h-4 w-4" /> Delete
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This action cannot be undone. This will permanently delete invoice "{invoice.invoiceNumber}".
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDeleteInvoice} className="bg-destructive hover:bg-destructive/90">
+                      Yes, delete invoice
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             </div>
         </div>
 
@@ -182,15 +228,17 @@ export default function InvoiceDetailPage() {
                     <TableHead className="text-right">Total</TableHead>
                 </TableRow></TableHeader>
                 <TableBody>
-                {(invoice.items || []).map((item, index) => (
+                {hasItems ? invoice.items.map((item, index) => (
                     <TableRow key={`${item.productId}-${index}`}>
-                    <TableCell>{item.productName}</TableCell>
+                    <TableCell className="font-medium">{item.productName}</TableCell>
                     <TableCell className="text-center">{item.quantity}</TableCell>
                     <TableCell className="text-center">{item.unitOfMeasure || 'PCS'}</TableCell>
                     <TableCell className="text-right">{formatCurrency(item.unitPrice)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(item.totalPrice)}</TableCell>
                     </TableRow>
-                ))}
+                )) : (
+                  <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">No items found for this invoice.</TableCell></TableRow>
+                )}
                 </TableBody>
             </Table>
 
