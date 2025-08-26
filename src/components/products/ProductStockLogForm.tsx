@@ -125,8 +125,10 @@ export default function ProductStockLogForm({
   const handleItemChange = (id: string, field: keyof StockOperationItem, value: string | number) => {
     setItems(prevItems => prevItems.map(item => {
       if (item.id === id) {
-        const updatedItem = { ...item, [field]: value };
+        const updatedItem = { ...item };
+        
         if (field === 'productId') {
+          updatedItem.productId = value as string;
           const selectedProduct = availableProducts.find(p => p.id === value);
           if (selectedProduct) {
             updatedItem.productName = selectedProduct.name;
@@ -134,12 +136,14 @@ export default function ProductStockLogForm({
             updatedItem.unitOfMeasure = selectedProduct.unitOfMeasure;
             if (!isEditMode) updatedItem.quantityToAdjust = 0;
           } else {
-            updatedItem.productName = 'N/A'; updatedItem.currentStock = 0; updatedItem.unitOfMeasure = 'N/A';
+            updatedItem.productName = 'N/A'; 
+            updatedItem.currentStock = 0; 
+            updatedItem.unitOfMeasure = 'N/A';
           }
-        }
-        if (field === 'quantityToAdjust') {
+        } else if (field === 'quantityToAdjust') {
             updatedItem.quantityToAdjust = Number(value) || 0;
         }
+        
         return updatedItem;
       }
       return item;
@@ -207,7 +211,7 @@ export default function ProductStockLogForm({
           previousStock: Number(item.currentStock), 
           newStock: Number(item.currentStock) + Number(item.quantityToAdjust),
       }));
-      const overallPayload = { batchLogNumber: batchLogNumber, items: batchStockLogPayloads };
+      const overallPayload = { items: batchStockLogPayloads };
       
       try {
         const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
