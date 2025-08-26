@@ -52,7 +52,7 @@ export default function SalesPage() {
   }, [toast]);
 
   const filteredSales = sales.filter(sale =>
-    (sale.id?.toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
+    (String(sale.id).toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
     (sale.customer?.name?.toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
     (sale.status?.toLowerCase() || '').includes(searchTerm.toLowerCase())
   );
