@@ -67,7 +67,8 @@ export default function SubmitProductPage() {
     // This payload creates a log entry with a "PENDING_APPROVAL" status.
     // The backend script for this type should NOT adjust stock.
     const payload = {
-        batchLogNumber: submissionNumber, // Using batch field for a single submission number
+        // The payload should be an object with an 'items' array.
+        // The `save_product_stock_log_batch.php` script expects this structure.
         items: [{
             logNumber: submissionNumber,
             productId: selectedProduct.id,
