@@ -123,21 +123,22 @@ export default function NewProductionBatchPage() {
     e.preventDefault();
     setIsSubmitting(true);
 
-    if (
-      !productionDate ||
-      consumedItems.some((i) => !i.materialId || i.quantity <= 0)
-    ) {
+    const validConsumedItems = consumedItems.filter(
+      (i) => i.materialId && i.quantity > 0
+    );
+
+    if (!productionDate || validConsumedItems.length === 0) {
       toast({
         title: "Validation Error",
         description:
-          "Please fill all fields, including production date, and ensure all quantities are greater than zero.",
+          "Please set a production date and specify at least one material with a quantity greater than zero.",
         variant: "destructive",
       });
       setIsSubmitting(false);
       return;
     }
 
-    for (const item of consumedItems) {
+    for (const item of validConsumedItems) {
       const material = availableRawMaterials.find(
         (m) => m.id === item.materialId
       );
@@ -157,7 +158,7 @@ export default function NewProductionBatchPage() {
     const payload = {
       batchId,
       productionDate: format(productionDate, "yyyy-MM-dd"),
-      consumedItems: consumedItems.map((item) => ({
+      consumedItems: validConsumedItems.map((item) => ({
         materialId: item.materialId,
         quantityUsed: item.quantity,
       })),
