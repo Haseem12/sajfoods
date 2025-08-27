@@ -8,36 +8,43 @@ $username = "your_db_username";
 $password = "your_db_password";
 $dbname = "your_db_name";
 
-$conn = new mysqli($servername, $username, $password, $dbname);
+try {
+    $conn = new mysqli($servername, $username, $password, $dbname);
 
-if ($conn->connect_error) {
-    http_response_code(500);
-    echo json_encode(["success" => false, "message" => "Database connection failed: " . $conn->connect_error]);
-    exit();
-}
+    if ($conn->connect_error) {
+        throw new Exception("Database connection failed: " . $conn->connect_error);
+    }
 
-// --- Fetch Milk Deliveries ---
-$sql = "SELECT d.id, d.deliveryId, d.deliveryDate, d.supplierId, s.name as supplierName, d.quantityLtrs, d.temperature, d.fatPercentage, d.status, d.notes, d.createdAt, d.updatedAt 
-        FROM milk_deliveries d
-        LEFT JOIN ledger_accounts s ON d.supplierId = s.id
-        ORDER BY d.deliveryDate DESC, d.createdAt DESC";
-        
-$result = $conn->query($sql);
+    // --- Fetch Milk Deliveries ---
+    $sql = "SELECT d.id, d.deliveryId, d.deliveryDate, d.supplierId, s.name as supplierName, d.quantityLtrs, d.temperature, d.fatPercentage, d.status, d.notes, d.createdAt, d.updatedAt 
+            FROM milk_deliveries d
+            LEFT JOIN ledger_accounts s ON d.supplierId = s.id
+            ORDER BY d.deliveryDate DESC, d.createdAt DESC";
+            
+    $result = $conn->query($sql);
 
-$deliveries = [];
-if ($result) {
+    if (!$result) {
+        throw new Exception("Query failed: " . $conn->error);
+    }
+
+    $deliveries = [];
     while ($row = $result->fetch_assoc()) {
-         // Ensure numeric types are correctly cast
-        $row['quantityLtrs'] = (float)$row['quantityLtrs'];
+        // Ensure numeric types are correctly cast
+        $row['quantityLtrs'] = isset($row['quantityLtrs']) ? (float)$row['quantityLtrs'] : 0;
         $row['temperature'] = isset($row['temperature']) ? (float)$row['temperature'] : null;
         $row['fatPercentage'] = isset($row['fatPercentage']) ? (float)$row['fatPercentage'] : null;
         $deliveries[] = $row;
     }
+    
+    http_response_code(200);
     echo json_encode(["success" => true, "data" => $deliveries]);
-} else {
-    http_response_code(500);
-    echo json_encode(["success" => false, "message" => "Failed to fetch milk deliveries.", "error" => $conn->error]);
-}
 
-$conn->close();
+} catch (Exception $e) {
+    http_response_code(500);
+    echo json_encode(["success" => false, "message" => "An error occurred: " . $e->getMessage()]);
+} finally {
+    if (isset($conn)) {
+        $conn->close();
+    }
+}
 ?>

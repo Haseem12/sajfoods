@@ -5,6 +5,7 @@ header("Access-Control-Allow-Methods: POST, OPTIONS");
 header("Access-Control-Max-Age: 3600");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
+// Handle preflight OPTIONS request
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit();
@@ -24,44 +25,44 @@ if ($conn->connect_error) {
     exit();
 }
 
-// --- Get Input Data ---
-$data = json_decode(file_get_contents("php://input"));
-
-if (
-    !isset($data->deliveryId) ||
-    !isset($data->deliveryDate) ||
-    !isset($data->quantityLtrs)
-) {
-    http_response_code(400);
-    echo json_encode(["success" => false, "message" => "Incomplete milk delivery data provided."]);
-    exit();
-}
-
-$conn->begin_transaction();
-
+// --- Main Logic ---
 try {
+    $data = json_decode(file_get_contents("php://input"));
+
+    // Basic validation
+    if (
+        !isset($data->deliveryId) ||
+        !isset($data->deliveryDate) ||
+        !isset($data->quantityLtrs) ||
+        empty(trim($data->deliveryId)) ||
+        empty(trim($data->deliveryDate)) ||
+        !is_numeric($data->quantityLtrs) ||
+        $data->quantityLtrs <= 0
+    ) {
+        http_response_code(400);
+        throw new Exception("Incomplete or invalid milk delivery data provided.");
+    }
+    
+    $conn->begin_transaction();
+
     // --- Define Payload ---
     $id = "milk_" . uniqid();
-    $deliveryId = $data->deliveryId;
+    $deliveryId = trim($data->deliveryId);
     $deliveryDate = $data->deliveryDate;
-    $quantityLtrs = $data->quantityLtrs;
-    $temperature = $data->temperature ?? null;
-    $fatPercentage = $data->fatPercentage ?? null;
-    $notes = $data->notes ?? '';
+    $quantityLtrs = (float)$data->quantityLtrs;
+    $temperature = isset($data->temperature) && is_numeric($data->temperature) ? (float)$data->temperature : null;
+    $fatPercentage = isset($data->fatPercentage) && is_numeric($data->fatPercentage) ? (float)$data->fatPercentage : null;
+    $notes = isset($data->notes) ? trim($data->notes) : '';
     $createdAt = date('Y-m-d H:i:s');
-    $updatedAt = date('Y-m-d H:i:s');
-    
-    // =========================================================================
+
     // IMPORTANT: The system identifies the milk tank by the SKU 'MILK-TANK-001'.
-    // Ensure you have created a raw material item with this exact SKU.
-    // =========================================================================
     $milk_material_sku = 'MILK-TANK-001';
 
     // 1. Log the delivery for record-keeping
     $stmt_log = $conn->prepare(
         "INSERT INTO milk_deliveries (id, deliveryId, deliveryDate, quantityLtrs, temperature, fatPercentage, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, 'Accepted', ?, ?, ?)"
     );
-    $stmt_log->bind_param("ssdddsiss", $id, $deliveryId, $deliveryDate, $quantityLtrs, $temperature, $fatPercentage, $notes, $createdAt, $updatedAt);
+    $stmt_log->bind_param("ssdddsiss", $id, $deliveryId, $deliveryDate, $quantityLtrs, $temperature, $fatPercentage, $notes, $createdAt, $createdAt);
 
     if (!$stmt_log->execute()) {
         throw new Exception("Failed to log milk delivery: " . $stmt_log->error);
@@ -86,10 +87,14 @@ try {
     echo json_encode(["success" => true, "message" => "Milk collection recorded and stock updated successfully.", "id" => $id]);
 
 } catch (Exception $e) {
-    $conn->rollback();
+    if ($conn->autocommit) { // Check if transaction was started
+        $conn->rollback();
+    }
     http_response_code(500);
     echo json_encode(["success" => false, "message" => $e->getMessage()]);
+} finally {
+    if (isset($conn)) {
+        $conn->close();
+    }
 }
-
-$conn->close();
 ?>

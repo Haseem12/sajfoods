@@ -10,7 +10,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-
 // --- Database Connection ---
 $servername = "localhost";
 $username = "your_db_username";
@@ -25,25 +24,23 @@ if ($conn->connect_error) {
     exit();
 }
 
-// --- Get Input Data ---
-$data = json_decode(file_get_contents("php://input"));
-
-if (
-    !isset($data->batchId) ||
-    !isset($data->productionDate) ||
-    !isset($data->consumedItems) || !is_array($data->consumedItems)
-) {
-    http_response_code(400);
-    echo json_encode(["success" => false, "message" => "Incomplete production batch data provided. Missing batchId, productionDate, or consumedItems."]);
-    exit();
-}
-
 // --- Main Logic within a Transaction ---
-$conn->begin_transaction();
-
 try {
-    $batchId = $data->batchId;
-    $notes = $data->notes ?? '';
+    $data = json_decode(file_get_contents("php://input"));
+
+    if (
+        !isset($data->batchId) ||
+        !isset($data->productionDate) ||
+        !isset($data->consumedItems) || !is_array($data->consumedItems) || empty($data->consumedItems)
+    ) {
+        http_response_code(400);
+        throw new Exception("Incomplete production batch data provided. Missing batchId, productionDate, or consumedItems.");
+    }
+    
+    $conn->begin_transaction();
+
+    $batchId = trim($data->batchId);
+    $notes = isset($data->notes) ? trim($data->notes) : '';
     $productionDate = $data->productionDate;
 
     // 1. Process Consumed Raw Materials
@@ -53,13 +50,12 @@ try {
         "INSERT INTO raw_material_usage_logs (id, usageNumber, rawMaterialId, rawMaterialName, quantityUsed, unitOfMeasure, department, usageDate, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())"
     );
 
-    if (empty($data->consumedItems)) {
-        throw new Exception("No raw materials were consumed in this batch.");
-    }
-
     foreach ($data->consumedItems as $item) {
+        if (!isset($item->materialId) || !isset($item->quantityUsed) || !is_numeric($item->quantityUsed) || $item->quantityUsed <= 0) {
+            throw new Exception("Invalid item data in consumedItems array. Each item must have a materialId and a positive quantityUsed.");
+        }
         $materialId = $item->materialId;
-        $quantityUsed = $item->quantityUsed;
+        $quantityUsed = (float)$item->quantityUsed;
 
         // Check for sufficient stock
         $stmt_check_raw_stock->bind_param("s", $materialId);
@@ -72,6 +68,7 @@ try {
         if ($material['stock'] < $quantityUsed) {
             throw new Exception("Insufficient stock for material '{$material['name']}'. Required: {$quantityUsed}, Available: {$material['stock']}.");
         }
+        $result->close();
 
         // Deduct stock
         $stmt_update_raw_stock->bind_param("ds", $quantityUsed, $materialId);
@@ -85,9 +82,10 @@ try {
         $usageNumber = "PROD-{$batchId}-{$materialId}";
         $department = 'Production';
         $log_notes = "Consumed for production batch {$batchId}. " . $notes;
-        $stmt_log_usage->bind_param("ssssdssss", $log_id, $usageNumber, $materialId, $material['name'], $quantityUsed, $material['unitOfMeasure'] ?? 'N/A', $department, $productionDate, $log_notes);
+        $stmt_log_usage->bind_param("ssssdssss", $log_id, $usageNumber, $materialId, $material['name'], $quantityUsed, $material['unitOfMeasure'], $department, $productionDate, $log_notes);
         $stmt_log_usage->execute();
     }
+    
     $stmt_check_raw_stock->close();
     $stmt_update_raw_stock->close();
     $stmt_log_usage->close();
@@ -98,11 +96,14 @@ try {
     echo json_encode(["success" => true, "message" => "Production batch processed successfully. Raw material stock levels updated.", "id" => $batchId]);
 
 } catch (Exception $e) {
-    // If any step fails, roll back the entire transaction
-    $conn->rollback();
+    if ($conn->autocommit) {
+        $conn->rollback();
+    }
     http_response_code(500);
     echo json_encode(["success" => false, "message" => $e->getMessage()]);
+} finally {
+    if (isset($conn)) {
+        $conn->close();
+    }
 }
-
-$conn->close();
 ?>
