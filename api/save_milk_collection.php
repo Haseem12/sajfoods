@@ -50,7 +50,11 @@ try {
     $createdAt = date('Y-m-d H:i:s');
     $updatedAt = date('Y-m-d H:i:s');
     
-    // IMPORTANT: Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item in the raw_materials table.
+    // =========================================================================
+    // IMPORTANT: CONFIGURE THIS VALUE
+    // Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item 
+    // from your `raw_materials` table.
+    // =========================================================================
     $milk_material_id = 'raw_1';
 
     // 1. Log the delivery for record-keeping
@@ -72,7 +76,7 @@ try {
         throw new Exception("Failed to update milk tank stock: " . $stmt_update_stock->error);
     }
     if ($stmt_update_stock->affected_rows === 0) {
-        throw new Exception("Milk tank raw material (ID: {$milk_material_id}) not found. Stock not updated.");
+        throw new Exception("Milk tank raw material (ID: {$milk_material_id}) not found. Please ensure this ID exists in the `raw_materials` table and that you have created the 'Fresh Cow Milk' item.");
     }
     $stmt_update_stock->close();
 

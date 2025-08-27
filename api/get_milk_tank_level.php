@@ -17,8 +17,11 @@ if ($conn->connect_error) {
 }
 
 // --- Fetch Milk Tank Level ---
-// We assume 'Fresh Cow Milk' is identified by a specific, known ID.
-// IMPORTANT: Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item in the raw_materials table.
+// =========================================================================
+// IMPORTANT: CONFIGURE THIS VALUE
+// Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item 
+// from your `raw_materials` table.
+// =========================================================================
 $milk_material_id = 'raw_1';
 
 $stmt = $conn->prepare("SELECT stock FROM raw_materials WHERE id = ?");
@@ -31,7 +34,7 @@ if ($result->num_rows > 0) {
     echo json_encode(["success" => true, "data" => ["tankLevelLtrs" => (float)$row['stock']]]);
 } else {
     http_response_code(404);
-    echo json_encode(["success" => false, "message" => "Fresh Cow Milk raw material record not found."]);
+    echo json_encode(["success" => false, "message" => "Fresh Cow Milk raw material record not found (ID: {$milk_material_id}). Please ensure this ID exists in the `raw_materials` table."]);
 }
 
 $stmt->close();
