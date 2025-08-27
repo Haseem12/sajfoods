@@ -1,289 +1,258 @@
 
-"use client";
+"use client"
 
-import React, { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Printer, Send, Download, Edit, Box, User, RefreshCw, AlertTriangle, Trash2 } from 'lucide-react';
-import type { Invoice } from '@/types';
-import { format } from 'date-fns';
-import Image from 'next/image';
-import { useToast } from '@/hooks/use-toast';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import type React from "react"
+import { useState, useEffect } from "react"
+import { useParams, useRouter } from "next/navigation"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Separator } from "@/components/ui/separator"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { ArrowLeft, Edit, Trash2, RefreshCw, Send, AlertTriangle, Printer, Download } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
+import type { Invoice } from "@/types"
+import { format } from "date-fns"
 
-export default function InvoiceDetailPage() {
-  const params = useParams();
-  const router = useRouter();
-  const { toast } = useToast();
-  const invoiceId = params.id as string;
-
-  const [invoice, setInvoice] = useState<Invoice | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export default function InvoiceDetailsPage() {
+  const params = useParams()
+  const [invoice, setInvoice] = useState<Invoice | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const router = useRouter()
+  const { toast } = useToast()
 
   useEffect(() => {
-    if (invoiceId) {
-      setIsLoading(true);
-      setError(null);
-      fetch(`https://sajfoods.net/busa-api/database/get_invoice.php?id=${invoiceId}`)
-        .then(res => {
-          if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-          return res.json();
-        })
-        .then((data : Invoice | {success: boolean, data?: Invoice, message?: string}) => {
-          let fetchedInvoice: Invoice | undefined;
-          if ('success' in data) { // Response is {success: ..., data: ...}
-            if (data.success && data.data) {
-              fetchedInvoice = data.data;
-            } else {
-              throw new Error(data.message || "Failed to fetch invoice data.");
-            }
-          } else { // Direct invoice object
-            fetchedInvoice = data;
+    if (!params.id) return
+    const fetchInvoice = async () => {
+      setIsLoading(true)
+      setError(null)
+      try {
+        const response = await fetch(
+          `https://sajfoods.net/busa-api/database/get_invoice.php?id=${params.id}`
+        )
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
+        const data = await response.json()
+        if (data.success && data.data) {
+          const invoiceData = {
+            ...data.data,
+            issueDate: new Date(data.data.issueDate),
+            dueDate: new Date(data.data.dueDate),
+            items: Array.isArray(data.data.items) ? data.data.items : JSON.parse(data.data.items || '[]')
           }
-
-          if (fetchedInvoice) {
-             let itemsArray = [];
-             if (Array.isArray(fetchedInvoice.items)) {
-                itemsArray = fetchedInvoice.items;
-             } else if (typeof fetchedInvoice.items === 'string') {
-                try {
-                    const parsedItems = JSON.parse(fetchedInvoice.items);
-                    if(Array.isArray(parsedItems)) {
-                        itemsArray = parsedItems;
-                    }
-                } catch(e) {
-                    console.error("Failed to parse invoice items string:", e);
-                }
-             }
-
-            const formattedInvoice = {
-                ...fetchedInvoice,
-                issueDate: new Date(fetchedInvoice.issueDate),
-                dueDate: new Date(fetchedInvoice.dueDate),
-                items: itemsArray,
-            };
-            setInvoice(formattedInvoice);
-          } else {
-            setInvoice(null); 
-            setError("Invoice not found.");
-          }
-        })
-        .catch(err => {
-          console.error("Error fetching invoice:", err);
-          setError(err.message || "An unknown error occurred.");
-          setInvoice(null);
-          toast({title: "Error", description: `Failed to load invoice: ${err.message}`, variant: "destructive"});
-        })
-        .finally(() => setIsLoading(false));
+          setInvoice(invoiceData)
+        } else {
+          setError(data.message || "Invoice not found or invalid response format")
+        }
+      } catch (err: any) {
+        setError(`Failed to fetch invoice: ${err.message}`)
+      } finally {
+        setIsLoading(false)
+      }
     }
-  }, [invoiceId, toast]);
-  
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
-  };
+    fetchInvoice()
+  }, [params.id])
 
-  const getStatusBadgeVariant = (status: Invoice['status']): "default" | "secondary" | "destructive" | "outline" => {
-    switch (status) {
-      case 'Paid': return 'default'; case 'Sent': return 'secondary'; case 'Draft': return 'outline';
-      case 'Overdue': return 'destructive'; case 'Cancelled': return 'destructive'; default: return 'outline';
-    }
-  };
-
-  const handlePrint = () => {
-    window.print();
-  };
-  
   const handleDeleteInvoice = async () => {
     if (!invoice) return;
     try {
-      const response = await fetch('https://sajfoods.net/busa-api/database/delete_invoice.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: invoice.id }),
-      });
-      const result = await response.json();
+      const response = await fetch("https://sajfoods.net/busa-api/database/delete_invoice.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: params.id }),
+      })
+      const result = await response.json()
       if (result.success) {
-        toast({
-          title: "Invoice Deleted",
-          description: `Invoice "${invoice?.invoiceNumber}" has been removed.`,
-        });
-        router.push('/invoices');
+        toast({ title: "Invoice Deleted", description: `Invoice "${invoice.invoiceNumber}" has been removed.` })
+        router.push("/invoices")
       } else {
-        throw new Error(result.message || "Failed to delete invoice from server.");
+        throw new Error(result.message || "Failed to delete invoice.")
       }
-    } catch (error: any) {
-      toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+    } catch (err: any) {
+      toast({ title: "Delete Failed", description: err.message, variant: "destructive" })
     }
-  };
-
-  if (isLoading) {
-    return (
-        <div className="flex flex-col items-center justify-center h-full p-4 text-center">
-            <RefreshCw className="h-8 w-8 animate-spin text-primary mb-3" />
-            <p className="text-muted-foreground">Loading invoice details...</p>
-        </div>
-    );
-  }
-
-  if (error) {
-    return <div className="flex flex-col items-center justify-center h-full"><p className="text-destructive mb-4">Error: {error}</p>
-      <Link href="/invoices" passHref><Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" /> Go Back to Invoices</Button></Link>
-    </div>;
-  }
-
-  if (!invoice) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full">
-        <p className="mb-4">Invoice not found.</p>
-        <Link href="/invoices" passHref><Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" /> Go Back to Invoices</Button></Link>
-      </div>
-    );
   }
   
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const formatCurrency = (amount: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(amount)
+  const formatDate = (date: Date | string) => format(new Date(date), "PPP")
+
+  const getStatusBadgeVariant = (status: Invoice["status"]): "default" | "secondary" | "destructive" | "outline" => {
+    switch (status) {
+      case "Paid": return "default"
+      case "Sent": return "secondary"
+      case "Draft": return "outline"
+      case "Overdue": return "destructive"
+      case "Cancelled": return "destructive"
+      default: return "outline"
+    }
+  }
+
+  if (isLoading) return <div className="flex justify-center items-center h-full"><RefreshCw className="h-8 w-8 animate-spin" /></div>
+  if (error) return <div className="text-center text-red-500">Error: {error}</div>
+  if (!invoice) return <div className="text-center">Invoice not found.</div>
+
   const hasItems = invoice.items && Array.isArray(invoice.items) && invoice.items.length > 0;
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 print:p-0">
-        <div className="flex items-center justify-between mb-6 print:hidden">
-            <Link href="/invoices" passHref>
-            <Button variant="outline" size="icon" className="h-8 w-8"><ArrowLeft className="h-4 w-4" /><span className="sr-only">Back</span></Button>
-            </Link>
-            <div className="flex gap-2">
-            <Link href={`/invoices/${invoice.id}/edit`} passHref><Button variant="outline"><Edit className="mr-2 h-4 w-4" /> Edit</Button></Link>
-            <Button variant="outline" onClick={handlePrint}><Printer className="mr-2 h-4 w-4" /> Print</Button>
-            <Button variant="outline" onClick={handlePrint}><Download className="mr-2 h-4 w-4" /> Download PDF</Button>
-            <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="destructive">
-                    <Trash2 className="mr-2 h-4 w-4" /> Delete
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This action cannot be undone. This will permanently delete invoice "{invoice.invoiceNumber}".
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleDeleteInvoice} className="bg-destructive hover:bg-destructive/90">
-                      Yes, delete invoice
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-            </div>
+    <div id="printable-invoice-area" className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+      <div className="flex justify-between items-center mb-6 print:hidden">
+        <Link href="/invoices">
+          <Button variant="outline" size="sm"><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
+        </Link>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print</Button>
+           <Button variant="outline" size="sm" onClick={handlePrint}><Download className="mr-2 h-4 w-4" />Download</Button>
+          <Link href={`/invoices/${params.id}/edit`}>
+            <Button size="sm"><Edit className="mr-2 h-4 w-4" />Edit</Button>
+          </Link>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" size="sm"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                <AlertDialogDescription>This action cannot be undone. This will permanently delete invoice "{invoice.invoiceNumber}".</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteInvoice}>Delete</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
+      </div>
 
-        <Card className="w-full shadow-lg print:shadow-none print:border-none" id="printable-invoice">
-            <CardHeader className="bg-muted/50 p-6 print:bg-transparent">
-            <div className="flex justify-between items-start">
-                <div>
-                {invoice.companyDetails.logoUrl && (
-                    <Image 
-                        src={invoice.companyDetails.logoUrl.startsWith('https://sajfoods.net') ? invoice.companyDetails.logoUrl : "https://placehold.co/100x40.png"}
-                        alt={`${invoice.companyDetails.name} logo`} 
-                        width={100} height={40} className="mb-4 h-auto" data-ai-hint="company logo" 
-                    />
-                )}
-                <h1 className="text-2xl font-bold">Invoice {invoice.invoiceNumber}</h1>
-                <Badge variant={getStatusBadgeVariant(invoice.status)} className="mt-1">{invoice.status}</Badge>
-                </div>
-                <div className="text-right">
-                <p className="font-semibold">{invoice.companyDetails.name}</p>
-                <p className="text-sm text-muted-foreground">{invoice.companyDetails.address}</p>
-                {invoice.companyDetails.phone && <p className="text-sm text-muted-foreground">Phone: {invoice.companyDetails.phone}</p>}
-                {invoice.companyDetails.email && <p className="text-sm text-muted-foreground">Email: {invoice.companyDetails.email}</p>}
-                </div>
+      <Card className="w-full shadow-lg print:shadow-none print:border-none">
+        <CardHeader className="bg-muted/30 p-6 print:bg-transparent">
+          <div className="flex flex-col sm:flex-row justify-between items-start">
+            <div>
+              <h1 className="text-3xl font-bold text-primary">INVOICE</h1>
+              <p className="text-muted-foreground"># {invoice.invoiceNumber}</p>
             </div>
-            </CardHeader>
-            <CardContent className="p-6">
-            <div className="grid md:grid-cols-2 gap-6 mb-8">
-                <div>
-                <h3 className="text-lg font-semibold mb-2">Bill To:</h3>
-                <Link href={`/ledger-accounts/${invoice.customer.id}`} passHref>
-                    <Button variant="link" className="p-0 h-auto text-base font-medium text-primary hover:underline">
-                    <User className="mr-2 h-4 w-4" />{invoice.customer.name}
-                    </Button>
-                </Link>
-                {invoice.customer.address && <p className="text-sm text-muted-foreground mt-1">{invoice.customer.address}</p>}
-                {invoice.customer.email && <p className="text-sm text-muted-foreground">{invoice.customer.email}</p>}
-                </div>
-                <div className="text-right md:text-left">
-                <p><span className="font-semibold">Invoice Date:</span> {format(new Date(invoice.issueDate), 'PPP')}</p>
-                <p><span className="font-semibold">Due Date:</span> {format(new Date(invoice.dueDate), 'PPP')}</p>
-                {invoice.saleId && <p><span className="font-semibold">Sale ID:</span> {invoice.saleId}</p>}
-                </div>
+            <div className="text-right mt-4 sm:mt-0">
+              <h2 className="text-xl font-semibold">{invoice.companyDetails.name}</h2>
+              <p className="text-sm text-muted-foreground">{invoice.companyDetails.address}</p>
+              <p className="text-sm text-muted-foreground">{invoice.companyDetails.phone}</p>
+              <p className="text-sm text-muted-foreground">{invoice.companyDetails.email}</p>
             </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div>
+              <h3 className="text-sm font-semibold text-muted-foreground mb-2">BILL TO</h3>
+              <p className="font-bold text-lg">{invoice.customer.name}</p>
+              <p className="text-sm text-muted-foreground">{invoice.customer.address}</p>
+              <p className="text-sm text-muted-foreground">{invoice.customer.email}</p>
+            </div>
+            <div className="text-left md:text-right">
+              <div className="grid grid-cols-2 gap-2">
+                <span className="font-semibold">Issue Date:</span>
+                <span>{formatDate(invoice.issueDate)}</span>
+                <span className="font-semibold">Due Date:</span>
+                <span>{formatDate(invoice.dueDate)}</span>
+                <span className="font-semibold">Status:</span>
+                <Badge variant={getStatusBadgeVariant(invoice.status)} className="w-fit md:ml-auto">{invoice.status}</Badge>
+              </div>
+            </div>
+          </div>
 
-            <Table>
-                <TableHeader><TableRow>
-                    <TableHead>Item</TableHead><TableHead className="text-center">Quantity</TableHead>
-                    <TableHead className="text-center">Unit</TableHead><TableHead className="text-right">Unit Price</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
-                </TableRow></TableHeader>
-                <TableBody>
-                {hasItems ? invoice.items.map((item, index) => (
-                    <TableRow key={`${item.productId}-${index}`}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[50%]">Item</TableHead>
+                <TableHead className="text-right">Quantity</TableHead>
+                <TableHead className="text-right">Unit Price</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {hasItems ? (
+                invoice.items.map((item, index) => (
+                  <TableRow key={item.productId || index}>
                     <TableCell className="font-medium">{item.productName}</TableCell>
-                    <TableCell className="text-center">{item.quantity}</TableCell>
-                    <TableCell className="text-center">{item.unitOfMeasure || 'PCS'}</TableCell>
+                    <TableCell className="text-right">{item.quantity}</TableCell>
                     <TableCell className="text-right">{formatCurrency(item.unitPrice)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(item.totalPrice)}</TableCell>
-                    </TableRow>
-                )) : (
-                  <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">No items found for this invoice.</TableCell></TableRow>
-                )}
-                </TableBody>
-            </Table>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center py-6 text-muted-foreground">No items found.</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
 
-            <div className="mt-6 flex justify-end">
-                <div className="w-full max-w-xs space-y-2">
-                <div className="flex justify-between"><span>Subtotal:</span><span>{formatCurrency(invoice.subTotal)}</span></div>
-                {invoice.discountAmount && invoice.discountAmount > 0 && (
-                    <div className="flex justify-between"><span>Discount:</span><span className="text-destructive">-{formatCurrency(invoice.discountAmount)}</span></div>
-                )}
-                {invoice.taxAmount && invoice.taxAmount > 0 && (
-                    <div className="flex justify-between"><span>Tax:</span><span>{formatCurrency(invoice.taxAmount)}</span></div>
-                )}
-                <div className="flex justify-between font-bold text-lg border-t pt-2 mt-2"><span>Total Amount Due:</span><span>{formatCurrency(invoice.totalAmount)}</span></div>
-                </div>
+          <Separator className="my-6" />
+
+          <div className="flex justify-end">
+            <div className="w-full max-w-sm space-y-2">
+              <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatCurrency(invoice.subTotal)}</span></div>
+              {invoice.discountAmount && invoice.discountAmount > 0 ? (
+                 <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span>-{formatCurrency(invoice.discountAmount)}</span></div>
+              ): null}
+              {invoice.taxAmount && invoice.taxAmount > 0 ? (
+                <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span>{formatCurrency(invoice.taxAmount)}</span></div>
+              ): null}
+              <Separator />
+              <div className="flex justify-between text-lg font-bold"><span className="text-primary">Total Amount Due</span><span className="text-primary">{formatCurrency(invoice.totalAmount)}</span></div>
             </div>
-            
-            {invoice.notes && (
-                <div className="mt-8 border-t pt-4">
-                <h4 className="font-semibold mb-1">Notes:</h4>
-                <p className="text-sm text-muted-foreground">{invoice.notes}</p>
-                </div>
-            )}
-            </CardContent>
-            <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground print:bg-transparent">
-            <p>Thank you for your business! Payments can be made via bank transfer or other approved methods.</p>
-            <p>If you have any questions concerning this invoice, please contact {invoice.companyDetails.name} at {invoice.companyDetails.email || invoice.companyDetails.phone}.</p>
-            </CardFooter>
-        </Card>
+          </div>
+          
+          {invoice.notes && (
+            <div className="mt-8 pt-4 border-t">
+              <h4 className="font-semibold mb-1">Notes:</h4>
+              <p className="text-sm text-muted-foreground whitespace-pre-wrap">{invoice.notes}</p>
+            </div>
+          )}
+        </CardContent>
+        <CardFooter className="bg-muted/50 p-6 text-center text-xs text-muted-foreground print:bg-transparent">
+          <p>Thank you for your business! Please make payments to the designated company account.</p>
+        </CardFooter>
+      </Card>
         <style jsx global>{`
             @media print {
-                body * {
-                    visibility: hidden;
+                body {
+                    -webkit-print-color-adjust: exact;
+                    print-color-adjust: exact;
                 }
-                #printable-invoice, #printable-invoice * {
-                    visibility: visible;
+                .print\\:hidden {
+                    display: none;
                 }
-                #printable-invoice {
-                    position: absolute;
-                    left: 0;
-                    top: 0;
-                    width: 100%;
+                .print\\:shadow-none {
+                   box-shadow: none;
+                }
+                .print\\:border-none {
+                   border: none;
+                }
+                .print\\:bg-transparent {
+                    background-color: transparent;
+                }
+                #printable-invoice-area {
+                    margin: 0;
+                    padding: 0;
+                    max-width: 100%;
                 }
             }
         `}</style>
     </div>
-  );
+  )
 }

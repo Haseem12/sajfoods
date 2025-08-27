@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -22,7 +21,7 @@ export default function SubmitProductPage() {
 
   const [submissionNumber, setSubmissionNumber] = useState(`SUB-${Date.now().toString().slice(-6)}`);
   const [submissionDate, setSubmissionDate] = useState<Date | undefined>(new Date());
-  const [selectedProductId, setSelectedProductId] = useState<string | undefined>();
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState<number>(0);
   const [notes, setNotes] = useState('');
   
@@ -30,6 +29,7 @@ export default function SubmitProductPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
 
+  // Fetch available products
   useEffect(() => {
     setIsLoadingProducts(true);
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
@@ -43,18 +43,33 @@ export default function SubmitProductPage() {
         }
         setAvailableProducts(productsToSet);
       })
-      .catch(error => toast({ title: "Fetch Error", description: "Could not load finished products.", variant: "destructive" }))
+      .catch(() => 
+        toast({ 
+          title: "Fetch Error", 
+          description: "Could not load finished products.", 
+          variant: "destructive" 
+        })
+      )
       .finally(() => setIsLoadingProducts(false));
   }, [toast]);
 
+  // Handle product selection
+  const handleProductSelect = (id: string) => {
+    const product = availableProducts.find(p => p.id === id) || null;
+    setSelectedProduct(product);
 
+    if (product) {
+      console.log("Selected Product ID:", product.id);
+      console.log("Selected Product Name:", product.name);
+    }
+  };
+
+  // Handle form submission
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
 
-    const selectedProduct = availableProducts.find(p => p.id === selectedProductId);
-
-    if (!submissionDate || !selectedProductId || !selectedProduct || quantity <= 0) {
+    if (!submissionDate || !selectedProduct || quantity <= 0) {
         toast({
             title: "Validation Error",
             description: "Please fill all required fields: Date, Product, and a positive Quantity.",
@@ -64,26 +79,21 @@ export default function SubmitProductPage() {
         return;
     }
 
-    // This payload creates a log entry with a "PENDING_APPROVAL" status.
-    // The backend script for this type should NOT adjust stock.
     const payload = {
-        // The payload should be an object with an 'items' array.
-        // The `save_product_stock_log_batch.php` script expects this structure.
         items: [{
             logNumber: submissionNumber,
             productId: selectedProduct.id,
             productName: selectedProduct.name,
             quantityAdjusted: Number(quantity),
-            adjustmentType: 'PENDING_APPROVAL', // This is the key change
+            adjustmentType: 'PENDING_APPROVAL', 
             adjustmentDate: format(submissionDate, "yyyy-MM-dd HH:mm:ss"),
             notes: `Submitted from Packaging. ${notes || ''}`.trim(),
-            previousStock: Number(selectedProduct.stock), // Log current stock for reference
-            newStock: Number(selectedProduct.stock), // New stock is same as previous for pending items
+            previousStock: Number(selectedProduct.stock),
+            newStock: Number(selectedProduct.stock), 
         }]
     };
     
     try {
-        // Use the batch endpoint to create a single log item
         const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -130,7 +140,10 @@ export default function SubmitProductPage() {
         <Card className="max-w-2xl mx-auto">
           <CardHeader>
             <CardTitle>Submission Details</CardTitle>
-            <CardDescription>Log a batch of finished products ready to be moved into main inventory. This will await acceptance from the Inventory department.</CardDescription>
+            <CardDescription>
+              Log a batch of finished products ready to be moved into main inventory. 
+              This will await acceptance from the Inventory department.
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid md:grid-cols-2 gap-4">
@@ -147,30 +160,54 @@ export default function SubmitProductPage() {
             <div className="grid md:grid-cols-2 gap-4">
                <div>
                   <Label htmlFor="productId">Product <span className="text-destructive">*</span></Label>
-                  <Select value={selectedProductId} onValueChange={setSelectedProductId} required disabled={isLoadingProducts}>
+                  <Select 
+                    value={selectedProduct?.id} 
+                    onValueChange={handleProductSelect} 
+                    required 
+                    disabled={isLoadingProducts}
+                  >
                     <SelectTrigger>
                         <SelectValue placeholder={isLoadingProducts ? "Loading products..." : "Select a product..."}/>
                     </SelectTrigger>
                     <SelectContent>
-                        {availableProducts.map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.sku})</SelectItem>)}
+                        {availableProducts.map(p => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name} ({p.sku})
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                </div>
                 <div>
                     <Label htmlFor="quantity">Quantity (PCS) <span className="text-destructive">*</span></Label>
-                    <Input id="quantity" type="number" min="1" step="1" value={quantity} onChange={e => setQuantity(parseInt(e.target.value) || 0)} required />
+                    <Input 
+                      id="quantity" 
+                      type="number" 
+                      min="1" 
+                      step="1" 
+                      value={quantity} 
+                      onChange={e => setQuantity(parseInt(e.target.value) || 0)} 
+                      required 
+                    />
                 </div>
             </div>
             
             <div>
               <Label htmlFor="notes">Notes (Optional)</Label>
-              <Textarea id="notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g., Batch number, production details..."/>
+              <Textarea 
+                id="notes" 
+                value={notes} 
+                onChange={(e) => setNotes(e.target.value)} 
+                placeholder="e.g., Batch number, production details..."
+              />
             </div>
 
           </CardContent>
           <CardFooter className="flex justify-end">
              <Button type="submit" disabled={isLoading || isLoadingProducts}>
-                {isLoading ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Submitting...</> : <><PackageCheck className="mr-2 h-4 w-4"/>Submit for Approval</>}
+                {isLoading 
+                  ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Submitting...</> 
+                  : <><PackageCheck className="mr-2 h-4 w-4"/>Submit for Approval</>}
             </Button>
           </CardFooter>
         </Card>

@@ -18,7 +18,7 @@ import { format, parseISO, isValid } from 'date-fns';
 
 interface StockOperationItem {
   id: string; 
-  productId: string | undefined;
+  productId: string; // Changed to required string
   productName: string; 
   currentStock: number; 
   unitOfMeasure: string; 
@@ -33,7 +33,7 @@ interface ProductStockLogFormProps {
 
 const createNewStockOperationItem = (): StockOperationItem => ({
   id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-  productId: undefined,
+  productId: '', // Initialize as empty string
   productName: 'N/A',
   currentStock: 0,
   unitOfMeasure: 'N/A',
@@ -126,20 +126,24 @@ export default function ProductStockLogForm({
     setItems(prevItems => prevItems.map(item => {
       if (item.id === id) {
         let updatedItem = { ...item };
-
+        
         if (field === 'productId') {
           const newProductId = value as string;
+          updatedItem.productId = newProductId; // Immediately assign the ID
+
           const selectedProduct = availableProducts.find(p => p.id === newProductId);
-          updatedItem = {
-            ...updatedItem,
-            productId: newProductId,
-            productName: selectedProduct?.name || 'N/A',
-            currentStock: selectedProduct?.stock || 0,
-            unitOfMeasure: selectedProduct?.unitOfMeasure || 'N/A',
-            quantityToAdjust: isEditMode ? updatedItem.quantityToAdjust : 0,
-          };
+          if (selectedProduct) {
+            updatedItem.productName = selectedProduct.name;
+            updatedItem.currentStock = selectedProduct.stock;
+            updatedItem.unitOfMeasure = selectedProduct.unitOfMeasure;
+          } else {
+            updatedItem.productName = 'N/A';
+            updatedItem.currentStock = 0;
+            updatedItem.unitOfMeasure = 'N/A';
+          }
+          if (!isEditMode) updatedItem.quantityToAdjust = 0;
         } else if (field === 'quantityToAdjust') {
-          updatedItem.quantityToAdjust = Number(value) || 0;
+            updatedItem.quantityToAdjust = Number(value) || 0;
         }
 
         return updatedItem;
@@ -200,7 +204,7 @@ export default function ProductStockLogForm({
 
       const batchStockLogPayloads = validItems.map((item, index) => ({
           logNumber: `${batchLogNumber}-ITEM-${index + 1}`,
-          productId: item.productId!,
+          productId: item.productId,
           productName: item.productName, 
           quantityAdjusted: Number(item.quantityToAdjust),
           adjustmentType,
@@ -279,7 +283,7 @@ export default function ProductStockLogForm({
               {items.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <Select value={item.productId || ""} onValueChange={(value) => handleItemChange(item.id, 'productId', value)} disabled={isLoadingProducts}>
+                    <Select value={item.productId} onValueChange={(value) => handleItemChange(item.id, 'productId', value)} disabled={isLoadingProducts}>
                       <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading..." : "Select product"} /></SelectTrigger>
                       <SelectContent>
                         {availableProducts.length > 0 ? availableProducts.map(p => (
