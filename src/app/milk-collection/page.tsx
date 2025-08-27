@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { BarChart3, ListChecks, PlusCircle, Milk as MilkIcon, Droplets, Thermometer, RefreshCw } from "lucide-react";
-import { format } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 
 interface MilkDelivery {
     id: string;
@@ -36,7 +36,10 @@ export default function MilkCollectionDashboardPage() {
         if (!deliveriesRes.ok) throw new Error('Failed to fetch milk deliveries.');
         const deliveriesData = await deliveriesRes.json();
         if (deliveriesData.success) {
-            setDeliveries(deliveriesData.data.map((d: any) => ({...d, deliveryDate: new Date(d.deliveryDate)})));
+            setDeliveries(deliveriesData.data.map((d: any) => ({
+              ...d, 
+              deliveryDate: d.deliveryDate ? parseISO(d.deliveryDate) : new Date(0) // Safely parse date
+            })));
         } else {
             setDeliveries([]);
         }
@@ -63,6 +66,13 @@ export default function MilkCollectionDashboardPage() {
     const totalVolume = deliveries.filter(d => d.status === 'Accepted').reduce((sum, d) => sum + d.quantityLtrs, 0);
     return { totalVolume };
   }, [deliveries]);
+
+  const formatDateSafe = (dateInput: Date | string | null | undefined) => {
+    if (!dateInput) return "N/A";
+    const date = dateInput instanceof Date ? dateInput : parseISO(dateInput);
+    if (!date || !isValid(date)) return "Invalid Date";
+    return format(date, 'PP p');
+  };
 
   if (isLoading) {
     return (
@@ -118,7 +128,7 @@ export default function MilkCollectionDashboardPage() {
               {deliveries.slice(0, 10).map((delivery) => (
                 <TableRow key={delivery.id}>
                   <TableCell className="font-medium">{delivery.deliveryId}</TableCell>
-                  <TableCell>{format(delivery.deliveryDate, 'PP p')}</TableCell>
+                  <TableCell>{formatDateSafe(delivery.deliveryDate)}</TableCell>
                   <TableCell className="text-right font-semibold">{delivery.quantityLtrs.toLocaleString()}</TableCell>
                   <TableCell className="text-right flex items-center justify-end gap-1">
                     <Droplets className="h-3.5 w-3.5 text-muted-foreground" />
