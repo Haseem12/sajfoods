@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trash2, PlusCircle, ArrowLeft, Factory, MinusCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { RawMaterial, Product as FinishedGood } from '@/types';
+import { format } from 'date-fns';
 
 interface ConsumedItem {
   id: string;
@@ -62,12 +63,9 @@ export default function NewProductionBatchPage() {
 
         if (!goodsRes.ok) throw new Error("Failed to fetch finished goods.");
         const goodsData = await goodsRes.json();
-        if (goodsData.success || Array.isArray(goodsData)) {
-            const goods = Array.isArray(goodsData) ? goodsData : goodsData.data;
-            setAvailableFinishedGoods(goods);
-        } else {
-            throw new Error(goodsData.message || "Error in finished goods response.");
-        }
+        // The get_products.php might return an array directly or a {success, data} object
+        const goods = Array.isArray(goodsData) ? goodsData : (goodsData.success ? goodsData.data : []);
+        setAvailableFinishedGoods(goods);
 
       } catch (error: any) {
         toast({ title: "Fetch Error", description: `Could not load necessary data: ${error.message}`, variant: "destructive" });
@@ -122,7 +120,7 @@ export default function NewProductionBatchPage() {
 
     const payload = {
         batchId,
-        productionDate: productionDate.toISOString().split('T')[0],
+        productionDate: format(productionDate, "yyyy-MM-dd"),
         consumedItems: consumedItems.map(item => ({ materialId: item.materialId, quantityUsed: item.quantity })),
         producedItems: producedItems.map(item => ({ productId: item.goodId, quantityProduced: item.quantity, batchNumber: item.batchNumber || null })),
         notes
