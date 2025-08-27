@@ -19,6 +19,7 @@ $dbname = "your_db_name";
 $conn = new mysqli($servername, $username, $password, $dbname);
 
 if ($conn->connect_error) {
+    http_response_code(500);
     echo json_encode(["success" => false, "message" => "Database connection failed: " . $conn->connect_error]);
     exit();
 }
@@ -51,32 +52,31 @@ try {
     $updatedAt = date('Y-m-d H:i:s');
     
     // =========================================================================
-    // IMPORTANT: CONFIGURE THIS VALUE
-    // Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item 
-    // from your `raw_materials` table.
+    // IMPORTANT: The system identifies the milk tank by the SKU 'MILK-TANK-001'.
+    // Ensure you have created a raw material item with this exact SKU.
     // =========================================================================
-    $milk_material_id = 'raw_1';
+    $milk_material_sku = 'MILK-TANK-001';
 
     // 1. Log the delivery for record-keeping
     $stmt_log = $conn->prepare(
         "INSERT INTO milk_deliveries (id, deliveryId, deliveryDate, quantityLtrs, temperature, fatPercentage, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, 'Accepted', ?, ?, ?)"
     );
-    $stmt_log->bind_param("ssdddsis", $id, $deliveryId, $deliveryDate, $quantityLtrs, $temperature, $fatPercentage, $notes, $createdAt, $updatedAt);
+    $stmt_log->bind_param("ssdddsiss", $id, $deliveryId, $deliveryDate, $quantityLtrs, $temperature, $fatPercentage, $notes, $createdAt, $updatedAt);
 
     if (!$stmt_log->execute()) {
         throw new Exception("Failed to log milk delivery: " . $stmt_log->error);
     }
     $stmt_log->close();
 
-    // 2. Update the stock in the raw_materials table
-    $stmt_update_stock = $conn->prepare("UPDATE raw_materials SET stock = stock + ? WHERE id = ?");
-    $stmt_update_stock->bind_param("ds", $quantityLtrs, $milk_material_id);
+    // 2. Update the stock in the raw_materials table using SKU
+    $stmt_update_stock = $conn->prepare("UPDATE raw_materials SET stock = stock + ? WHERE sku = ?");
+    $stmt_update_stock->bind_param("ds", $quantityLtrs, $milk_material_sku);
     
     if (!$stmt_update_stock->execute()) {
         throw new Exception("Failed to update milk tank stock: " . $stmt_update_stock->error);
     }
     if ($stmt_update_stock->affected_rows === 0) {
-        throw new Exception("Milk tank raw material (ID: {$milk_material_id}) not found. Please ensure this ID exists in the `raw_materials` table and that you have created the 'Fresh Cow Milk' item.");
+        throw new Exception("Milk tank raw material with SKU '{$milk_material_sku}' not found. Please ensure this item exists in the `raw_materials` table.");
     }
     $stmt_update_stock->close();
 

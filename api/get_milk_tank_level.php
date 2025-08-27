@@ -18,14 +18,13 @@ if ($conn->connect_error) {
 
 // --- Fetch Milk Tank Level ---
 // =========================================================================
-// IMPORTANT: CONFIGURE THIS VALUE
-// Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item 
-// from your `raw_materials` table.
+// IMPORTANT: The system identifies the milk tank by the SKU 'MILK-TANK-001'.
+// Ensure you have created a raw material item with this exact SKU.
 // =========================================================================
-$milk_material_id = 'raw_1';
+$milk_material_sku = 'MILK-TANK-001';
 
-$stmt = $conn->prepare("SELECT stock FROM raw_materials WHERE id = ?");
-$stmt->bind_param("s", $milk_material_id);
+$stmt = $conn->prepare("SELECT stock FROM raw_materials WHERE sku = ?");
+$stmt->bind_param("s", $milk_material_sku);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -34,7 +33,7 @@ if ($result->num_rows > 0) {
     echo json_encode(["success" => true, "data" => ["tankLevelLtrs" => (float)$row['stock']]]);
 } else {
     http_response_code(404);
-    echo json_encode(["success" => false, "message" => "Fresh Cow Milk raw material record not found (ID: {$milk_material_id}). Please ensure this ID exists in the `raw_materials` table."]);
+    echo json_encode(["success" => false, "message" => "Milk tank raw material record not found (SKU: {$milk_material_sku}). Please ensure this item exists in the `raw_materials` table."]);
 }
 
 $stmt->close();
