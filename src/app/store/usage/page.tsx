@@ -25,10 +25,12 @@ export default function MaterialUsageLogPage() {
   const [departmentFilter, setDepartmentFilter] = useState<UsageDepartment | 'All'>('All');
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingMaterials, setIsLoadingMaterials] = useState(true); // Added this line
   const { toast } = useToast();
 
   const fetchData = async () => {
     setIsLoading(true);
+    setIsLoadingMaterials(true); // Set to true at the start of fetch
     try {
       const [logsRes, materialsRes] = await Promise.all([
         fetch('https://sajfoods.net/busa-api/database/get_raw_material_usage_logs.php'),
@@ -65,6 +67,7 @@ export default function MaterialUsageLogPage() {
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
+      setIsLoadingMaterials(false); // Set to false after fetch completes
     }
   };
 
@@ -270,5 +273,3 @@ export default function MaterialUsageLogPage() {
     </div>
   );
 }
-
-    
