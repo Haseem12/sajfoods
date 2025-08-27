@@ -21,7 +21,8 @@ interface PurchaseOrderFormProps {
 }
 
 // Updated newEmptyPurchaseItem to reflect typed fields
-const newEmptyPurchaseItem = (): Partial<PurchaseItem> & { typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure } => ({
+const newEmptyPurchaseItem = (): Partial<PurchaseItem> & { id: string; typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure } => ({
+  id: `item_${Date.now()}_${Math.random()}`,
   typedProductName: '', // For user input of product name
   category: rawMaterialCategories[0], // Default category
   quantity: 1,
@@ -49,8 +50,9 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
   );
   
   // Updated items state structure
-  const [items, setItems] = useState<Array<Partial<PurchaseItem> & { typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure }>>(
+  const [items, setItems] = useState<Array<Partial<PurchaseItem> & { id: string; typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure }>>(
     existingPO?.items.map(item => ({
+        id: `item_${item.productId || Math.random()}`,
         typedProductName: item.productName, // Use productName for existing items
         category: item.category || rawMaterialCategories[0],
         quantity: item.quantity,
@@ -97,21 +99,23 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
 
   // Updated handleItemChange for typed inputs
   const handleItemChange = (
-    index: number,
+    id: string,
     field: keyof (Partial<PurchaseItem> & { typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure }),
     value: string | number | RawMaterialCategory | UnitOfMeasure
   ) => {
-    const updatedItems = [...items];
-    const currentItem = { ...updatedItems[index] };
-
-    if (field === 'typedProductName' || field === 'category' || field === 'unitOfMeasure') {
-        (currentItem as any)[field] = value as string;
-    } else if (field === 'quantity' || field === 'unitCost') {
-        (currentItem as any)[field] = Number(value) || 0;
-    }
-    
-    currentItem.totalCost = (currentItem.unitCost || 0) * (currentItem.quantity || 0);
-    updatedItems[index] = currentItem;
+    const updatedItems = items.map(item => {
+      if (item.id === id) {
+        const currentItem = { ...item };
+        if (field === 'typedProductName' || field === 'category' || field === 'unitOfMeasure') {
+            (currentItem as any)[field] = value as string;
+        } else if (field === 'quantity' || field === 'unitCost') {
+            (currentItem as any)[field] = Number(value) || 0;
+        }
+        currentItem.totalCost = (currentItem.unitCost || 0) * (currentItem.quantity || 0);
+        return currentItem;
+      }
+      return item;
+    });
     setItems(updatedItems);
   };
 
@@ -120,8 +124,8 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
     setItems([...items, newEmptyPurchaseItem()]);
   };
 
-  const removeItem = (index: number) => {
-    const updatedItems = items.filter((_, i) => i !== index);
+  const removeItem = (id: string) => {
+    const updatedItems = items.filter((item) => item.id !== id);
     setItems(updatedItems.length > 0 ? updatedItems : [newEmptyPurchaseItem()]);
   };
 
@@ -287,21 +291,21 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((item, index) => (
-                <TableRow key={index}>
+              {items.map((item) => (
+                <TableRow key={item.id}>
                   <TableCell>
                     <Input
                       type="text"
                       placeholder="Type item name..."
                       value={item.typedProductName}
-                      onChange={(e) => handleItemChange(index, 'typedProductName', e.target.value)}
+                      onChange={(e) => handleItemChange(item.id!, 'typedProductName', e.target.value)}
                       required
                     />
                   </TableCell>
                   <TableCell>
                     <Select
                         value={item.category}
-                        onValueChange={(value) => handleItemChange(index, 'category', value as RawMaterialCategory)}
+                        onValueChange={(value) => handleItemChange(item.id!, 'category', value as RawMaterialCategory)}
                     >
                         <SelectTrigger><SelectValue placeholder="Select category"/></SelectTrigger>
                         <SelectContent>
@@ -315,7 +319,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
                     <Input
                       type="number"
                       value={item.quantity}
-                      onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}
+                      onChange={(e) => handleItemChange(item.id!, 'quantity', e.target.value)}
                       min="0.01"
                       step="any"
                       required
@@ -324,7 +328,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
                   <TableCell>
                      <Select
                         value={item.unitOfMeasure}
-                        onValueChange={(value) => handleItemChange(index, 'unitOfMeasure', value as UnitOfMeasure)}
+                        onValueChange={(value) => handleItemChange(item.id!, 'unitOfMeasure', value as UnitOfMeasure)}
                      >
                         <SelectTrigger><SelectValue placeholder="Unit" /></SelectTrigger>
                         <SelectContent>
@@ -338,7 +342,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
                     <Input
                         type="number"
                         value={item.unitCost || 0}
-                        onChange={(e) => handleItemChange(index, 'unitCost', e.target.value)}
+                        onChange={(e) => handleItemChange(item.id!, 'unitCost', e.target.value)}
                         min="0"
                         step="0.01"
                         className="text-right"
@@ -347,7 +351,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
                   </TableCell>
                   <TableCell className="text-right">{formatCurrency(item.totalCost || 0)}</TableCell>
                   <TableCell>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(index)} disabled={items.length === 1 && !item.typedProductName}>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => removeItem(item.id!)} disabled={items.length === 1}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </TableCell>
@@ -419,5 +423,3 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
     </form>
   );
 }
-
-    

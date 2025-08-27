@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -57,11 +58,6 @@ export default function SubmitProductPage() {
   const handleProductSelect = (id: string) => {
     const product = availableProducts.find(p => p.id === id) || null;
     setSelectedProduct(product);
-
-    if (product) {
-      console.log("Selected Product ID:", product.id);
-      console.log("Selected Product Name:", product.name);
-    }
   };
 
   // Handle form submission

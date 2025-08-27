@@ -20,6 +20,7 @@ $dbname = "your_db_name";
 $conn = new mysqli($servername, $username, $password, $dbname);
 
 if ($conn->connect_error) {
+    http_response_code(500);
     echo json_encode(["success" => false, "message" => "Database connection failed: " . $conn->connect_error]);
     exit();
 }
@@ -30,11 +31,10 @@ $data = json_decode(file_get_contents("php://input"));
 if (
     !isset($data->batchId) ||
     !isset($data->productionDate) ||
-    !isset($data->consumedItems) || !is_array($data->consumedItems) ||
-    !isset($data->producedItems) || !is_array($data->producedItems)
+    !isset($data->consumedItems) || !is_array($data->consumedItems)
 ) {
     http_response_code(400);
-    echo json_encode(["success" => false, "message" => "Incomplete production batch data provided."]);
+    echo json_encode(["success" => false, "message" => "Incomplete production batch data provided. Missing batchId, productionDate, or consumedItems."]);
     exit();
 }
 
@@ -47,11 +47,15 @@ try {
     $productionDate = $data->productionDate;
 
     // 1. Process Consumed Raw Materials
-    $stmt_check_raw_stock = $conn->prepare("SELECT stock, name FROM raw_materials WHERE id = ? FOR UPDATE");
+    $stmt_check_raw_stock = $conn->prepare("SELECT stock, name, unitOfMeasure FROM raw_materials WHERE id = ? FOR UPDATE");
     $stmt_update_raw_stock = $conn->prepare("UPDATE raw_materials SET stock = stock - ? WHERE id = ?");
     $stmt_log_usage = $conn->prepare(
         "INSERT INTO raw_material_usage_logs (id, usageNumber, rawMaterialId, rawMaterialName, quantityUsed, unitOfMeasure, department, usageDate, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())"
     );
+
+    if (empty($data->consumedItems)) {
+        throw new Exception("No raw materials were consumed in this batch.");
+    }
 
     foreach ($data->consumedItems as $item) {
         $materialId = $item->materialId;
@@ -88,53 +92,10 @@ try {
     $stmt_update_raw_stock->close();
     $stmt_log_usage->close();
 
-
-    // 2. Process Produced Finished Goods
-    $stmt_check_product_stock = $conn->prepare("SELECT stock, name, unitOfMeasure FROM products WHERE id = ? FOR UPDATE");
-    $stmt_update_product_stock = $conn->prepare("UPDATE products SET stock = stock + ? WHERE id = ?");
-    $stmt_log_production = $conn->prepare(
-        "INSERT INTO product_stock_adjustment_logs (id, logNumber, productId, productName, quantityAdjusted, adjustmentType, adjustmentDate, notes, previousStock, newStock, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())"
-    );
-    
-    foreach ($data->producedItems as $item) {
-        $productId = $item->productId;
-        $quantityProduced = $item->quantityProduced;
-        
-        // Get current stock
-        $stmt_check_product_stock->bind_param("s", $productId);
-        $stmt_check_product_stock->execute();
-        $result = $stmt_check_product_stock->get_result();
-        if ($result->num_rows === 0) {
-            throw new Exception("Finished good with ID '{$productId}' not found.");
-        }
-        $product = $result->fetch_assoc();
-        $previousStock = $product['stock'];
-        $newStock = $previousStock + $quantityProduced;
-
-        // Add to stock
-        $stmt_update_product_stock->bind_param("is", $quantityProduced, $productId);
-        $stmt_update_product_stock->execute();
-        if ($stmt_update_product_stock->affected_rows === 0) {
-             throw new Exception("Failed to update stock for product '{$product['name']}'.");
-        }
-        
-        // Log the production yield
-        $log_id_prod = "pslog_" . uniqid();
-        $logNumber_prod = "PROD-YIELD-{$batchId}-{$productId}";
-        $adjustmentType = "PRODUCTION_YIELD";
-        $log_notes_prod = "Yield from production batch {$batchId}. " . $notes;
-        $stmt_log_production->bind_param("sssisissii", $log_id_prod, $logNumber_prod, $productId, $product['name'], $quantityProduced, $adjustmentType, $productionDate, $log_notes_prod, $previousStock, $newStock);
-        $stmt_log_production->execute();
-    }
-    $stmt_check_product_stock->close();
-    $stmt_update_product_stock->close();
-    $stmt_log_production->close();
-
-
     // If everything was successful, commit the transaction
     $conn->commit();
     http_response_code(200);
-    echo json_encode(["success" => true, "message" => "Production batch processed successfully. Stock levels updated.", "id" => $batchId]);
+    echo json_encode(["success" => true, "message" => "Production batch processed successfully. Raw material stock levels updated.", "id" => $batchId]);
 
 } catch (Exception $e) {
     // If any step fails, roll back the entire transaction
