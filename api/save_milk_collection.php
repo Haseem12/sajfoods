@@ -10,7 +10,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-
 // --- Database Connection ---
 $servername = "localhost";
 $username = "your_db_username";
@@ -30,7 +29,6 @@ $data = json_decode(file_get_contents("php://input"));
 if (
     !isset($data->deliveryId) ||
     !isset($data->deliveryDate) ||
-    !isset($data->supplierId) ||
     !isset($data->quantityLtrs)
 ) {
     http_response_code(400);
@@ -38,33 +36,56 @@ if (
     exit();
 }
 
-$id = "milk_" . uniqid();
-$deliveryId = $data->deliveryId;
-$deliveryDate = $data->deliveryDate;
-$supplierId = $data->supplierId;
-$quantityLtrs = $data->quantityLtrs;
-$temperature = $data->temperature ?? null;
-$fatPercentage = $data->fatPercentage ?? null;
-$status = $data->status ?? 'Pending Quality Check'; // Default status
-$notes = $data->notes ?? '';
-$createdAt = date('Y-m-d H:i:s');
-$updatedAt = date('Y-m-d H:i:s');
+$conn->begin_transaction();
 
-// --- Insert New Milk Delivery Record ---
-// This script only logs the delivery. A separate process/script in the QA module
-// would handle approving and moving this quantity into the raw_materials stock.
-$stmt = $conn->prepare(
-    "INSERT INTO milk_deliveries (id, deliveryId, deliveryDate, supplierId, quantityLtrs, temperature, fatPercentage, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-);
-$stmt->bind_param("ssssddissss", $id, $deliveryId, $deliveryDate, $supplierId, $quantityLtrs, $temperature, $fatPercentage, $status, $notes, $createdAt, $updatedAt);
+try {
+    // --- Define Payload ---
+    $id = "milk_" . uniqid();
+    $deliveryId = $data->deliveryId;
+    $deliveryDate = $data->deliveryDate;
+    $quantityLtrs = $data->quantityLtrs;
+    $temperature = $data->temperature ?? null;
+    $fatPercentage = $data->fatPercentage ?? null;
+    $notes = $data->notes ?? '';
+    $createdAt = date('Y-m-d H:i:s');
+    $updatedAt = date('Y-m-d H:i:s');
+    
+    // IMPORTANT: Replace 'raw_1' with the actual ID of your 'Fresh Cow Milk' item in the raw_materials table.
+    $milk_material_id = 'raw_1';
 
-if ($stmt->execute()) {
-    echo json_encode(["success" => true, "message" => "Milk delivery recorded successfully and is pending quality check.", "id" => $id]);
-} else {
+    // 1. Log the delivery for record-keeping
+    $stmt_log = $conn->prepare(
+        "INSERT INTO milk_deliveries (id, deliveryId, deliveryDate, quantityLtrs, temperature, fatPercentage, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, 'Accepted', ?, ?, ?)"
+    );
+    $stmt_log->bind_param("ssdddsis", $id, $deliveryId, $deliveryDate, $quantityLtrs, $temperature, $fatPercentage, $notes, $createdAt, $updatedAt);
+
+    if (!$stmt_log->execute()) {
+        throw new Exception("Failed to log milk delivery: " . $stmt_log->error);
+    }
+    $stmt_log->close();
+
+    // 2. Update the stock in the raw_materials table
+    $stmt_update_stock = $conn->prepare("UPDATE raw_materials SET stock = stock + ? WHERE id = ?");
+    $stmt_update_stock->bind_param("ds", $quantityLtrs, $milk_material_id);
+    
+    if (!$stmt_update_stock->execute()) {
+        throw new Exception("Failed to update milk tank stock: " . $stmt_update_stock->error);
+    }
+    if ($stmt_update_stock->affected_rows === 0) {
+        throw new Exception("Milk tank raw material (ID: {$milk_material_id}) not found. Stock not updated.");
+    }
+    $stmt_update_stock->close();
+
+    // If all successful, commit the transaction
+    $conn->commit();
+    http_response_code(200);
+    echo json_encode(["success" => true, "message" => "Milk collection recorded and stock updated successfully.", "id" => $id]);
+
+} catch (Exception $e) {
+    $conn->rollback();
     http_response_code(500);
-    echo json_encode(["success" => false, "message" => "Failed to record milk delivery.", "error" => $stmt->error]);
+    echo json_encode(["success" => false, "message" => $e->getMessage()]);
 }
 
-$stmt->close();
 $conn->close();
 ?>

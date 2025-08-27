@@ -8,11 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { ArrowLeft, RefreshCw, Thermometer, Droplets } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import type { LedgerAccount } from '@/types';
 import { format } from 'date-fns';
 
 
@@ -22,45 +20,21 @@ export default function RecordMilkDeliveryPage() {
 
   const [deliveryId, setDeliveryId] = useState(`DEL-${Date.now().toString().slice(-6)}`);
   const [deliveryDate, setDeliveryDate] = useState<Date | undefined>(new Date());
-  const [supplierId, setSupplierId] = useState<string | undefined>();
   const [quantityLtrs, setQuantityLtrs] = useState<number | undefined>();
   const [temperature, setTemperature] = useState<number | undefined>();
   const [fatPercentage, setFatPercentage] = useState<number | undefined>();
   const [notes, setNotes] = useState('');
   
-  const [suppliers, setSuppliers] = useState<LedgerAccount[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(true);
-
-  useEffect(() => {
-    setIsLoadingSuppliers(true);
-    fetch('https://sajfoods.net/busa-api/database/getLedgerAccounts.php')
-      .then(res => {
-        if (!res.ok) throw new Error("Failed to fetch suppliers.");
-        return res.json();
-      })
-      .then(data => {
-        if (data.success && Array.isArray(data.data)) {
-          // Filter for suppliers or any relevant account types for milk collection
-          setSuppliers(data.data.filter((acc: LedgerAccount) => acc.accountType === 'Supplier'));
-        } else {
-          toast({ title: "Error", description: "Could not load suppliers.", variant: "destructive" });
-        }
-      })
-      .catch(error => {
-        toast({ title: "Fetch Error", description: error.message, variant: "destructive" });
-      })
-      .finally(() => setIsLoadingSuppliers(false));
-  }, [toast]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
 
-    if (!deliveryDate || !supplierId || !quantityLtrs || quantityLtrs <= 0) {
+    if (!deliveryDate || !quantityLtrs || quantityLtrs <= 0) {
         toast({
             title: "Validation Error",
-            description: "Please fill all required fields: Date, Supplier, and a positive Quantity.",
+            description: "Please fill all required fields: Date and a positive Quantity.",
             variant: "destructive"
         });
         setIsLoading(false);
@@ -70,12 +44,10 @@ export default function RecordMilkDeliveryPage() {
     const payload = {
         deliveryId,
         deliveryDate: format(deliveryDate, "yyyy-MM-dd"),
-        supplierId,
         quantityLtrs,
         temperature,
         fatPercentage,
         notes,
-        status: 'Pending Quality Check' // Default status
     };
 
     try {
@@ -94,12 +66,12 @@ export default function RecordMilkDeliveryPage() {
 
         if (result.success) {
             toast({
-                title: "Milk Delivery Recorded",
-                description: `Delivery ${deliveryId} is now pending quality check.`,
+                title: "Milk Collection Logged",
+                description: `${quantityLtrs} litres of milk have been added to the tank.`,
             });
             router.push('/milk-collection'); 
         } else {
-            throw new Error(result.message || "Failed to record delivery. Please try again.");
+            throw new Error(result.message || "Failed to record collection. Please try again.");
         }
 
     } catch (error: any) {
@@ -119,42 +91,33 @@ export default function RecordMilkDeliveryPage() {
           </Button>
         </Link>
         <h1 className="flex-1 shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight sm:grow-0">
-          Record New Milk Delivery
+          Record Milk Collection
         </h1>
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card className="max-w-2xl mx-auto">
           <CardHeader>
-            <CardTitle>Delivery Details</CardTitle>
-            <CardDescription>Log a new batch of milk received from a supplier or collection point.</CardDescription>
+            <CardTitle>Collection Details</CardTitle>
+            <CardDescription>Log a new batch of milk collected. This will be added directly to the main tank stock.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="deliveryId">Delivery ID</Label>
+                <Label htmlFor="deliveryId">Collection ID</Label>
                 <Input id="deliveryId" value={deliveryId} onChange={e => setDeliveryId(e.target.value)} />
               </div>
               <div>
-                <Label htmlFor="deliveryDate">Delivery Date <span className="text-destructive">*</span></Label>
+                <Label htmlFor="deliveryDate">Collection Date <span className="text-destructive">*</span></Label>
                 <DatePickerComponent date={deliveryDate} setDate={setDeliveryDate} />
               </div>
             </div>
 
             <div className="grid md:grid-cols-2 gap-4">
-               <div>
-                  <Label htmlFor="supplierId">Supplier / Collection Point <span className="text-destructive">*</span></Label>
-                  <Select value={supplierId} onValueChange={setSupplierId} required disabled={isLoadingSuppliers}>
-                    <SelectTrigger><SelectValue placeholder={isLoadingSuppliers ? "Loading..." : "Select a source..."}/></SelectTrigger>
-                    <SelectContent>
-                        {suppliers.map(sup => <SelectItem key={sup.id} value={sup.id!}>{sup.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-               </div>
-                <div>
-                    <Label htmlFor="quantityLtrs">Quantity (Litres) <span className="text-destructive">*</span></Label>
-                    <Input id="quantityLtrs" type="number" min="0.1" step="0.1" value={quantityLtrs || ''} onChange={e => setQuantityLtrs(parseFloat(e.target.value) || undefined)} required />
-                </div>
+              <div>
+                  <Label htmlFor="quantityLtrs">Quantity (Litres) <span className="text-destructive">*</span></Label>
+                  <Input id="quantityLtrs" type="number" min="0.1" step="0.1" value={quantityLtrs || ''} onChange={e => setQuantityLtrs(parseFloat(e.target.value) || undefined)} required />
+              </div>
             </div>
             
             <CardDescription>Optional Quality Metrics</CardDescription>
@@ -173,13 +136,13 @@ export default function RecordMilkDeliveryPage() {
 
              <div>
                 <Label htmlFor="notes">Notes (Optional)</Label>
-                <Input id="notes" value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g., Condition of cans, time of arrival..." />
+                <Input id="notes" value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g., Collection point, time of arrival..." />
              </div>
 
           </CardContent>
           <CardFooter className="flex justify-end">
-             <Button type="submit" disabled={isLoading || isLoadingSuppliers}>
-                {isLoading ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Saving...</> : 'Save and Send to QA'}
+             <Button type="submit" disabled={isLoading}>
+                {isLoading ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Saving...</> : 'Save Collection'}
             </Button>
           </CardFooter>
         </Card>
