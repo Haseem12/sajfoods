@@ -15,12 +15,19 @@ try {
         throw new Exception("Database connection failed: " . $conn->connect_error);
     }
 
-    // --- Fetch Production Batch Yields ---
-    // Production batches are identified by the 'PRODUCTION_YIELD' adjustment type in the product stock log.
-    $sql = "SELECT id, logNumber, productId, productName, quantityAdjusted, adjustmentType, adjustmentDate, notes, createdAt 
-            FROM product_stock_adjustment_logs 
-            WHERE adjustmentType = 'PRODUCTION_YIELD' 
-            ORDER BY adjustmentDate DESC, createdAt DESC";
+    // --- Fetch Production Batches from Raw Material Usage ---
+    // A production batch is identified by its usageNumber starting with 'PROD-'
+    // in the raw_material_usage_logs table. We group by usageNumber to get
+    // a distinct list of batches.
+    $sql = "SELECT 
+                SUBSTRING_INDEX(usageNumber, '-', 2) AS batchId,
+                MAX(usageDate) as productionDate,
+                GROUP_CONCAT(rawMaterialName, ': ', quantityUsed, ' ', unitOfMeasure SEPARATOR '; ') as consumedItems,
+                COUNT(*) as itemsConsumedCount
+            FROM raw_material_usage_logs 
+            WHERE usageNumber LIKE 'PROD-%' 
+            GROUP BY batchId
+            ORDER BY productionDate DESC, MAX(createdAt) DESC";
             
     $result = $conn->query($sql);
 
@@ -30,7 +37,6 @@ try {
 
     $batches = [];
     while ($row = $result->fetch_assoc()) {
-        $row['quantityAdjusted'] = isset($row['quantityAdjusted']) ? (int)$row['quantityAdjusted'] : 0;
         $batches[] = $row;
     }
 
@@ -39,7 +45,12 @@ try {
 
 } catch (Exception $e) {
     http_response_code(500);
-    echo json_encode(["success" => false, "message" => "An error occurred: " . $e->getMessage()]);
+    // Use a more structured error response
+    echo json_encode([
+        "success" => false, 
+        "message" => "An error occurred while fetching production batches.",
+        "error" => $e->getMessage()
+    ]);
 } finally {
     if (isset($conn)) {
         $conn->close();
