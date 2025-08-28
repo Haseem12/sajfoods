@@ -1,115 +1,25 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { DatePickerComponent } from '@/components/ui/date-picker';
-import { ArrowLeft, RefreshCw, PackageCheck } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
+import ProductStockLogForm from '@/components/products/ProductStockLogForm';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
-import type { Product } from '@/types';
-import { format } from 'date-fns';
 
-export default function SubmitProductPage() {
+export default function SubmitProductFromPackagingPage() {
   const router = useRouter();
   const { toast } = useToast();
-
-  const [logNumber, setLogNumber] = useState(`YIELD-${Date.now().toString().slice(-6)}`);
-  const [productionDate, setProductionDate] = useState<Date | undefined>(new Date());
-  const [selectedProductId, setSelectedProductId] = useState<string | undefined>();
-  const [quantity, setQuantity] = useState<number>(0);
-  const [notes, setNotes] = useState('');
   
-  const [availableProducts, setAvailableProducts] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
-
-  useEffect(() => {
-    setIsLoadingProducts(true);
-    fetch('https://sajfoods.net/busa-api/database/get_products.php')
-      .then(res => res.ok ? res.json() : Promise.reject('Failed to fetch products'))
-      .then(data => {
-        let productsToSet: Product[] = [];
-        if (data.success && Array.isArray(data.data)) {
-          productsToSet = data.data;
-        } else if (Array.isArray(data)) {
-          productsToSet = data;
-        }
-        setAvailableProducts(productsToSet);
-      })
-      .catch(() => 
-        toast({ 
-          title: "Fetch Error", 
-          description: "Could not load finished products.", 
-          variant: "destructive" 
-        })
-      )
-      .finally(() => setIsLoadingProducts(false));
-  }, [toast]);
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setIsLoading(true);
-
-    const selectedProduct = availableProducts.find(p => p.id === selectedProductId);
-
-    if (!productionDate || !selectedProduct || quantity <= 0) {
-        toast({
-            title: "Validation Error",
-            description: "Please fill all required fields: Date, Product, and a positive Quantity.",
-            variant: "destructive"
-        });
-        setIsLoading(false);
-        return;
-    }
-    
-    const payload = {
-        items: [{
-            logNumber: logNumber,
-            productId: selectedProduct.id,
-            productName: selectedProduct.name,
-            quantityAdjusted: Number(quantity),
-            adjustmentType: 'PRODUCTION_YIELD', 
-            adjustmentDate: format(productionDate, "yyyy-MM-dd HH:mm:ss"),
-            notes: `Yield from Packaging. ${notes || ''}`.trim(),
-            previousStock: Number(selectedProduct.stock),
-            newStock: Number(selectedProduct.stock) + Number(quantity),
-        }]
-    };
-    
-    try {
-        const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`Server error: ${response.status} - ${errorText}`);
-        }
-
-        const result = await response.json();
-        if (result.success) {
-            toast({
-                title: "Product Stock Added",
-                description: `${quantity} units of ${selectedProduct.name} have been added to the main inventory.`,
-            });
-            router.push('/packaging-dashboard'); 
-        } else {
-            throw new Error(result.message || "Failed to submit stock. Please try again.");
-        }
-    } catch (error: any) {
-        toast({ title: "Submission Failed", description: error.message, variant: "destructive" });
-    } finally {
-        setIsLoading(false);
-    }
+  const handleSaveSuccess = () => {
+    toast({
+      title: "Production Yield Submitted",
+      description: "The finished goods have been successfully added to inventory stock.",
+    });
+    router.push('/packaging-dashboard');
   };
 
   return (
@@ -122,86 +32,26 @@ export default function SubmitProductPage() {
           </Button>
         </Link>
         <h1 className="flex-1 shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight sm:grow-0">
-          Add Finished Goods to Inventory
+          Submit Finished Goods to Inventory
         </h1>
       </header>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <Card className="max-w-2xl mx-auto">
-          <CardHeader>
-            <CardTitle>Production Yield Details</CardTitle>
-            <CardDescription>
-              Log a batch of finished products. This will immediately add the quantity to the main inventory stock.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="logNumber">Log/Batch ID</Label>
-                <Input id="logNumber" value={logNumber} onChange={e => setLogNumber(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="productionDate">Production Date <span className="text-destructive">*</span></Label>
-                <DatePickerComponent date={productionDate} setDate={setProductionDate} />
-              </div>
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-4">
-               <div>
-                  <Label htmlFor="productId">Product <span className="text-destructive">*</span></Label>
-                  <Select 
-                    value={selectedProductId} 
-                    onValueChange={setSelectedProductId} 
-                    required 
-                    disabled={isLoadingProducts}
-                  >
-                    <SelectTrigger>
-                        <SelectValue placeholder={isLoadingProducts ? "Loading products..." : "Select a product..."}/>
-                    </SelectTrigger>
-                    <SelectContent>
-                        {availableProducts.map(p => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name} ({p.sku})
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-               </div>
-                <div>
-                    <Label htmlFor="quantity">Quantity Produced (PCS) <span className="text-destructive">*</span></Label>
-                    <Input 
-                      id="quantity" 
-                      type="number" 
-                      min="1" 
-                      step="1" 
-                      value={quantity} 
-                      onChange={e => setQuantity(parseInt(e.target.value) || 0)} 
-                      required 
-                    />
-                </div>
-            </div>
-            
-            <div>
-              <Label htmlFor="notes">Notes (Optional)</Label>
-              <Textarea 
-                id="notes" 
-                value={notes} 
-                onChange={(e) => setNotes(e.target.value)} 
-                placeholder="e.g., Production batch number, quality notes..."
-              />
-            </div>
-
-          </CardContent>
-          <CardFooter className="flex justify-end">
-             <Button type="submit" disabled={isLoading || isLoadingProducts}>
-                {isLoading 
-                  ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Adding Stock...</> 
-                  : <><PackageCheck className="mr-2 h-4 w-4"/>Add to Stock</>}
-            </Button>
-          </CardFooter>
-        </Card>
-      </form>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle>Record Production Yield</CardTitle>
+          <CardDescription>
+            Log one or more batches of finished products. This will add the quantities to the main product inventory. The adjustment type will be automatically set to 'PRODUCTION_YIELD'.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+            <ProductStockLogForm 
+              isEditMode={false} 
+              onSaveSuccess={handleSaveSuccess}
+              defaultAdjustmentType="PRODUCTION_YIELD"
+              allowedAdjustmentTypes={['PRODUCTION_YIELD']}
+            />
+        </CardContent>
+      </Card>
     </div>
   );
 }
-

@@ -18,7 +18,7 @@ import { format, parseISO, isValid } from 'date-fns';
 
 interface StockOperationItem {
   id: string; 
-  productId: string; // Changed to required string
+  productId: string; 
   productName: string; 
   currentStock: number; 
   unitOfMeasure: string; 
@@ -29,11 +29,13 @@ interface ProductStockLogFormProps {
   isEditMode?: boolean;
   existingLogEntry?: ProductStockAdjustmentLog;
   onSaveSuccess?: () => void;
+  defaultAdjustmentType?: ProductStockAdjustmentType;
+  allowedAdjustmentTypes?: ProductStockAdjustmentType[];
 }
 
 const createNewStockOperationItem = (): StockOperationItem => ({
   id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-  productId: '', // Initialize as empty string
+  productId: '',
   productName: 'N/A',
   currentStock: 0,
   unitOfMeasure: 'N/A',
@@ -43,7 +45,9 @@ const createNewStockOperationItem = (): StockOperationItem => ({
 export default function ProductStockLogForm({ 
   isEditMode = false, 
   existingLogEntry,
-  onSaveSuccess
+  onSaveSuccess,
+  defaultAdjustmentType = 'ADDITION',
+  allowedAdjustmentTypes
 }: ProductStockLogFormProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -69,7 +73,7 @@ export default function ProductStockLogForm({
   );
   
   const [adjustmentType, setAdjustmentType] = useState<ProductStockAdjustmentType>(
-    existingLogEntry?.adjustmentType || 'ADDITION'
+    existingLogEntry?.adjustmentType || defaultAdjustmentType
   );
   
   const [adjustmentDate, setAdjustmentDate] = useState<Date | undefined>(
@@ -129,7 +133,7 @@ export default function ProductStockLogForm({
         
         if (field === 'productId') {
           const newProductId = value as string;
-          updatedItem.productId = newProductId; // Immediately assign the ID
+          updatedItem.productId = newProductId;
 
           const selectedProduct = availableProducts.find(p => p.id === newProductId);
           if (selectedProduct) {
@@ -189,7 +193,6 @@ export default function ProductStockLogForm({
         }
         const result = await response.json();
         if (result.success) {
-            toast({ title: "Stock Log Updated", description: `Log entry updated successfully.` });
             if (onSaveSuccess) onSaveSuccess(); else router.push('/products/stock-management/log');
         } else { throw new Error(result.message); }
       } catch (error: any) { toast({ title: "Update Failed", description: error.message, variant: "destructive" });} 
@@ -224,13 +227,15 @@ export default function ProductStockLogForm({
         }
         const result = await response.json();
         if (result.success) {
-            toast({ title: "Stock Updated", description: `${validItems.length} product(s) stock levels updated.`});
             if (onSaveSuccess) onSaveSuccess(); else router.push('/products/stock-management/log');
         } else { throw new Error(result.message); }
       } catch (error: any) { toast({ title: "Save Failed", description: error.message, variant: "destructive" }); }
       finally { setIsLoading(false); }
     }
   };
+
+  const selectableAdjustmentTypes = allowedAdjustmentTypes || productStockAdjustmentTypes.filter(type => !['SALE_DEDUCTION', 'RETURN_ADDITION', 'PENDING_APPROVAL'].includes(type));
+
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -249,14 +254,13 @@ export default function ProductStockLogForm({
         <Select 
             value={adjustmentType} 
             onValueChange={(value: ProductStockAdjustmentType) => setAdjustmentType(value)}
-            disabled={isEditMode && (existingLogEntry?.adjustmentType === 'SALE_DEDUCTION' || existingLogEntry?.adjustmentType === 'RETURN_ADDITION' || existingLogEntry?.adjustmentType === 'PENDING_APPROVAL')}
+            disabled={isEditMode && (existingLogEntry?.adjustmentType === 'SALE_DEDUCTION' || existingLogEntry?.adjustmentType === 'RETURN_ADDITION' || existingLogEntry?.adjustmentType === 'PENDING_APPROVAL') || allowedAdjustmentTypes?.length === 1}
         >
             <SelectTrigger id="adjustmentType">
                 <SelectValue placeholder="Select adjustment type" />
             </SelectTrigger>
             <SelectContent>
-                {productStockAdjustmentTypes
-                  .filter(type => !['SALE_DEDUCTION', 'RETURN_ADDITION', 'PENDING_APPROVAL'].includes(type))
+                {selectableAdjustmentTypes
                   .map(type => (
                     <SelectItem key={type} value={type}>{type.replace(/_/g, ' ')}</SelectItem>
                 ))}
