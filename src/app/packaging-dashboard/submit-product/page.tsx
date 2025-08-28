@@ -20,8 +20,8 @@ export default function SubmitProductPage() {
   const router = useRouter();
   const { toast } = useToast();
 
-  const [submissionNumber, setSubmissionNumber] = useState(`SUB-${Date.now().toString().slice(-6)}`);
-  const [submissionDate, setSubmissionDate] = useState<Date | undefined>(new Date());
+  const [logNumber, setLogNumber] = useState(`YIELD-${Date.now().toString().slice(-6)}`);
+  const [productionDate, setProductionDate] = useState<Date | undefined>(new Date());
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [quantity, setQuantity] = useState<number>(0);
   const [notes, setNotes] = useState('');
@@ -65,7 +65,7 @@ export default function SubmitProductPage() {
     e.preventDefault();
     setIsLoading(true);
 
-    if (!submissionDate || !selectedProduct || quantity <= 0) {
+    if (!productionDate || !selectedProduct || quantity <= 0) {
         toast({
             title: "Validation Error",
             description: "Please fill all required fields: Date, Product, and a positive Quantity.",
@@ -74,22 +74,24 @@ export default function SubmitProductPage() {
         setIsLoading(false);
         return;
     }
-
+    
+    // This now directly creates a 'PRODUCTION_YIELD' log which the backend will process to add stock.
     const payload = {
         items: [{
-            logNumber: submissionNumber,
+            logNumber: logNumber,
             productId: selectedProduct.id,
             productName: selectedProduct.name,
             quantityAdjusted: Number(quantity),
-            adjustmentType: 'PENDING_APPROVAL', 
-            adjustmentDate: format(submissionDate, "yyyy-MM-dd HH:mm:ss"),
-            notes: `Submitted from Packaging. ${notes || ''}`.trim(),
+            adjustmentType: 'PRODUCTION_YIELD', 
+            adjustmentDate: format(productionDate, "yyyy-MM-dd HH:mm:ss"),
+            notes: `Yield from Packaging. ${notes || ''}`.trim(),
             previousStock: Number(selectedProduct.stock),
-            newStock: Number(selectedProduct.stock), 
+            newStock: Number(selectedProduct.stock) + Number(quantity),
         }]
     };
     
     try {
+        // We use the same batch log endpoint as it's designed to handle multiple stock updates.
         const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -104,8 +106,8 @@ export default function SubmitProductPage() {
         const result = await response.json();
         if (result.success) {
             toast({
-                title: "Product Submitted",
-                description: `${quantity} units of ${selectedProduct.name} have been submitted to inventory for approval.`,
+                title: "Product Stock Added",
+                description: `${quantity} units of ${selectedProduct.name} have been added to the main inventory.`,
             });
             router.push('/packaging-dashboard'); 
         } else {
@@ -128,28 +130,27 @@ export default function SubmitProductPage() {
           </Button>
         </Link>
         <h1 className="flex-1 shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight sm:grow-0">
-          Submit Finished Goods to Inventory
+          Add Finished Goods to Inventory
         </h1>
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card className="max-w-2xl mx-auto">
           <CardHeader>
-            <CardTitle>Submission Details</CardTitle>
+            <CardTitle>Production Yield Details</CardTitle>
             <CardDescription>
-              Log a batch of finished products ready to be moved into main inventory. 
-              This will await acceptance from the Inventory department.
+              Log a batch of finished products. This will immediately add the quantity to the main inventory stock.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="submissionNumber">Submission ID</Label>
-                <Input id="submissionNumber" value={submissionNumber} onChange={e => setSubmissionNumber(e.target.value)} />
+                <Label htmlFor="logNumber">Log/Batch ID</Label>
+                <Input id="logNumber" value={logNumber} onChange={e => setLogNumber(e.target.value)} />
               </div>
               <div>
-                <Label htmlFor="submissionDate">Submission Date <span className="text-destructive">*</span></Label>
-                <DatePickerComponent date={submissionDate} setDate={setSubmissionDate} />
+                <Label htmlFor="productionDate">Production Date <span className="text-destructive">*</span></Label>
+                <DatePickerComponent date={productionDate} setDate={setProductionDate} />
               </div>
             </div>
 
@@ -175,7 +176,7 @@ export default function SubmitProductPage() {
                   </Select>
                </div>
                 <div>
-                    <Label htmlFor="quantity">Quantity (PCS) <span className="text-destructive">*</span></Label>
+                    <Label htmlFor="quantity">Quantity Produced (PCS) <span className="text-destructive">*</span></Label>
                     <Input 
                       id="quantity" 
                       type="number" 
@@ -194,7 +195,7 @@ export default function SubmitProductPage() {
                 id="notes" 
                 value={notes} 
                 onChange={(e) => setNotes(e.target.value)} 
-                placeholder="e.g., Batch number, production details..."
+                placeholder="e.g., Production batch number, quality notes..."
               />
             </div>
 
@@ -202,8 +203,8 @@ export default function SubmitProductPage() {
           <CardFooter className="flex justify-end">
              <Button type="submit" disabled={isLoading || isLoadingProducts}>
                 {isLoading 
-                  ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Submitting...</> 
-                  : <><PackageCheck className="mr-2 h-4 w-4"/>Submit for Approval</>}
+                  ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin"/> Adding Stock...</> 
+                  : <><PackageCheck className="mr-2 h-4 w-4"/>Add to Stock</>}
             </Button>
           </CardFooter>
         </Card>

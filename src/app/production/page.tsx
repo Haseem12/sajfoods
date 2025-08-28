@@ -1,25 +1,66 @@
 
 "use client";
 
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BarChart3, ListChecks, PlusCircle, Factory, CheckSquare, TestTube2, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { BarChart3, ListChecks, PlusCircle, Factory, CheckSquare, TestTube2, AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { format, parseISO, isValid } from 'date-fns';
+import { useToast } from '@/hooks/use-toast';
 
-// Mock Data
-const mockDeliveriesForQA = [
-    { id: 'md_2', deliveryId: 'DEL-002', supplierName: 'Green Pastures Co-op', quantityLtrs: 220 },
-    { id: 'md_6', deliveryId: 'DEL-006', supplierName: 'Sunnydale Farms', quantityLtrs: 185 },
-];
-
-const mockProductionBatches = [
-    { id: 'pb_1', batchId: 'PRODB-A101', date: new Date(), finishedGood: 'Classic Vanilla Yogurt', quantity: 500, status: 'Completed' },
-    { id: 'pb_2', batchId: 'PRODB-A102', date: new Date(Date.now() - 86400000), finishedGood: 'Strawberry Bliss Yogurt', quantity: 750, status: 'In Progress' },
-];
+interface ProductionBatch {
+    batchId: string;
+    productionDate: string;
+    consumedItems: string;
+    itemsConsumedCount: number;
+}
 
 export default function ProductionDashboardPage() {
+  const [batches, setBatches] = useState<ProductionBatch[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const { toast } = useToast();
+
+  const fetchBatches = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const response = await fetch('https://sajfoods.net/busa-api/database/get_production_batches.php');
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to fetch production batches: ${errorText}`);
+      }
+      const data = await response.json();
+      if (data.success && Array.isArray(data.data)) {
+        setBatches(data.data);
+      } else {
+        setBatches([]);
+        toast({
+          title: "Info",
+          description: data.message || "No production batches found.",
+        });
+      }
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchBatches();
+  }, [fetchBatches]);
+
+  const formatDateSafe = (dateStr: string) => {
+    const date = parseISO(dateStr);
+    return isValid(date) ? format(date, 'PP') : 'Invalid Date';
+  };
+
   return (
     <div className="space-y-6">
       <h1 className="text-3xl font-semibold tracking-tight flex items-center">
@@ -34,7 +75,7 @@ export default function ProductionDashboardPage() {
             <PlusCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-muted-foreground mb-2">Start a new production run, consuming raw materials to create finished goods.</p>
+            <p className="text-xs text-muted-foreground mb-2">Start a new production run, consuming raw materials from the store.</p>
             <Link href="/production/new-batch" passHref className="mt-2 block">
                 <Button variant="outline" size="sm" className="w-full">Start New Production Batch</Button>
             </Link>
@@ -70,34 +111,41 @@ export default function ProductionDashboardPage() {
 
        <Card>
         <CardHeader>
-          <CardTitle>Active Production Batches</CardTitle>
-          <CardDescription>Overview of recent and ongoing production runs.</CardDescription>
+          <CardTitle>Recent Production Batches (Material Consumption)</CardTitle>
+          <CardDescription>Overview of recent production runs showing consumed materials.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader><TableRow>
-                <TableHead>Batch ID</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Finished Good</TableHead>
-                <TableHead className="text-right">Target Qty</TableHead>
-                <TableHead>Status</TableHead>
-            </TableRow></TableHeader>
-            <TableBody>
-              {mockProductionBatches.map(batch => (
-                <TableRow key={batch.id}>
-                  <TableCell className="font-medium">{batch.batchId}</TableCell>
-                  <TableCell>{batch.date.toLocaleDateString()}</TableCell>
-                  <TableCell>{batch.finishedGood}</TableCell>
-                  <TableCell className="text-right">{batch.quantity.toLocaleString()}</TableCell>
-                  <TableCell>
-                    <Badge variant={batch.status === 'Completed' ? 'default' : 'secondary'}>
-                      {batch.status}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {isLoading ? (
+             <div className="flex items-center justify-center h-24">
+                <RefreshCw className="h-6 w-6 animate-spin text-primary" />
+                <span className="ml-2">Loading batches...</span>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader><TableRow>
+                  <TableHead>Batch ID</TableHead>
+                  <TableHead>Production Date</TableHead>
+                  <TableHead>Consumed Items</TableHead>
+                  <TableHead className="text-right">Items Count</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {batches.length > 0 ? batches.map((batch, index) => (
+                  <TableRow key={`${batch.batchId}-${index}`}>
+                    <TableCell className="font-medium">{batch.batchId}</TableCell>
+                    <TableCell>{formatDateSafe(batch.productionDate)}</TableCell>
+                    <TableCell className="max-w-md truncate" title={batch.consumedItems}>{batch.consumedItems}</TableCell>
+                    <TableCell className="text-right">{batch.itemsConsumedCount}</TableCell>
+                  </TableRow>
+                )) : (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center h-24 text-muted-foreground">
+                      No production batches found.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
 
@@ -108,10 +156,10 @@ export default function ProductionDashboardPage() {
         </CardHeader>
         <CardContent>
           <ol className="list-decimal pl-5 space-y-2 text-sm text-muted-foreground">
-            <li><strong>Receive Raw Materials:</strong> Items are received from suppliers via Purchase Orders and added to the <Link href="/store" className="text-primary hover:underline">Store</Link>. Milk is received via the <Link href="/milk-collection" className="text-primary hover:underline">Milk Collection</Link> module and validated in the <Link href="/production/quality-assurance" className="text-primary hover:underline">QA Dashboard</Link>.</li>
-            <li><strong>Record Material Usage:</strong> Raw materials needed for production are logged as 'used' via the <Link href="/store/usage" className="text-primary hover:underline">Material Usage</Link> form, deducting them from store inventory.</li>
-            <li><strong>Start Production Batch:</strong> Use the 'Record New Batch' form to document which finished goods were produced from the consumed materials.</li>
-            <li><strong>Stock Update:</strong> Upon completing the batch form, the stock levels of the finished goods are automatically increased in the <Link href="/products/stock-management" className="text-primary hover:underline">Product Inventory</Link>.</li>
+            <li><strong>Receive Materials:</strong> Raw materials are received into the <Link href="/store" className="text-primary hover:underline">Store</Link>. Milk is logged via <Link href="/milk-collection" className="text-primary hover:underline">Milk Collection</Link>.</li>
+            <li><strong>Start Production Batch:</strong> Use the 'Record New Batch' form to log which raw materials are being consumed for a production run. This deducts them from store inventory.</li>
+            <li><strong>Package Finished Goods:</strong> Once production is complete, go to the <Link href="/packaging-dashboard" className="text-primary hover:underline">Packaging Dashboard</Link> to log the final produced quantity (yield).</li>
+            <li><strong>Stock Update:</strong> Submitting the packaged goods adds the final quantity to the main <Link href="/products/stock-management" className="text-primary hover:underline">Finished Goods Inventory</Link>.</li>
           </ol>
         </CardContent>
       </Card>

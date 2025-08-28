@@ -35,10 +35,11 @@ export default function MilkCollectionDashboardPage() {
 
         if (!deliveriesRes.ok) throw new Error('Failed to fetch milk deliveries.');
         const deliveriesData = await deliveriesRes.json();
-        if (deliveriesData.success) {
+        if (deliveriesData.success && Array.isArray(deliveriesData.data)) {
             setDeliveries(deliveriesData.data.map((d: any) => ({
               ...d, 
-              deliveryDate: d.deliveryDate ? parseISO(d.deliveryDate) : new Date(0) // Safely parse date
+              deliveryDate: d.deliveryDate ? parseISO(d.deliveryDate) : new Date(0), // Safely parse date
+              quantityLtrs: Number(d.quantityLtrs) || 0,
             })));
         } else {
             setDeliveries([]);
@@ -63,7 +64,9 @@ export default function MilkCollectionDashboardPage() {
   }, [fetchData]);
 
   const summaryStats = useMemo(() => {
-    const totalVolume = deliveries.filter(d => d.status === 'Accepted').reduce((sum, d) => sum + d.quantityLtrs, 0);
+    const totalVolume = deliveries
+      .filter(d => d.status === 'Accepted')
+      .reduce((sum, d) => sum + (Number(d.quantityLtrs) || 0), 0);
     return { totalVolume };
   }, [deliveries]);
 
@@ -104,7 +107,7 @@ export default function MilkCollectionDashboardPage() {
           value={tankLevel !== null ? `${tankLevel.toLocaleString()} Ltrs` : 'N/A'} 
           colorClass={tankLevel !== null && tankLevel < 200 ? "text-amber-600" : "text-primary"}
         />
-        <SummaryCard icon={BarChart3} title="Total Volume Logged" value={`${summaryStats.totalVolume.toLocaleString()} Ltrs`} />
+        <SummaryCard icon={BarChart3} title="Total Volume Logged (All Time)" value={`${summaryStats.totalVolume.toLocaleString()} Ltrs`} />
       </div>
 
       <Card>
