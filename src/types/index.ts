@@ -349,4 +349,4 @@ export interface StockSubmission {
 export type { Sale as UpdatedSale };
 
 // Updated ActivityType to include Stock Addition
-export type ActivityType = 'Sale' | 'Invoice' | 'Receipt' | 'Credit Note' | 'Purchase Order' | 'Material Usage' | 'Stock Addition' | 'Production Batch';
+export type ActivityType = 'Sale' | 'Invoice' | 'Receipt' | 'Credit Note' | 'Purchase Order' | 'Material Usage' | 'Stock Addition' | 'Production Batch' | 'Milk Collection';

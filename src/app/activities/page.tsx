@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DatePickerComponent } from '@/components/ui/date-picker';
 import { Badge } from '@/components/ui/badge';
-import { Search, Filter, Eye, DollarSign, ShoppingCart, FileText, ReceiptText, NotebookPen, ClipboardList, Warehouse, Layers, Activity as ActivityIcon, RefreshCw, AlertCircle, PackagePlus, Factory } from 'lucide-react';
+import { Search, Filter, Eye, DollarSign, ShoppingCart, FileText, ReceiptText, NotebookPen, ClipboardList, Warehouse, Layers, Activity as ActivityIcon, RefreshCw, AlertCircle, PackagePlus, Factory, Milk as MilkIcon } from 'lucide-react';
 import type { Sale, Invoice, Receipt, CreditNote, PurchaseOrder, RawMaterialUsageLog, ProductStockAdjustmentLog, ActivityType } from '@/types';
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -30,7 +30,7 @@ interface UnifiedActivity {
   itemDetails?: string; // For material usage, stock additions
 }
 
-const activityTypeOptions: ActivityType[] = ['Sale', 'Invoice', 'Receipt', 'Credit Note', 'Purchase Order', 'Material Usage', 'Stock Addition', 'Production Batch'];
+const activityTypeOptions: ActivityType[] = ['Sale', 'Invoice', 'Receipt', 'Credit Note', 'Purchase Order', 'Material Usage', 'Stock Addition', 'Production Batch', 'Milk Collection'];
 
 export default function OverallActivitiesPage() {
   const [allActivities, setAllActivities] = useState<UnifiedActivity[]>([]);
@@ -61,7 +61,8 @@ export default function OverallActivitiesPage() {
           'get_credit_notes.php',
           'get_purchase_orders.php',
           'get_raw_material_usage_logs.php',
-          'get_product_stock_logs.php' // This should include PRODUCTION_YIELD types
+          'get_product_stock_logs.php',
+          'get_milk_deliveries.php'
         ];
 
         const responses = await Promise.all(
@@ -89,7 +90,8 @@ export default function OverallActivitiesPage() {
           creditNotesData,
           purchaseOrdersData,
           materialUsageData,
-          productStockLogData
+          productStockLogData,
+          milkDeliveriesData
         ] = await Promise.all(dataPromises);
 
         const fetchedSales: Sale[] = (salesData.success && Array.isArray(salesData.data)) ? salesData.data : (Array.isArray(salesData) ? salesData : []);
@@ -99,7 +101,7 @@ export default function OverallActivitiesPage() {
         const fetchedPurchaseOrders: PurchaseOrder[] = (purchaseOrdersData.success && Array.isArray(purchaseOrdersData.data)) ? purchaseOrdersData.data : (Array.isArray(purchaseOrdersData) ? purchaseOrdersData : []);
         const fetchedMaterialUsage: RawMaterialUsageLog[] = (materialUsageData.success && Array.isArray(materialUsageData.data)) ? materialUsageData.data : (Array.isArray(materialUsageData) ? materialUsageData : []);
         const fetchedProductStockLogs: ProductStockAdjustmentLog[] = (productStockLogData.success && Array.isArray(productStockLogData.data)) ? productStockLogData.data : (Array.isArray(productStockLogData) ? productStockLogData : []);
-
+        const fetchedMilkDeliveries = (milkDeliveriesData.success && Array.isArray(milkDeliveriesData.data)) ? milkDeliveriesData.data : [];
 
         const salesActivities: UnifiedActivity[] = fetchedSales.map(s => ({
           id: `sale-${s.id}`,
@@ -167,7 +169,7 @@ export default function OverallActivitiesPage() {
         const usageActivities: UnifiedActivity[] = fetchedMaterialUsage.map(u => ({
           id: `usage-${u.id}`,
           date: parseDateString(u.usageDate as string) || new Date(),
-          type: 'Material Usage',
+          type: u.usageNumber.startsWith('PROD-') ? 'Production Batch' : 'Material Usage',
           documentNumber: u.usageNumber,
           description: `Used ${u.rawMaterialName} for ${u.department}`,
           amount: 0, 
@@ -178,7 +180,7 @@ export default function OverallActivitiesPage() {
         }));
         
         const stockAdditionActivities: UnifiedActivity[] = fetchedProductStockLogs
-          .filter(log => log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' || log.adjustmentType === 'INITIAL_STOCK')
+          .filter(log => log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' || log.adjustmentType === 'INITIAL_STOCK' || log.adjustmentType === 'PRODUCTION_YIELD')
           .map(log => ({
             id: `stock-log-${log.id}`,
             date: parseDateString(log.adjustmentDate as string) || new Date(),
@@ -193,21 +195,19 @@ export default function OverallActivitiesPage() {
             itemDetails: `${log.quantityAdjusted} units of ${log.productName}`
           }));
 
-        const productionBatchActivities: UnifiedActivity[] = fetchedProductStockLogs
-          .filter(log => log.adjustmentType === 'PRODUCTION_YIELD')
-          .map(log => ({
-            id: `prod-batch-${log.id}`,
-            date: parseDateString(log.adjustmentDate as string) || new Date(),
-            type: 'Production Batch',
-            documentNumber: log.logNumber,
-            description: `Produced ${log.quantityAdjusted} of ${log.productName}`,
-            amount: 0,
+        const milkCollectionActivities: UnifiedActivity[] = fetchedMilkDeliveries.map((d: any) => ({
+            id: `milk-${d.id}`,
+            date: parseDateString(d.deliveryDate) || new Date(),
+            type: 'Milk Collection',
+            documentNumber: d.deliveryId,
+            description: `Milk collection added to tank`,
+            amount: 0, 
             balanceEffect: 'neutral',
-            status: 'Completed',
-            link: `/production`, // Link to production dashboard or specific batch page if available
-            customerOrSupplierName: 'Production',
-            itemDetails: `Yielded ${log.quantityAdjusted} units of ${log.productName}`
-          }));
+            status: d.status,
+            link: '/milk-collection',
+            customerOrSupplierName: 'Collection Point',
+            itemDetails: `${d.quantityLtrs} Ltrs added`,
+        }));
 
 
         const combined = [
@@ -218,7 +218,7 @@ export default function OverallActivitiesPage() {
           ...purchaseOrderActivities,
           ...usageActivities,
           ...stockAdditionActivities,
-          ...productionBatchActivities, // Added production batches
+          ...milkCollectionActivities,
         ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
         setAllActivities(combined);
@@ -282,6 +282,7 @@ export default function OverallActivitiesPage() {
       case 'Material Usage': return 'outline';
       case 'Stock Addition': return 'secondary';
       case 'Production Batch': return 'default';
+      case 'Milk Collection': return 'default';
       default: return 'outline';
     }
   };
@@ -412,7 +413,7 @@ export default function OverallActivitiesPage() {
                       {activity.balanceEffect === 'neutral' ? 'N/A' : (activity.amount > 0 ? (activity.type === 'Credit Note' || activity.type === 'Purchase Order' ? `-${formatCurrency(activity.amount)}` : formatCurrency(activity.amount)) : formatCurrency(0))}
                     </TableCell>
                     <TableCell>
-                      {activity.status ? <Badge variant={activity.status === 'Paid' || activity.status === 'Completed' || activity.status === 'Received' || activity.status.startsWith('ADDITION') || activity.status.startsWith('MANUAL_CORRECTION') ? 'default' : activity.status === 'Cancelled' || activity.status === 'Overdue' ? 'destructive' : 'secondary' }>{activity.status.replace(/_/g, ' ')}</Badge> : '-'}
+                      {activity.status ? <Badge variant={activity.status === 'Paid' || activity.status === 'Completed' || activity.status === 'Received' || activity.status.startsWith('ADDITION') || activity.status.startsWith('MANUAL_CORRECTION') || activity.status === 'Accepted' || activity.status === 'PRODUCTION_YIELD' ? 'default' : activity.status === 'Cancelled' || activity.status === 'Overdue' ? 'destructive' : 'secondary' }>{activity.status.replace(/_/g, ' ')}</Badge> : '-'}
                     </TableCell>
                     <TableCell>
                       <Link href={activity.link} passHref>

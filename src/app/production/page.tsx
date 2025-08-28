@@ -10,16 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { format, parseISO, isValid } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
-
-interface ProductionBatch {
-    batchId: string;
-    productionDate: string;
-    consumedItems: string;
-    itemsConsumedCount: number;
-}
+import type { RawMaterialUsageLog } from '@/types';
 
 export default function ProductionDashboardPage() {
-  const [batches, setBatches] = useState<ProductionBatch[]>([]);
+  const [batches, setBatches] = useState<RawMaterialUsageLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
 
@@ -33,7 +27,10 @@ export default function ProductionDashboardPage() {
       }
       const data = await response.json();
       if (data.success && Array.isArray(data.data)) {
-        setBatches(data.data);
+        setBatches(data.data.map((b: any) => ({
+            ...b,
+            usageDate: parseISO(b.usageDate),
+        })));
       } else {
         setBatches([]);
         toast({
@@ -56,8 +53,8 @@ export default function ProductionDashboardPage() {
     fetchBatches();
   }, [fetchBatches]);
 
-  const formatDateSafe = (dateStr: string) => {
-    const date = parseISO(dateStr);
+  const formatDateSafe = (dateInput: Date | string) => {
+    const date = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
     return isValid(date) ? format(date, 'PP') : 'Invalid Date';
   };
 
@@ -111,7 +108,7 @@ export default function ProductionDashboardPage() {
 
        <Card>
         <CardHeader>
-          <CardTitle>Recent Production Batches (Material Consumption)</CardTitle>
+          <CardTitle>Recent Production Material Consumptions</CardTitle>
           <CardDescription>Overview of recent production runs showing consumed materials.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -125,20 +122,22 @@ export default function ProductionDashboardPage() {
               <TableHeader><TableRow>
                   <TableHead>Batch ID</TableHead>
                   <TableHead>Production Date</TableHead>
-                  <TableHead>Consumed Items</TableHead>
-                  <TableHead className="text-right">Items Count</TableHead>
+                  <TableHead>Material Consumed</TableHead>
+                  <TableHead className="text-right">Quantity</TableHead>
+                  <TableHead>Notes</TableHead>
               </TableRow></TableHeader>
               <TableBody>
                 {batches.length > 0 ? batches.map((batch, index) => (
-                  <TableRow key={`${batch.batchId}-${index}`}>
-                    <TableCell className="font-medium">{batch.batchId}</TableCell>
-                    <TableCell>{formatDateSafe(batch.productionDate)}</TableCell>
-                    <TableCell className="max-w-md truncate" title={batch.consumedItems}>{batch.consumedItems}</TableCell>
-                    <TableCell className="text-right">{batch.itemsConsumedCount}</TableCell>
+                  <TableRow key={batch.id}>
+                    <TableCell className="font-medium">{(batch as any).batchId}</TableCell>
+                    <TableCell>{formatDateSafe(batch.usageDate)}</TableCell>
+                    <TableCell>{batch.rawMaterialName}</TableCell>
+                    <TableCell className="text-right">{batch.quantityUsed} {batch.unitOfMeasure}</TableCell>
+                    <TableCell className="max-w-md truncate" title={batch.notes}>{batch.notes || '-'}</TableCell>
                   </TableRow>
                 )) : (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center h-24 text-muted-foreground">
+                    <TableCell colSpan={5} className="text-center h-24 text-muted-foreground">
                       No production batches found.
                     </TableCell>
                   </TableRow>

@@ -1,3 +1,4 @@
+
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -15,19 +16,26 @@ try {
         throw new Exception("Database connection failed: " . $conn->connect_error);
     }
 
-    // --- Fetch Production Batches from Raw Material Usage ---
-    // A production batch is identified by its usageNumber starting with 'PROD-'
-    // in the raw_material_usage_logs table. We group by usageNumber to get
-    // a distinct list of batches.
+    // --- Fetch Individual Production Batch Usage Logs ---
+    // A production batch usage is identified by its usageNumber starting with 'PROD-'
+    // in the raw_material_usage_logs table. We fetch individual log entries.
     $sql = "SELECT 
-                SUBSTRING_INDEX(usageNumber, '-', 2) AS batchId,
-                MAX(usageDate) as productionDate,
-                GROUP_CONCAT(rawMaterialName, ': ', quantityUsed, ' ', unitOfMeasure SEPARATOR '; ') as consumedItems,
-                COUNT(*) as itemsConsumedCount
+                id,
+                usageNumber,
+                rawMaterialId,
+                rawMaterialName,
+                quantityUsed,
+                unitOfMeasure,
+                department,
+                usageDate,
+                notes,
+                recordedBy,
+                createdAt,
+                updatedAt,
+                SUBSTRING_INDEX(usageNumber, '-', 2) AS batchId
             FROM raw_material_usage_logs 
             WHERE usageNumber LIKE 'PROD-%' 
-            GROUP BY batchId
-            ORDER BY productionDate DESC, MAX(createdAt) DESC";
+            ORDER BY usageDate DESC, createdAt DESC";
             
     $result = $conn->query($sql);
 
