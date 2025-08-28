@@ -22,7 +22,7 @@ interface PurchaseOrderFormProps {
 
 // Updated newEmptyPurchaseItem to reflect typed fields
 const newEmptyPurchaseItem = (): Partial<PurchaseItem> & { id: string; typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure } => ({
-  id: `item_${Date.now()}_${Math.random()}`,
+  id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
   typedProductName: '', // For user input of product name
   category: rawMaterialCategories[0], // Default category
   quantity: 1,
@@ -52,7 +52,7 @@ export default function PurchaseOrderForm({ purchaseOrder: existingPO }: Purchas
   // Updated items state structure
   const [items, setItems] = useState<Array<Partial<PurchaseItem> & { id: string; typedProductName: string; category?: RawMaterialCategory; unitOfMeasure: UnitOfMeasure }>>(
     existingPO?.items.map(item => ({
-        id: `item_${item.productId || Math.random()}`,
+        id: `item_${item.productId || Math.random().toString(36).substring(2, 9)}`,
         typedProductName: item.productName, // Use productName for existing items
         category: item.category || rawMaterialCategories[0],
         quantity: item.quantity,

@@ -34,7 +34,7 @@ interface ProductStockLogFormProps {
 }
 
 const createNewStockOperationItem = (): StockOperationItem => ({
-  id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+  id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
   productId: '',
   productName: 'N/A',
   currentStock: 0,
