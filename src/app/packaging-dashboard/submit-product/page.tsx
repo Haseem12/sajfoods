@@ -22,7 +22,7 @@ export default function SubmitProductPage() {
 
   const [logNumber, setLogNumber] = useState(`YIELD-${Date.now().toString().slice(-6)}`);
   const [productionDate, setProductionDate] = useState<Date | undefined>(new Date());
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | undefined>();
   const [quantity, setQuantity] = useState<number>(0);
   const [notes, setNotes] = useState('');
   
@@ -30,7 +30,6 @@ export default function SubmitProductPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
 
-  // Fetch available products
   useEffect(() => {
     setIsLoadingProducts(true);
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
@@ -54,16 +53,11 @@ export default function SubmitProductPage() {
       .finally(() => setIsLoadingProducts(false));
   }, [toast]);
 
-  // Handle product selection
-  const handleProductSelect = (id: string) => {
-    const product = availableProducts.find(p => p.id === id) || null;
-    setSelectedProduct(product);
-  };
-
-  // Handle form submission
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
+
+    const selectedProduct = availableProducts.find(p => p.id === selectedProductId);
 
     if (!productionDate || !selectedProduct || quantity <= 0) {
         toast({
@@ -75,7 +69,6 @@ export default function SubmitProductPage() {
         return;
     }
     
-    // This now directly creates a 'PRODUCTION_YIELD' log which the backend will process to add stock.
     const payload = {
         items: [{
             logNumber: logNumber,
@@ -91,7 +84,6 @@ export default function SubmitProductPage() {
     };
     
     try {
-        // We use the same batch log endpoint as it's designed to handle multiple stock updates.
         const response = await fetch('https://sajfoods.net/busa-api/database/save_product_stock_log_batch.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -158,8 +150,8 @@ export default function SubmitProductPage() {
                <div>
                   <Label htmlFor="productId">Product <span className="text-destructive">*</span></Label>
                   <Select 
-                    value={selectedProduct?.id} 
-                    onValueChange={handleProductSelect} 
+                    value={selectedProductId} 
+                    onValueChange={setSelectedProductId} 
                     required 
                     disabled={isLoadingProducts}
                   >
@@ -212,3 +204,4 @@ export default function SubmitProductPage() {
     </div>
   );
 }
+
