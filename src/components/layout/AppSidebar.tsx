@@ -11,12 +11,38 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from '@/components/ui/sidebar';
-import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive, PlusCircle, PackageCheck } from 'lucide-react'; 
+import { LayoutGrid, ShoppingCart, FileText as ReportIconOriginal, Package, BookUser, ReceiptText, ClipboardList, Warehouse, Layers, ListChecks, NotebookPen, ClipboardSignature, Activity, FileText, BarChart3, ShieldCheck, UserCheck, UserPlus, PackagePlus, UserCircle, CheckSquare, Factory, Milk as MilkIcon, TestTube2, Archive, PlusCircle, PackageCheck, History } from 'lucide-react'; 
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import type { UserRole } from '@/lib/users'; 
 import { getCurrentUserRole } from '@/lib/auth';
 import { useEffect, useState, useMemo } from 'react';
+
+// ====================================================================================
+// HOW TO MANAGE NAVIGATION
+// ====================================================================================
+// This file controls the navigation links shown in the sidebar for different users.
+// To change the navigation, you can edit the `allNavItems` array below.
+//
+// Each item in the array is an object with:
+// - href: The URL path for the link (e.g., '/dashboard').
+// - label: The text that appears for the link (e.g., 'Main Dashboard').
+// - icon: The icon component to display (from lucide-react).
+// - roles: An array of UserRole types who can see this link. 
+//          (User roles are defined in `src/lib/users.ts`)
+//
+// Example: To add a new link for only 'Admin' and 'Finance' users:
+// { 
+//   href: '/new-finance-report', 
+//   label: 'Finance Report', 
+//   icon: BarChart3, 
+//   roles: ['Admin', 'Finance'] 
+// }
+//
+// The application logic automatically shows the correct links based on the
+// logged-in user's role. 'Admin' users can see all links by default.
+// ====================================================================================
+
 
 interface NavItem {
   href: string;
@@ -49,6 +75,7 @@ const allNavItems: NavItem[] = [
   { href: '/products/stock-management/log', label: 'Product Stock Log', icon: ListChecks, roles: ['Admin', 'Inventory'] },
   { href: '/products/net-sales-report', label: 'Net Sales Report', icon: BarChart3, roles: ['Admin', 'Inventory', 'Finance'] },
   { href: '/inventory-dashboard/pending-approvals', label: 'Pending Approvals', icon: PackageCheck, roles: ['Admin', 'Inventory'] },
+  { href: '/inventory-dashboard/submission-history', label: 'Submission History', icon: History, roles: ['Admin', 'Inventory', 'Packaging'] },
 
 
   // Sales Coordinator Specific

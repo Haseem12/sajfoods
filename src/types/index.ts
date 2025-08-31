@@ -1,5 +1,6 @@
 
 
+
 import type { Timestamp } from 'firebase/firestore';
 
 export interface PriceTier {
@@ -348,5 +349,5 @@ export interface StockSubmission {
 // Updated Sale type to allow `Credit` as payment method
 export type { Sale as UpdatedSale };
 
-// Updated ActivityType to include Stock Addition
-export type ActivityType = 'Sale' | 'Invoice' | 'Receipt' | 'Credit Note' | 'Purchase Order' | 'Material Usage' | 'Stock Addition' | 'Production Batch' | 'Milk Collection';
+// Updated ActivityType to include Stock Addition, Packaging Submission, and Inventory Approval
+export type ActivityType = 'Sale' | 'Invoice' | 'Receipt' | 'Credit Note' | 'Purchase Order' | 'Material Usage' | 'Stock Addition' | 'Production Batch' | 'Milk Collection' | 'Packaging Submission' | 'Inventory Approval';

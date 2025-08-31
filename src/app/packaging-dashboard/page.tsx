@@ -4,7 +4,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Warehouse, ClipboardSignature, Package, ListChecks, PackageCheck } from "lucide-react";
+import { Warehouse, ClipboardSignature, Package, ListChecks, PackageCheck, History } from "lucide-react";
 import Link from "next/link";
 
 export default function PackagingDashboardPage() {
@@ -39,6 +39,12 @@ export default function PackagingDashboardPage() {
           icon={ListChecks}
           title="View Usage Log"
           description="Review the history of all material usage records."
+        />
+        <ActionCard
+          href="/inventory-dashboard/submission-history"
+          icon={History}
+          title="Submission History"
+          description="View and print the history of all submitted products."
         />
       </div>
     </div>

@@ -4,7 +4,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Layers, Package, BarChart3, PlusCircle, ListChecks, PackageCheck } from "lucide-react";
+import { Layers, Package, BarChart3, PlusCircle, ListChecks, PackageCheck, History } from "lucide-react";
 import Link from "next/link";
 
 export default function InventoryDashboardPage() {
@@ -45,6 +45,12 @@ export default function InventoryDashboardPage() {
           icon={ListChecks}
           title="View Stock Log"
           description="See the history of all stock adjustments for products."
+        />
+        <ActionCard
+          href="/inventory-dashboard/submission-history"
+          icon={History}
+          title="Submission History"
+          description="View and print the history of all submitted products."
         />
         <ActionCard
           href="/products/net-sales-report"
