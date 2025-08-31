@@ -16,8 +16,8 @@ function SubmitProductPageContent() {
   
   const handleSaveSuccess = () => {
     toast({
-      title: "Production Yield Submitted",
-      description: "The finished goods have been successfully added to the main inventory stock.",
+      title: "Submission Sent for Approval",
+      description: "The finished goods batch has been successfully submitted to inventory for approval.",
     });
     router.push('/packaging-dashboard');
   };
@@ -32,7 +32,7 @@ function SubmitProductPageContent() {
           </Button>
         </Link>
         <h1 className="flex-1 shrink-0 whitespace-nowrap text-xl font-semibold tracking-tight sm:grow-0">
-          Submit Finished Goods to Inventory
+          Submit Finished Goods for Approval
         </h1>
       </header>
       
@@ -40,15 +40,15 @@ function SubmitProductPageContent() {
         <CardHeader>
           <CardTitle>Record Production Yield</CardTitle>
           <CardDescription>
-            Log one or more batches of finished products. This will add the quantities to the main product inventory. The adjustment type will be automatically set to 'PRODUCTION_YIELD'.
+            Log one or more batches of finished products. This will create a request for the Inventory department to approve and add the stock.
           </CardDescription>
         </CardHeader>
         <CardContent>
             <ProductStockLogForm 
               isEditMode={false} 
               onSaveSuccess={handleSaveSuccess}
-              defaultAdjustmentType="PRODUCTION_YIELD"
-              allowedAdjustmentTypes={['PRODUCTION_YIELD']}
+              defaultAdjustmentType="PENDING_APPROVAL"
+              allowedAdjustmentTypes={['PENDING_APPROVAL']}
             />
         </CardContent>
       </Card>

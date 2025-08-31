@@ -198,7 +198,7 @@ export default function ProductStockLogPage() {
                     <TableCell>{formatDateSafe(log.adjustmentDate)}</TableCell>
                     <TableCell>{log.productName}</TableCell>
                     <TableCell>
-                        <Badge variant={log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' ? 'default' : (log.adjustmentType === 'MANUAL_CORRECTION_SUBTRACT' || log.adjustmentType === 'SALE_DEDUCTION' ? 'destructive' : 'secondary')}>
+                        <Badge variant={log.adjustmentType === 'ADDITION' || log.adjustmentType === 'MANUAL_CORRECTION_ADD' || log.adjustmentType === 'RETURN_ADDITION' || log.adjustmentType === 'PRODUCTION_YIELD' ? 'default' : (log.adjustmentType === 'MANUAL_CORRECTION_SUBTRACT' || log.adjustmentType === 'SALE_DEDUCTION' || log.adjustmentType === 'REJECTED_BY_INVENTORY' ? 'destructive' : 'secondary')}>
                             {log.adjustmentType.replace(/_/g, ' ')}
                         </Badge>
                     </TableCell>
