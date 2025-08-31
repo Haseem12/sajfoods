@@ -39,6 +39,9 @@ try {
         $saleId = $row['id'];
         $items_sql = "SELECT productId, productName, quantity, unitPrice, totalPrice, unitOfMeasure FROM sale_items WHERE saleId = ?";
         $stmt_items = $conn->prepare($items_sql);
+        if (!$stmt_items) {
+            throw new Exception("Prepare statement for sale items failed: " . $conn->error);
+        }
         $stmt_items->bind_param("s", $saleId);
         $stmt_items->execute();
         $items_result = $stmt_items->get_result();
