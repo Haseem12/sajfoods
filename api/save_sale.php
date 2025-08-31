@@ -56,15 +56,16 @@ try {
     $paymentMethod = $data->paymentMethod ?? 'Cash';
     $status = $data->status ?? 'Completed';
     $notes = $data->notes ?? '';
+    $createdAt = date('Y-m-d H:i:s');
+    $updatedAt = $createdAt;
     
     // --- 1. Insert into sales table with denormalized customer data ---
-    // Note: The schema provided does not have an `updatedAt` column, so it is omitted here.
     $stmt_sale = $conn->prepare(
-        "INSERT INTO sales (id, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO sales (id, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     if (!$stmt_sale) throw new Exception("Prepare statement for sale failed: " . $conn->error);
     
-    $stmt_sale->bind_param("ssssssddddssss", $saleId, $customerId, $customerName, $customerEmail, $customerAddress, $customerPriceLevel, $saleDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $paymentMethod, $status, $notes);
+    $stmt_sale->bind_param("ssssssddddssssss", $saleId, $customerId, $customerName, $customerEmail, $customerAddress, $customerPriceLevel, $saleDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $paymentMethod, $status, $notes, $createdAt, $updatedAt);
     if (!$stmt_sale->execute()) throw new Exception("Failed to save sale record: " . $stmt_sale->error);
     $stmt_sale->close();
     
