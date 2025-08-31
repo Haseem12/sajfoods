@@ -1,7 +1,7 @@
 
 "use client";
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -10,14 +10,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 
-export default function SubmitProductFromPackagingPage() {
+function SubmitProductPageContent() {
   const router = useRouter();
   const { toast } = useToast();
   
   const handleSaveSuccess = () => {
     toast({
       title: "Production Yield Submitted",
-      description: "The finished goods have been successfully added to inventory stock.",
+      description: "The finished goods have been successfully added to the main inventory stock.",
     });
     router.push('/packaging-dashboard');
   };
@@ -53,5 +53,13 @@ export default function SubmitProductFromPackagingPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function SubmitProductFromPackagingPage() {
+  return (
+    <Suspense fallback={<div className="flex items-center justify-center h-full"><RefreshCw className="h-8 w-8 animate-spin mr-2"/>Loading...</div>}>
+      <SubmitProductPageContent />
+    </Suspense>
   );
 }
