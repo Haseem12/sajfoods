@@ -198,7 +198,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
              return;
         }
         
-        // Parse priceTiers for each product
+        // Parse priceTiers for each product before filtering
         const parsedProducts = productsToSet.map(p => {
             let finalPriceTiers: PriceTier[] = [];
             if (typeof p.priceTiers === 'string' && p.priceTiers.trim() !== '') {
@@ -214,9 +214,12 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                 finalPriceTiers = p.priceTiers;
             }
             return { ...p, priceTiers: finalPriceTiers };
-        }).filter(p => p.id && typeof p.id === 'string' && p.id.trim() !== '') as Product[];
+        });
 
-        setFetchedProducts(parsedProducts);
+        // Now filter for valid products
+        const validProducts = parsedProducts.filter(p => p && p.id && typeof p.id === 'string' && p.id.trim() !== '') as Product[];
+        setFetchedProducts(validProducts);
+
       })
       .catch(error => {
         console.error("Fetch Error (Products - SaleForm):", error);
