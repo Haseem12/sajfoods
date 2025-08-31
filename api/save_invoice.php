@@ -1,4 +1,3 @@
-
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -43,10 +42,20 @@ try {
     $invoiceId = $isUpdate ? $data->id : "inv_" . uniqid();
     $invoiceNumber = $data->invoiceNumber ?? "INV-" . date("Ymd") . "-" . substr($invoiceId, 4, 4);
 
+    // Get customer data from the payload
     $customerId = $data->customerId;
     $customerName = $data->customerName ?? 'N/A';
     $customerAddress = $data->customerAddress ?? '';
     $customerEmail = $data->customerEmail ?? '';
+    $customerPriceLevel = $data->customerPriceLevel ?? 'DEFAULT';
+
+    // Get company data from the payload
+    $companyName = $data->companyDetails->name ?? 'SAJ Foods Limited';
+    $companyAddress = $data->companyDetails->address ?? 'N/A';
+    $companyPhone = $data->companyDetails->phone ?? '';
+    $companyEmail = $data->companyDetails->email ?? '';
+    $companyLogoUrl = $data->companyDetails->logoUrl ?? '';
+
     $issueDate = $data->issueDate;
     $dueDate = $data->dueDate;
     $subTotal = (float)($data->subTotal ?? 0);
@@ -60,16 +69,16 @@ try {
     // --- 1. Insert or Update Invoice ---
     if ($isUpdate) {
         $stmt_invoice = $conn->prepare(
-            "UPDATE invoices SET invoiceNumber=?, customerId=?, issueDate=?, dueDate=?, subTotal=?, discountAmount=?, taxAmount=?, totalAmount=?, status=?, notes=?, customerName=?, customerAddress=?, customerEmail=? WHERE id=?"
+            "UPDATE invoices SET invoiceNumber=?, customerId=?, issueDate=?, dueDate=?, subTotal=?, discountAmount=?, taxAmount=?, totalAmount=?, status=?, notes=?, customerName=?, customerAddress=?, customerEmail=?, customerPriceLevel=?, companyName=?, companyAddress=?, companyPhone=?, companyEmail=?, companyLogoUrl=? WHERE id=?"
         );
         if (!$stmt_invoice) throw new Exception("Prepare statement for invoice update failed: " . $conn->error);
-        $stmt_invoice->bind_param("ssssddddssssss", $invoiceNumber, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $invoiceId);
+        $stmt_invoice->bind_param("ssssddddssssssssssss", $invoiceNumber, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $customerPriceLevel, $companyName, $companyAddress, $companyPhone, $companyEmail, $companyLogoUrl, $invoiceId);
     } else {
         $stmt_invoice = $conn->prepare(
-            "INSERT INTO invoices (id, invoiceNumber, saleId, customerId, issueDate, dueDate, subTotal, discountAmount, taxAmount, totalAmount, status, notes, customerName, customerAddress, customerEmail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO invoices (id, invoiceNumber, saleId, customerId, issueDate, dueDate, subTotal, discountAmount, taxAmount, totalAmount, status, notes, customerName, customerAddress, customerEmail, customerPriceLevel, companyName, companyAddress, companyPhone, companyEmail, companyLogoUrl) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         if (!$stmt_invoice) throw new Exception("Prepare statement for new invoice failed: " . $conn->error);
-        $stmt_invoice->bind_param("ssssssddddsssss", $invoiceId, $invoiceNumber, $saleId, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail);
+        $stmt_invoice->bind_param("ssssssddddssssssssssss", $invoiceId, $invoiceNumber, $saleId, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $customerPriceLevel, $companyName, $companyAddress, $companyPhone, $companyEmail, $companyLogoUrl);
     }
 
     if (!$stmt_invoice->execute()) throw new Exception("Failed to save invoice record: " . $stmt_invoice->error);
@@ -77,7 +86,6 @@ try {
     
     // --- 2. Handle Invoice Items ---
     if ($isUpdate) {
-        // For simplicity, we delete and re-insert items. For high-performance needs, a more complex update logic would be used.
         $stmt_delete_items = $conn->prepare("DELETE FROM invoice_items WHERE invoiceId = ?");
         $stmt_delete_items->bind_param("s", $invoiceId);
         $stmt_delete_items->execute();

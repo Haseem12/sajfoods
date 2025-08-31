@@ -1,4 +1,3 @@
-
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -41,6 +40,13 @@ try {
     $saleId = "sale_" . uniqid();
     $customerId = $data->customerId;
     $saleDate = $data->saleDate;
+    
+    // Get denormalized customer data from frontend payload
+    $customerName = $data->customerName ?? 'N/A';
+    $customerEmail = $data->customerEmail ?? '';
+    $customerAddress = $data->customerAddress ?? '';
+    $customerPriceLevel = $data->customerPriceLevel ?? 'DEFAULT';
+
     $subTotal = (float)($data->subTotal ?? 0);
     $discountAmount = (float)($data->discountAmount ?? 0);
     $taxAmount = (float)($data->taxAmount ?? 0);
@@ -49,13 +55,13 @@ try {
     $status = $data->status ?? 'Completed';
     $notes = $data->notes ?? '';
     
-    // --- 1. Insert into sales table ---
+    // --- 1. Insert into sales table with denormalized customer data ---
     $stmt_sale = $conn->prepare(
-        "INSERT INTO sales (id, customerId, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO sales (id, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     if (!$stmt_sale) throw new Exception("Prepare statement for sale failed: " . $conn->error);
     
-    $stmt_sale->bind_param("ssddddssss", $saleId, $customerId, $saleDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $paymentMethod, $status, $notes);
+    $stmt_sale->bind_param("ssssssddddssss", $saleId, $customerId, $customerName, $customerEmail, $customerAddress, $customerPriceLevel, $saleDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $paymentMethod, $status, $notes);
     if (!$stmt_sale->execute()) throw new Exception("Failed to save sale record: " . $stmt_sale->error);
     $stmt_sale->close();
     
@@ -106,7 +112,9 @@ try {
         $newStock = $previousStock - $quantity;
         $log_id = "log_sale_" . uniqid();
         $logNumber = "SALE-" . $saleId;
-        $stmt_log_stock->bind_param("ssssdsdd", $log_id, $logNumber, $productId, $productName, $quantity, $saleDate, $previousStock, $newStock);
+        // Use a negative number for the quantityAdjusted field in logs for deductions
+        $adjusted_quantity_for_log = -$quantity;
+        $stmt_log_stock->bind_param("ssssdsdd", $log_id, $logNumber, $productId, $productName, $adjusted_quantity_for_log, $saleDate, $previousStock, $newStock);
         if (!$stmt_log_stock->execute()) throw new Exception("Failed to log stock deduction for '{$productName}': " . $stmt_log_stock->error);
     }
     
