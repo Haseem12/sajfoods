@@ -1,4 +1,3 @@
-
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -26,7 +25,8 @@ try {
 
     $products = [];
     while ($row = $result->fetch_assoc()) {
-        // Ensure numeric types are correctly cast to avoid issues on the frontend
+        // Ensure numeric types are correctly cast and ID is a string for frontend consistency
+        $row['id'] = isset($row['id']) ? (string)$row['id'] : '';
         $row['price'] = isset($row['price']) ? (float)$row['price'] : 0;
         $row['costPrice'] = isset($row['costPrice']) ? (float)$row['costPrice'] : 0;
         $row['stock'] = isset($row['stock']) ? (float)$row['stock'] : 0;
@@ -35,10 +35,11 @@ try {
         $row['pcsPerUnit'] = isset($row['pcsPerUnit']) ? (int)$row['pcsPerUnit'] : 0;
         
         // Frontend expects priceTiers as a JSON array, not a string. Decode it here.
-        // If it's already null or an invalid JSON string, default to an empty array.
-        if (isset($row['priceTiers']) && is_string($row['priceTiers'])) {
+        // If it's already null, an invalid JSON string, or "0", default to an empty array.
+        if (isset($row['priceTiers']) && is_string($row['priceTiers']) && $row['priceTiers'] !== '0' && trim($row['priceTiers']) !== '') {
             $decoded_tiers = json_decode($row['priceTiers'], true);
-            $row['priceTiers'] = (is_array($decoded_tiers)) ? $decoded_tiers : [];
+            // json_decode returns null on error. Check if the result is an array.
+            $row['priceTiers'] = is_array($decoded_tiers) ? $decoded_tiers : [];
         } else {
             $row['priceTiers'] = [];
         }
