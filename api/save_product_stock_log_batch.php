@@ -57,28 +57,38 @@ try {
         $quantityAdjusted = (float)$item->quantityAdjusted;
         $adjustmentType = trim($item->adjustmentType);
 
-        // 1. Get current stock
-        $stmt_check_stock->bind_param("s", $productId);
-        $stmt_check_stock->execute();
-        $result = $stmt_check_stock->get_result();
+        // If this is a pending submission, we DO NOT update stock.
+        // The approval script will handle the stock update.
+        if ($adjustmentType !== 'PENDING_APPROVAL') {
+             // 1. Get current stock
+            $stmt_check_stock->bind_param("s", $productId);
+            $stmt_check_stock->execute();
+            $result = $stmt_check_stock->get_result();
 
-        if ($result->num_rows === 0) {
-            throw new Exception("Product with ID '{$productId}' not found.");
-        }
-        $product = $result->fetch_assoc();
-        $previousStock = (float)$product['stock'];
-        $result->close();
+            if ($result->num_rows === 0) {
+                throw new Exception("Product with ID '{$productId}' not found.");
+            }
+            $product = $result->fetch_assoc();
+            $previousStock = (float)$product['stock'];
+            $result->close();
 
-        // Optional: Check for sufficient stock if it's a deduction
-        if ($quantityAdjusted < 0 && $previousStock < abs($quantityAdjusted)) {
-            throw new Exception("Insufficient stock for product ID '{$productId}'. Required: " . abs($quantityAdjusted) . ", Available: {$previousStock}.");
-        }
+            // Optional: Check for sufficient stock if it's a deduction
+            if ($quantityAdjusted < 0 && $previousStock < abs($quantityAdjusted)) {
+                throw new Exception("Insufficient stock for product ID '{$productId}'. Required: " . abs($quantityAdjusted) . ", Available: {$previousStock}.");
+            }
 
-        // 2. Update stock in products table
-        $stmt_update_stock->bind_param("ds", $quantityAdjusted, $productId);
-        if (!$stmt_update_stock->execute()) {
-            throw new Exception("Failed to update stock for product '{$productId}': " . $stmt_update_stock->error);
+            // 2. Update stock in products table
+            $stmt_update_stock->bind_param("ds", $quantityAdjusted, $productId);
+            if (!$stmt_update_stock->execute()) {
+                throw new Exception("Failed to update stock for product '{$productId}': " . $stmt_update_stock->error);
+            }
+             $newStock = $previousStock + $quantityAdjusted;
+        } else {
+            // For pending items, we just record the intended change
+            $previousStock = $item->previousStock; // The frontend sends the current stock
+            $newStock = $previousStock + $quantityAdjusted; // The projected new stock
         }
+       
 
         // 3. Insert a record into the adjustment log table
         $log_id = "log_" . uniqid();
@@ -86,7 +96,6 @@ try {
         $productName = trim($item->productName);
         $adjustmentDate = $item->adjustmentDate;
         $notes = isset($item->notes) ? trim($item->notes) : '';
-        $newStock = $previousStock + $quantityAdjusted;
 
         $stmt_log->bind_param(
             "ssssdsssdd", 
@@ -108,7 +117,8 @@ try {
     echo json_encode(["success" => true, "message" => "Batch stock adjustment processed successfully.", "log_ids" => $log_ids]);
 
 } catch (Exception $e) {
-    if ($conn->autocommit) {
+    // Only rollback if a transaction was actually started
+    if ($conn->autocommit === false) {
        $conn->rollback();
     }
     http_response_code(500);
