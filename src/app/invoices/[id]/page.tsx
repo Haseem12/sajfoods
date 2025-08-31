@@ -89,6 +89,36 @@ export default function InvoiceDetailsPage() {
     window.print();
   };
 
+  const handleDownloadCsv = () => {
+    if (!invoice) return;
+
+    let csvContent = "data:text/csv;charset=utf-8,";
+    csvContent += "Invoice Details\n";
+    csvContent += `Invoice #,${invoice.invoiceNumber}\n`;
+    csvContent += `Issue Date,${format(invoice.issueDate, 'yyyy-MM-dd')}\n`;
+    csvContent += `Due Date,${format(invoice.dueDate, 'yyyy-MM-dd')}\n`;
+    csvContent += `Customer,${invoice.customer.name}\n\n`;
+    csvContent += "Item,Quantity,Unit Price,Total Price\n";
+    
+    invoice.items.forEach(item => {
+        csvContent += `"${item.productName}",${item.quantity},${item.unitPrice},${item.totalPrice}\n`;
+    });
+
+    csvContent += "\n";
+    csvContent += `Subtotal,,,"${invoice.subTotal}"\n`;
+    if (invoice.discountAmount) csvContent += `Discount,,,"${invoice.discountAmount}"\n`;
+    if (invoice.taxAmount) csvContent += `Tax,,,"${invoice.taxAmount}"\n`;
+    csvContent += `Total,,,"${invoice.totalAmount}"\n`;
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `invoice_${invoice.invoiceNumber}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const formatCurrency = (amount: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(amount)
   const formatDate = (date: Date | string) => format(new Date(date), "PPP")
 
@@ -117,7 +147,7 @@ export default function InvoiceDetailsPage() {
         </Link>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handlePrint}><Printer className="mr-2 h-4 w-4" />Print</Button>
-           <Button variant="outline" size="sm" onClick={handlePrint}><Download className="mr-2 h-4 w-4" />Download</Button>
+           <Button variant="outline" size="sm" onClick={handleDownloadCsv}><Download className="mr-2 h-4 w-4" />Download CSV</Button>
           <Link href={`/invoices/${params.id}/edit`}>
             <Button size="sm"><Edit className="mr-2 h-4 w-4" />Edit</Button>
           </Link>
@@ -228,7 +258,7 @@ export default function InvoiceDetailsPage() {
           <p>Thank you for your business! Please make payments to the designated company account.</p>
         </CardFooter>
       </Card>
-        <style jsx global>{`
+        <style jsx global>{\`
             @media print {
                 body {
                     -webkit-print-color-adjust: exact;
@@ -252,7 +282,7 @@ export default function InvoiceDetailsPage() {
                     max-width: 100%;
                 }
             }
-        `}</style>
+        \`}</style>
     </div>
   )
 }

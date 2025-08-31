@@ -15,6 +15,7 @@ import type { Sale, Invoice, Receipt, CreditNote, PurchaseOrder, RawMaterialUsag
 import { format, startOfDay, endOfDay, isValid, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { getCurrentUserRole } from '@/lib/auth';
 
 interface UnifiedActivity {
   id: string;
@@ -28,6 +29,7 @@ interface UnifiedActivity {
   link: string;
   customerOrSupplierName?: string; // For sales, POs, receipts, credit notes
   itemDetails?: string; // For material usage, stock additions
+  department?: string; // The department or role that initiated the action
 }
 
 const activityTypeOptions: ActivityType[] = ['Sale', 'Invoice', 'Receipt', 'Credit Note', 'Purchase Order', 'Material Usage', 'Stock Addition', 'Production Batch', 'Milk Collection', 'Packaging Submission', 'Inventory Approval'];
@@ -114,6 +116,7 @@ export default function OverallActivitiesPage() {
           status: s.status,
           link: `/sales/${s.id}`,
           customerOrSupplierName: s.customer?.name || (s as any).customerName || 'N/A',
+          department: 'Sales'
         }));
 
         const invoiceActivities: UnifiedActivity[] = fetchedInvoices.map(i => ({
@@ -127,6 +130,7 @@ export default function OverallActivitiesPage() {
           status: i.status,
           link: `/invoices/${i.id}`,
           customerOrSupplierName: i.customer?.name || (i as any).customerName || 'N/A',
+          department: 'Sales'
         }));
 
         const receiptActivities: UnifiedActivity[] = fetchedReceipts.map(r => ({
@@ -136,9 +140,10 @@ export default function OverallActivitiesPage() {
           documentNumber: r.receiptNumber,
           description: `Payment from ${r.ledgerAccountName || 'N/A'}`,
           amount: Number(r.amountReceived) || 0,
-          balanceEffect: 'increase', // Financial balance increases for the business
+          balanceEffect: 'increase',
           link: `/receipts/${r.id}`,
           customerOrSupplierName: r.ledgerAccountName || 'N/A',
+          department: 'Finance'
         }));
 
         const creditNoteActivities: UnifiedActivity[] = fetchedCreditNotes.map(cn => ({
@@ -148,9 +153,10 @@ export default function OverallActivitiesPage() {
           documentNumber: cn.creditNoteNumber,
           description: `${cn.reason} for ${cn.ledgerAccountName || 'N/A'}`,
           amount: Number(cn.amount) || 0,
-          balanceEffect: 'decrease', // Financial balance decreases for the business
+          balanceEffect: 'decrease',
           link: `/credit-notes/${cn.id}`,
           customerOrSupplierName: cn.ledgerAccountName || 'N/A',
+          department: 'Finance'
         }));
 
         const purchaseOrderActivities: UnifiedActivity[] = fetchedPurchaseOrders.map(po => ({
@@ -160,25 +166,26 @@ export default function OverallActivitiesPage() {
           documentNumber: po.poNumber,
           description: `PO to ${po.supplier?.name || (po as any).supplierName || 'N/A'}`,
           amount: Number(po.totalCost) || 0,
-          balanceEffect: 'decrease', // Represents an outflow/commitment of funds
+          balanceEffect: 'decrease',
           status: po.status,
           link: `/purchases/${po.id}`,
           customerOrSupplierName: po.supplier?.name || (po as any).supplierName || 'N/A',
+          department: 'Purchases'
         }));
 
         const usageActivities: UnifiedActivity[] = fetchedMaterialUsage
-          .filter(u => u.usageNumber.startsWith('PROD-'))
           .map(u => ({
           id: `usage-${u.id}`,
           date: parseDateString(u.usageDate as string) || new Date(),
           type: 'Production Batch',
           documentNumber: u.usageNumber,
-          description: `Used ${u.rawMaterialName} for ${u.department}`,
+          description: `Used ${u.rawMaterialName}`,
           amount: 0, 
           balanceEffect: 'neutral',
           link: `/store/usage`, 
           customerOrSupplierName: u.department,
-          itemDetails: `${u.quantityUsed} ${u.unitOfMeasure} of ${u.rawMaterialName}`
+          itemDetails: `${u.quantityUsed} ${u.unitOfMeasure} of ${u.rawMaterialName}`,
+          department: u.department
         }));
 
         const packagingSubmissions: UnifiedActivity[] = fetchedProductStockLogs
@@ -194,11 +201,12 @@ export default function OverallActivitiesPage() {
                 status: 'Pending',
                 link: '/inventory-dashboard/pending-approvals',
                 customerOrSupplierName: 'Packaging Dept.',
-                itemDetails: `${log.quantityAdjusted} units of ${log.productName}`
+                itemDetails: `${log.quantityAdjusted} units of ${log.productName}`,
+                department: 'Packaging'
             }));
         
         const inventoryApprovals: UnifiedActivity[] = fetchedProductStockLogs
-            .filter(log => log.adjustmentType === 'PRODUCTION_YIELD')
+            .filter(log => log.adjustmentType === 'PRODUCTION_YIELD' || log.adjustmentType === 'ADDITION')
             .map(log => ({
                 id: `stock-log-${log.id}`,
                 date: parseDateString(log.adjustmentDate as string) || new Date(),
@@ -210,23 +218,25 @@ export default function OverallActivitiesPage() {
                 status: 'Approved',
                 link: '/products/stock-management/log',
                 customerOrSupplierName: 'Inventory Dept.',
-                itemDetails: `${log.quantityAdjusted} units of ${log.productName}`
+                itemDetails: `${log.quantityAdjusted} units of ${log.productName}`,
+                department: 'Inventory'
             }));
         
         const stockAdditionActivities: UnifiedActivity[] = fetchedProductStockLogs
-          .filter(log => ['ADDITION', 'MANUAL_CORRECTION_ADD', 'RETURN_ADDITION', 'INITIAL_STOCK'].includes(log.adjustmentType))
+          .filter(log => ['MANUAL_CORRECTION_ADD', 'RETURN_ADDITION', 'INITIAL_STOCK'].includes(log.adjustmentType))
           .map(log => ({
             id: `stock-log-${log.id}`,
             date: parseDateString(log.adjustmentDate as string) || new Date(),
             type: 'Stock Addition',
             documentNumber: log.logNumber,
-            description: `Added ${log.quantityAdjusted} of ${log.productName} (${log.adjustmentType.replace(/_/g, ' ')})`,
-            amount: 0, // No direct financial amount for this summary, focus on operation
-            balanceEffect: 'neutral', // Operationally, not a direct financial inflow/outflow for this view
+            description: `Added ${log.quantityAdjusted} of ${log.productName}`,
+            amount: 0, 
+            balanceEffect: 'neutral', 
             status: log.adjustmentType,
-            link: `/products/stock-management/log`, // General link to stock log page
+            link: `/products/stock-management/log`, 
             customerOrSupplierName: 'Inventory',
-            itemDetails: `${log.quantityAdjusted} units of ${log.productName}`
+            itemDetails: `${log.quantityAdjusted} units of ${log.productName}`,
+            department: log.recordedBy || 'Inventory'
           }));
 
         const milkCollectionActivities: UnifiedActivity[] = fetchedMilkDeliveries.map((d: any) => ({
@@ -241,6 +251,7 @@ export default function OverallActivitiesPage() {
             link: '/milk-collection',
             customerOrSupplierName: 'Collection Point',
             itemDetails: `${d.quantityLtrs} Ltrs added`,
+            department: 'Production'
         }));
 
 
@@ -427,7 +438,7 @@ export default function OverallActivitiesPage() {
                 <TableHead>Type</TableHead>
                 <TableHead>Document #</TableHead>
                 <TableHead>Description / Item Details</TableHead>
-                <TableHead>Related To</TableHead>
+                <TableHead>Related To / Dept</TableHead>
                 <TableHead className="text-right">Amount (NGN)</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Action</TableHead>
@@ -441,7 +452,7 @@ export default function OverallActivitiesPage() {
                     <TableCell><Badge variant={getTypeBadgeVariant(activity.type)}>{activity.type}</Badge></TableCell>
                     <TableCell className="font-medium">{activity.documentNumber}</TableCell>
                     <TableCell className="max-w-xs truncate" title={activity.itemDetails || activity.description}>{activity.itemDetails || activity.description}</TableCell>
-                    <TableCell className="max-w-[150px] truncate" title={activity.customerOrSupplierName}>{activity.customerOrSupplierName || '-'}</TableCell>
+                    <TableCell className="max-w-[150px] truncate" title={activity.customerOrSupplierName}>{activity.customerOrSupplierName || activity.department || '-'}</TableCell>
                     <TableCell className={cn(
                       "text-right font-semibold",
                       activity.balanceEffect === 'increase' && activity.type !== 'Credit Note' && 'text-green-600',
@@ -495,5 +506,3 @@ const SummaryCard: React.FC<SummaryCardProps> = ({ icon: Icon, title, value, col
     </CardContent>
   </Card>
 );
-
-    

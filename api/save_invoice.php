@@ -1,0 +1,133 @@
+
+<?php
+header("Access-Control-Allow-Origin: *");
+header("Content-Type: application/json; charset=UTF-8");
+header("Access-Control-Allow-Methods: POST, OPTIONS");
+header("Access-Control-Max-Age: 3600");
+header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
+
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit();
+}
+
+$servername = "localhost";
+$username = "your_db_username";
+$password = "your_db_password";
+$dbname = "your_db_name";
+
+$conn = new mysqli($servername, $username, $password, $dbname);
+
+if ($conn->connect_error) {
+    http_response_code(500);
+    echo json_encode(["success" => false, "message" => "Database connection failed: " . $conn->connect_error]);
+    exit();
+}
+
+try {
+    $conn->begin_transaction();
+    
+    $data = json_decode(file_get_contents("php://input"));
+    
+    // --- Validation ---
+    if (
+        !isset($data->customerId) || !isset($data->issueDate) || !isset($data->dueDate) ||
+        !isset($data->items) || !is_array($data->items) || empty($data->items) ||
+        !isset($data->totalAmount)
+    ) {
+        http_response_code(400);
+        throw new Exception("Incomplete invoice data. Customer, dates, items, and total amount are required.");
+    }
+    
+    $isUpdate = isset($data->id) && !empty($data->id);
+    $invoiceId = $isUpdate ? $data->id : "inv_" . uniqid();
+    $invoiceNumber = $data->invoiceNumber ?? "INV-" . date("Ymd") . "-" . substr($invoiceId, 4, 4);
+
+    $customerId = $data->customerId;
+    $customerName = $data->customerName ?? 'N/A';
+    $customerAddress = $data->customerAddress ?? '';
+    $customerEmail = $data->customerEmail ?? '';
+    $issueDate = $data->issueDate;
+    $dueDate = $data->dueDate;
+    $subTotal = (float)($data->subTotal ?? 0);
+    $discountAmount = (float)($data->discountAmount ?? 0);
+    $taxAmount = (float)($data->taxAmount ?? 0);
+    $totalAmount = (float)($data->totalAmount ?? 0);
+    $status = $data->status ?? 'Draft';
+    $notes = $data->notes ?? '';
+    $saleId = $data->saleId ?? null;
+    
+    // --- 1. Insert or Update Invoice ---
+    if ($isUpdate) {
+        $stmt_invoice = $conn->prepare(
+            "UPDATE invoices SET invoiceNumber=?, customerId=?, issueDate=?, dueDate=?, subTotal=?, discountAmount=?, taxAmount=?, totalAmount=?, status=?, notes=?, customerName=?, customerAddress=?, customerEmail=? WHERE id=?"
+        );
+        if (!$stmt_invoice) throw new Exception("Prepare statement for invoice update failed: " . $conn->error);
+        $stmt_invoice->bind_param("ssssddddssssss", $invoiceNumber, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $invoiceId);
+    } else {
+        $stmt_invoice = $conn->prepare(
+            "INSERT INTO invoices (id, invoiceNumber, saleId, customerId, issueDate, dueDate, subTotal, discountAmount, taxAmount, totalAmount, status, notes, customerName, customerAddress, customerEmail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        if (!$stmt_invoice) throw new Exception("Prepare statement for new invoice failed: " . $conn->error);
+        $stmt_invoice->bind_param("ssssssddddsssss", $invoiceId, $invoiceNumber, $saleId, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail);
+    }
+
+    if (!$stmt_invoice->execute()) throw new Exception("Failed to save invoice record: " . $stmt_invoice->error);
+    $stmt_invoice->close();
+    
+    // --- 2. Handle Invoice Items ---
+    if ($isUpdate) {
+        // For simplicity, we delete and re-insert items. For high-performance needs, a more complex update logic would be used.
+        $stmt_delete_items = $conn->prepare("DELETE FROM invoice_items WHERE invoiceId = ?");
+        $stmt_delete_items->bind_param("s", $invoiceId);
+        $stmt_delete_items->execute();
+        $stmt_delete_items->close();
+    }
+
+    $stmt_invoice_item = $conn->prepare(
+        "INSERT INTO invoice_items (invoiceId, productId, productName, quantity, unitPrice, totalPrice) VALUES (?, ?, ?, ?, ?, ?)"
+    );
+    if (!$stmt_invoice_item) throw new Exception("Prepare statement for invoice items failed: " . $conn->error);
+    
+    foreach ($data->items as $item) {
+        if (!isset($item->productId) || !isset($item->quantity) || !isset($item->unitPrice)) {
+            throw new Exception("Incomplete item data in invoice.");
+        }
+        
+        $productId = $item->productId;
+        $quantity = (float)$item->quantity;
+        $unitPrice = (float)$item->unitPrice;
+        $totalPrice = $quantity * $unitPrice;
+        $productName = $item->productName ?? 'N/A';
+        
+        $stmt_invoice_item->bind_param("sssddd", $invoiceId, $productId, $productName, $quantity, $unitPrice, $totalPrice);
+        if (!$stmt_invoice_item->execute()) throw new Exception("Failed to save invoice item '{$productName}': " . $stmt_invoice_item->error);
+    }
+    
+    $stmt_invoice_item->close();
+
+    // If this invoice is being generated from a sale, update the sale record with the new invoice ID
+    if ($saleId && !$isUpdate) {
+        $stmt_update_sale = $conn->prepare("UPDATE sales SET invoiceId = ? WHERE id = ?");
+        if (!$stmt_update_sale) throw new Exception("Prepare statement for updating sale failed: " . $conn->error);
+        $stmt_update_sale->bind_param("ss", $invoiceId, $saleId);
+        $stmt_update_sale->execute();
+        $stmt_update_sale->close();
+    }
+    
+    $conn->commit();
+    http_response_code($isUpdate ? 200 : 201);
+    echo json_encode(["success" => true, "message" => "Invoice " . ($isUpdate ? "updated" : "created") . " successfully.", "id" => $invoiceId, "invoiceNumber" => $invoiceNumber]);
+    
+} catch (Exception $e) {
+    if ($conn->autocommit) {
+        $conn->rollback();
+    }
+    http_response_code(500);
+    echo json_encode(["success" => false, "message" => "Invoice processing failed: " . $e->getMessage()]);
+} finally {
+    if (isset($conn)) {
+        $conn->close();
+    }
+}
+?>

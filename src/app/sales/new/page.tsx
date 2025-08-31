@@ -7,16 +7,17 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import SaleForm from '../SaleForm'; 
 import type { Sale } from '@/types';
-// mockSales import is no longer needed here as saving is handled in SaleForm with mock data
+import { useRouter } from 'next/navigation';
 
 export default function NewSalePage() {
-  
-  const handleSaveNewSale = (sale: Sale, invoiceId: string) => {
-    // The actual saving to mock data arrays is now handled within SaleForm.
-    // This function is called by SaleForm's onSave prop after successful save to mock data.
-    console.log("New sale recorded (mock):", sale);
-    console.log("Associated Invoice ID (mock):", invoiceId);
-    // Redirection is also handled in SaleForm.
+  const router = useRouter();
+
+  const handleSaveNewSale = (sale: Sale) => {
+    // The actual saving is now handled within SaleForm.
+    // This function is called by SaleForm's onSave prop after successful save.
+    // We now redirect to the new Sale Detail page instead of the invoice page.
+    console.log("New sale recorded:", sale);
+    router.push(`/sales/${sale.id}`);
   };
 
   return (
@@ -37,4 +38,3 @@ export default function NewSalePage() {
     </div>
   );
 }
-

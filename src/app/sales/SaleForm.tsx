@@ -14,7 +14,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Trash2, PlusCircle, Calendar as CalendarIcon, Info } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure, PriceTier } from '@/types';
-import { defaultCompanyDetails } from '@/types';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -27,7 +26,7 @@ import { Switch } from "@/components/ui/switch";
 
 interface SaleFormProps {
   sale?: Sale;
-  onSave: (sale: Sale, invoiceId: string) => void;
+  onSave: (sale: Sale) => void;
 }
 
 const newEmptyItem = (): Omit<SaleItem, 'productName' | 'unitPrice' | 'totalPrice'> & { productId: string; appliedPriceLevel?: string } => ({
@@ -338,37 +337,24 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     }
     if (!stockSufficient) { setIsSubmitting(false); return; }
 
-    const clientGeneratedInvoiceNumber = `INV-${Date.now().toString().slice(-6)}`; // Used if invoiceNumber not in payload
-
     const salePayload: any = {
-      id: existingSale?.id, // Will be undefined for new sales
+      id: existingSale?.id,
       saleDate: format(saleDate, "yyyy-MM-dd HH:mm:ss"),
       customerId: selectedCustomer.id,
-      customerName: selectedCustomer.name, // Ensure this is always sent
-      customerEmail: selectedCustomer.phone || null, // Using phone as email; ensure backend handles this or change to actual email if available
-      customerAddress: selectedCustomer.address || null,
-      customerPriceLevel: selectedCustomer.priceLevel || null, // Ensure this is always sent
       items: finalSaleItems,
       subTotal,
       discountAmount: discountAmount > 0 ? discountAmount : null,
-      taxAmount: taxAmount, // Will be 0 if applyTax is false
+      taxAmount: taxAmount,
       totalAmount,
       paymentMethod,
-      status: (paymentMethod === 'Credit' && totalAmount > 0) ? 'Pending' : 'Completed', // Based on payment method
+      status: (paymentMethod === 'Credit' && totalAmount > 0) ? 'Pending' : 'Completed',
       notes: notes || null,
       createdAt: existingSale?.createdAt ? format(new Date(existingSale.createdAt as any), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
       updatedAt: format(new Date(), "yyyy-MM-dd HH:mm:ss"),
-      
-      // Fields for automatic invoice creation (sent to save_sale_and_invoice.php)
-      invoiceNumber: existingSale?.invoiceId ? undefined : (clientGeneratedInvoiceNumber), // Only for new sales if not provided
-      invoiceDueDate: format(new Date(saleDate.getTime() + (selectedCustomer.creditPeriod || 15) * 24 * 60 * 60 * 1000), "yyyy-MM-dd"),
-      invoiceStatus: (paymentMethod === 'Cash' || paymentMethod === 'Card' || paymentMethod === 'Transfer' || paymentMethod === 'Online') ? 'Paid' : 'Sent', // Based on payment
-      companyDetails: defaultCompanyDetails,
-      existingInvoiceId: existingSale?.invoiceId // For updating existing linked invoice
     };
     
     try {
-      const response = await fetch('https://sajfoods.net/busa-api/database/save_sale_and_invoice.php', {
+      const response = await fetch('https://sajfoods.net/busa-api/database/save_sale.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(salePayload),
@@ -376,15 +362,13 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => "Failed to read error response from server."); 
-        console.error("Server Response Error Text (Sale/Invoice):", errorText);
+        console.error("Server Response Error Text (Sale):", errorText);
         throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
       const result = await response.json();
 
-      if (result.success && result.saleId && result.invoiceId) {
-        // Only update local stock for NEW sales
+      if (result.success && result.saleId) {
         if (!existingSale) { 
-          // This is an optimistic update. For consistency, re-fetching product list or updating from server response is better.
           const updatedFetchedProducts = fetchedProducts.map(p => {
             const soldItem = finalSaleItems.find(si => si.productId === p.id);
             if (soldItem) return { ...p, stock: p.stock - soldItem.quantity };
@@ -393,35 +377,33 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           setFetchedProducts(updatedFetchedProducts);
         }
 
-        const savedSaleDataForCallback = { // Construct the Sale object for the callback
-            ...salePayload, // Spread the payload
-            id: result.saleId, // Use the ID returned from the server
-            invoiceId: result.invoiceId, // Use the invoice ID from the server
-            saleDate: new Date(salePayload.saleDate), // Convert string date back to Date object
+        const savedSaleDataForCallback = {
+            ...salePayload,
+            id: result.saleId,
+            saleDate: new Date(salePayload.saleDate),
             createdAt: new Date(salePayload.createdAt),
             updatedAt: new Date(salePayload.updatedAt),
-            customer: { // Reconstruct customer object as expected by Sale type
+            customer: {
                 id: selectedCustomer.id,
                 name: selectedCustomer.name,
                 priceLevel: selectedCustomer.priceLevel
             }
-        } as Sale; // Assert as Sale type
-        onSave(savedSaleDataForCallback, result.invoiceId); // Call the onSave prop passed from parent
+        } as Sale;
+        onSave(savedSaleDataForCallback);
 
         toast({
-          title: existingSale ? "Sale & Invoice Updated" : "Sale Recorded & Invoice Created",
-          description: `Sale ID "${result.saleId}" and Invoice "${result.invoiceNumber || result.invoiceId}" processed.`,
+          title: existingSale ? "Sale Updated" : "Sale Recorded",
+          description: `Sale ID "${result.saleId}" has been processed.`,
         });
-        router.push(`/invoices/${result.invoiceId}`);
       } else {
-        console.error("PHP Script Error (Sale/Invoice):", result.message || "Unknown error from PHP script.");
-        throw new Error(result.message || "Failed to save sale/invoice. No IDs returned.");
+        console.error("PHP Script Error (Sale):", result.message || "Unknown error from PHP script.");
+        throw new Error(result.message || "Failed to save sale. No ID returned.");
       }
     } catch (error: any) {
-      console.error("Full error object (Sale/Invoice):", error);
+      console.error("Full error object (Sale):", error);
       let description = error.message;
       if (error.message.includes("Failed to fetch")) {
-        description = "Network error: Could not connect to the server. Please check your internet connection and ensure the server is accessible (CORS might be an issue).";
+        description = "Network error: Could not connect to the server. Please check your internet connection and server status.";
       }
       toast({ title: "Operation Failed", description: description, variant: "destructive" });
     } finally {
@@ -588,7 +570,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           <CardFooter className="flex items-center justify-end gap-2 mt-4">
             <Button type="button" variant="outline" onClick={() => router.back()} disabled={isSubmitting || isLoadingLedgers || isLoadingProducts}>Cancel</Button>
             <Button type="submit" form="sale-form" disabled={!hasMounted || isSubmitting || isLoadingLedgers || isLoadingProducts || !selectedCustomer || items.some(item => !item.productId || !item.quantity || item.quantity <= 0) }>
-              {isSubmitting ? (existingSale ? 'Updating...' : 'Processing...') : (existingSale ? 'Save Changes' : 'Record Sale & Create Invoice')}
+              {isSubmitting ? (existingSale ? 'Updating...' : 'Processing...') : 'Record Sale'}
             </Button>
           </CardFooter>
         </Card>

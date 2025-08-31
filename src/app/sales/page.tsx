@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,9 +9,9 @@ import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Edit } from 'lucide-react';
+import { MoreHorizontal, PlusCircle, Search, FileDown, Eye, Edit, FileText } from 'lucide-react';
 import type { Sale } from '@/types';
-import { format } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 
 export default function SalesPage() {
@@ -29,7 +29,12 @@ export default function SalesPage() {
       })
       .then(data => {
         if (data.success && Array.isArray(data.data)) {
-          setSales(data.data);
+          const parsedSales = data.data.map((s: any) => ({
+            ...s,
+            saleDate: s.saleDate && isValid(parseISO(s.saleDate)) ? parseISO(s.saleDate) : new Date(0),
+            customer: s.customer || { id: s.customerId, name: s.customerName || "N/A" }
+          }));
+          setSales(parsedSales);
         } else {
           setSales([]);
           toast({
@@ -51,11 +56,11 @@ export default function SalesPage() {
       });
   }, [toast]);
 
-  const filteredSales = sales.filter(sale =>
+  const filteredSales = useMemo(() => sales.filter(sale =>
     (String(sale.id).toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
     (sale.customer?.name?.toLowerCase() || '').includes(searchTerm.toLowerCase()) ||
     (sale.status?.toLowerCase() || '').includes(searchTerm.toLowerCase())
-  );
+  ), [sales, searchTerm]);
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(event.target.value);
@@ -72,6 +77,13 @@ export default function SalesPage() {
       case 'Cancelled': return 'destructive';
       default: return 'outline';
     }
+  };
+
+  const formatDateSafe = (dateInput: Date | string | null | undefined) => {
+    if (!dateInput) return "N/A";
+    const date = dateInput instanceof Date ? dateInput : parseISO(String(dateInput));
+    if (!isValid(date) || date.getTime() === 0) return "Invalid Date";
+    return format(date, 'PP');
   };
 
 
@@ -96,7 +108,7 @@ export default function SalesPage() {
       <Card className="flex-grow">
         <CardHeader>
           <CardTitle>Sales Log</CardTitle>
-          <CardDescription>Manage and track all sales transactions.</CardDescription>
+          <CardDescription>Manage and track all sales transactions. Invoices can be generated from the sale detail page.</CardDescription>
           <div className="relative mt-2">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
@@ -132,7 +144,7 @@ export default function SalesPage() {
                   <TableRow key={sale.id}>
                     <TableCell className="font-medium">{sale.id}</TableCell>
                     <TableCell>{sale.customer?.name || 'N/A'}</TableCell>
-                    <TableCell>{format(new Date(sale.saleDate), 'PP')}</TableCell>
+                    <TableCell>{formatDateSafe(sale.saleDate)}</TableCell>
                     <TableCell>
                       <Badge variant={getStatusBadgeVariant(sale.status)}>{sale.status}</Badge>
                     </TableCell>
@@ -147,15 +159,18 @@ export default function SalesPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <Link href={`/sales/${sale.id}`} passHref>
+                              <DropdownMenuItem>
+                                <Eye className="mr-2 h-4 w-4" /> View Sale Details
+                              </DropdownMenuItem>
+                          </Link>
                           {sale.invoiceId && (
                             <Link href={`/invoices/${sale.invoiceId}`} passHref>
                               <DropdownMenuItem>
-                                <Eye className="mr-2 h-4 w-4" /> View Invoice
+                                <FileText className="mr-2 h-4 w-4" /> View Invoice
                               </DropdownMenuItem>
                             </Link>
                           )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem className="text-destructive">Cancel Sale</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
