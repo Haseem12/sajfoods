@@ -1,3 +1,4 @@
+
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -24,8 +25,8 @@ if ($saleId === null) {
 }
 
 try {
-    // Fetch the main sale record
-    $stmt_sale = $conn->prepare("SELECT id, invoiceId, saleDate, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes, createdAt FROM sales WHERE id = ?");
+    // Fetch the main sale record using all columns from your schema
+    $stmt_sale = $conn->prepare("SELECT id, invoiceId, saleDate, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes, createdAt, updatedAt FROM sales WHERE id = ?");
     if (!$stmt_sale) {
         throw new Exception("Prepare statement for sale failed: " . $conn->error);
     }
@@ -41,7 +42,7 @@ try {
     $sale = $result_sale->fetch_assoc();
     $stmt_sale->close();
     
-    // Construct the nested customer object
+    // Construct the nested customer object for frontend compatibility
     $sale['customer'] = [
         'id' => $sale['customerId'],
         'name' => $sale['customerName'],
@@ -67,7 +68,7 @@ try {
 
     $sale['items'] = $items;
     
-    // Unset the flat customer fields if they are not needed at the top level
+    // Unset the flat customer fields as they are now nested
     unset($sale['customerId'], $sale['customerName'], $sale['customerEmail'], $sale['customerAddress'], $sale['customerPriceLevel']);
 
     http_response_code(200);
