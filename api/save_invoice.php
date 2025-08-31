@@ -11,9 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 $servername = "localhost";
-$username = "your_db_username";
-$password = "your_db_password";
-$dbname = "your_db_name";
+$username = "sajfood1_busa";
+$password = "Haseem1234@";
+$dbname = "sajfood1_busa-app";
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 
@@ -65,20 +65,22 @@ try {
     $status = $data->status ?? 'Draft';
     $notes = $data->notes ?? '';
     $saleId = $data->saleId ?? null;
+    $updatedAt = date('Y-m-d H:i:s');
     
     // --- 1. Insert or Update Invoice ---
     if ($isUpdate) {
         $stmt_invoice = $conn->prepare(
-            "UPDATE invoices SET invoiceNumber=?, customerId=?, issueDate=?, dueDate=?, subTotal=?, discountAmount=?, taxAmount=?, totalAmount=?, status=?, notes=?, customerName=?, customerAddress=?, customerEmail=?, customerPriceLevel=?, companyName=?, companyAddress=?, companyPhone=?, companyEmail=?, companyLogoUrl=? WHERE id=?"
+            "UPDATE invoices SET invoiceNumber=?, customerId=?, issueDate=?, dueDate=?, subTotal=?, discountAmount=?, taxAmount=?, totalAmount=?, status=?, notes=?, customerName=?, customerAddress=?, customerEmail=?, customerPriceLevel=?, companyName=?, companyAddress=?, companyPhone=?, companyEmail=?, companyLogoUrl=?, updatedAt=? WHERE id=?"
         );
         if (!$stmt_invoice) throw new Exception("Prepare statement for invoice update failed: " . $conn->error);
-        $stmt_invoice->bind_param("ssssddddssssssssssss", $invoiceNumber, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $customerPriceLevel, $companyName, $companyAddress, $companyPhone, $companyEmail, $companyLogoUrl, $invoiceId);
+        $stmt_invoice->bind_param("ssssddddsssssssssssss", $invoiceNumber, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $customerPriceLevel, $companyName, $companyAddress, $companyPhone, $companyEmail, $companyLogoUrl, $updatedAt, $invoiceId);
     } else {
+        $createdAt = date('Y-m-d H:i:s');
         $stmt_invoice = $conn->prepare(
-            "INSERT INTO invoices (id, invoiceNumber, saleId, customerId, issueDate, dueDate, subTotal, discountAmount, taxAmount, totalAmount, status, notes, customerName, customerAddress, customerEmail, customerPriceLevel, companyName, companyAddress, companyPhone, companyEmail, companyLogoUrl) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO invoices (id, invoiceNumber, saleId, customerId, issueDate, dueDate, subTotal, discountAmount, taxAmount, totalAmount, status, notes, customerName, customerAddress, customerEmail, customerPriceLevel, companyName, companyAddress, companyPhone, companyEmail, companyLogoUrl, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         if (!$stmt_invoice) throw new Exception("Prepare statement for new invoice failed: " . $conn->error);
-        $stmt_invoice->bind_param("ssssssddddssssssssssss", $invoiceId, $invoiceNumber, $saleId, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $customerPriceLevel, $companyName, $companyAddress, $companyPhone, $companyEmail, $companyLogoUrl);
+        $stmt_invoice->bind_param("ssssssddddsssssssssssss", $invoiceId, $invoiceNumber, $saleId, $customerId, $issueDate, $dueDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $status, $notes, $customerName, $customerAddress, $customerEmail, $customerPriceLevel, $companyName, $companyAddress, $companyPhone, $companyEmail, $companyLogoUrl, $createdAt, $updatedAt);
     }
 
     if (!$stmt_invoice->execute()) throw new Exception("Failed to save invoice record: " . $stmt_invoice->error);
@@ -93,7 +95,7 @@ try {
     }
 
     $stmt_invoice_item = $conn->prepare(
-        "INSERT INTO invoice_items (invoiceId, productId, productName, quantity, unitPrice, totalPrice) VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO invoice_items (invoiceId, productId, productName, quantity, unitPrice, totalPrice, unitOfMeasure) VALUES (?, ?, ?, ?, ?, ?, ?)"
     );
     if (!$stmt_invoice_item) throw new Exception("Prepare statement for invoice items failed: " . $conn->error);
     
@@ -107,8 +109,9 @@ try {
         $unitPrice = (float)$item->unitPrice;
         $totalPrice = $quantity * $unitPrice;
         $productName = $item->productName ?? 'N/A';
+        $unitOfMeasure = $item->unitOfMeasure ?? 'PCS';
         
-        $stmt_invoice_item->bind_param("sssddd", $invoiceId, $productId, $productName, $quantity, $unitPrice, $totalPrice);
+        $stmt_invoice_item->bind_param("sssddds", $invoiceId, $productId, $productName, $quantity, $unitPrice, $totalPrice, $unitOfMeasure);
         if (!$stmt_invoice_item->execute()) throw new Exception("Failed to save invoice item '{$productName}': " . $stmt_invoice_item->error);
     }
     
