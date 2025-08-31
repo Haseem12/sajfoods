@@ -37,7 +37,7 @@ try {
 
         // Fetch sale items associated with this sale
         $saleId = $row['id'];
-        $items_sql = "SELECT productId, productName, quantity, unitPrice, totalPrice, unitOfMeasure FROM sale_items WHERE saleId = ?";
+        $items_sql = "SELECT productId, productName, quantity, unitPrice, totalPrice, unitOfMeasure FROM sale_items WHERE sale_id = ?";
         $stmt_items = $conn->prepare($items_sql);
         if (!$stmt_items) {
             throw new Exception("Prepare statement for sale items failed: " . $conn->error);

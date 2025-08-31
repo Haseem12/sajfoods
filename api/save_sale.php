@@ -69,7 +69,7 @@ try {
     
     // --- 2. Insert sale items and deduct stock ---
     $stmt_sale_item = $conn->prepare(
-        "INSERT INTO sale_items (sales_id, productId, productName, quantity, unitPrice, totalPrice) VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO sale_items (sale_id, productId, productName, quantity, unitPrice, totalPrice) VALUES (?, ?, ?, ?, ?, ?)"
     );
     if (!$stmt_sale_item) throw new Exception("Prepare statement for sale items failed: " . $conn->error);
     
