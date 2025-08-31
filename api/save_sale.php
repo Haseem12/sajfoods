@@ -58,6 +58,7 @@ try {
     $notes = $data->notes ?? '';
     
     // --- 1. Insert into sales table with denormalized customer data ---
+    // Note: The schema provided does not have an `updatedAt` column, so it is omitted here.
     $stmt_sale = $conn->prepare(
         "INSERT INTO sales (id, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
