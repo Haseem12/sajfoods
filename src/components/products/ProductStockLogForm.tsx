@@ -205,17 +205,20 @@ export default function ProductStockLogForm({
         setIsLoading(false); return;
       }
 
-      const batchStockLogPayloads = validItems.map((item, index) => ({
-          logNumber: `${batchLogNumber}-ITEM-${index + 1}`,
-          productId: item.productId,
-          productName: item.productName, 
-          quantityAdjusted: Number(item.quantityToAdjust),
-          adjustmentType,
-          adjustmentDate: format(adjustmentDate, "yyyy-MM-dd HH:mm:ss"),
-          notes: `Batch: ${batchLogNumber}. ${notes || ''}`.trim(),
-          previousStock: Number(item.currentStock), 
-          newStock: Number(item.currentStock) + Number(item.quantityToAdjust),
-      }));
+      const batchStockLogPayloads = validItems.map((item, index) => {
+         const productDetails = availableProducts.find(p => p.id === item.productId);
+         return {
+            logNumber: `${batchLogNumber}-ITEM-${index + 1}`,
+            productId: item.productId,
+            productName: productDetails ? productDetails.name : 'Unknown Product',
+            quantityAdjusted: Number(item.quantityToAdjust),
+            adjustmentType,
+            adjustmentDate: format(adjustmentDate, "yyyy-MM-dd HH:mm:ss"),
+            notes: `Batch: ${batchLogNumber}. ${notes || ''}`.trim(),
+            previousStock: Number(item.currentStock), 
+            newStock: Number(item.currentStock) + Number(item.quantityToAdjust),
+        };
+      });
       const overallPayload = { items: batchStockLogPayloads };
       
       try {
