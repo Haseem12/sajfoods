@@ -63,7 +63,7 @@ export default function OverallActivitiesPage() {
           'get_credit_notes.php',
           'get_purchase_orders.php',
           'get_raw_material_usage_logs.php',
-          'get_product_stock_logs.php',
+          'get_product_stock_logs.php', // This will fetch ALL log types
           'get_milk_deliveries.php'
         ];
 
@@ -187,7 +187,7 @@ export default function OverallActivitiesPage() {
           itemDetails: `${u.quantityUsed} ${u.unitOfMeasure} of ${u.rawMaterialName}`,
           department: u.department
         }));
-
+        
         const packagingSubmissions: UnifiedActivity[] = fetchedProductStockLogs
             .filter(log => log.adjustmentType === 'PENDING_APPROVAL')
             .map(log => ({
@@ -206,7 +206,7 @@ export default function OverallActivitiesPage() {
             }));
         
         const inventoryApprovals: UnifiedActivity[] = fetchedProductStockLogs
-            .filter(log => log.adjustmentType === 'PRODUCTION_YIELD' || log.adjustmentType === 'ADDITION')
+            .filter(log => log.adjustmentType === 'PRODUCTION_YIELD')
             .map(log => ({
                 id: `stock-log-${log.id}`,
                 date: parseDateString(log.adjustmentDate as string) || new Date(),
@@ -221,9 +221,9 @@ export default function OverallActivitiesPage() {
                 itemDetails: `${log.quantityAdjusted} units of ${log.productName}`,
                 department: 'Inventory'
             }));
-        
+
         const stockAdditionActivities: UnifiedActivity[] = fetchedProductStockLogs
-          .filter(log => ['MANUAL_CORRECTION_ADD', 'RETURN_ADDITION', 'INITIAL_STOCK'].includes(log.adjustmentType))
+          .filter(log => ['MANUAL_CORRECTION_ADD', 'RETURN_ADDITION', 'INITIAL_STOCK', 'ADDITION'].includes(log.adjustmentType))
           .map(log => ({
             id: `stock-log-${log.id}`,
             date: parseDateString(log.adjustmentDate as string) || new Date(),
@@ -232,7 +232,7 @@ export default function OverallActivitiesPage() {
             description: `Added ${log.quantityAdjusted} of ${log.productName}`,
             amount: 0, 
             balanceEffect: 'neutral', 
-            status: log.adjustmentType,
+            status: log.adjustmentType.replace(/_/g, ' '),
             link: `/products/stock-management/log`, 
             customerOrSupplierName: 'Inventory',
             itemDetails: `${log.quantityAdjusted} units of ${log.productName}`,
@@ -506,3 +506,5 @@ const SummaryCard: React.FC<SummaryCardProps> = ({ icon: Icon, title, value, col
     </CardContent>
   </Card>
 );
+
+    
