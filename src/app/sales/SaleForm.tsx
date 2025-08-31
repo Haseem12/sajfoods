@@ -17,7 +17,6 @@ import type { Sale, SaleItem, Product, LedgerAccount, Invoice, UnitOfMeasure, Pr
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { Badge } from '@/components/ui/badge';
 import { useEffect, useState } from 'react';
@@ -172,53 +171,48 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
 
     setIsLoadingProducts(true);
     fetch('https://sajfoods.net/busa-api/database/get_products.php')
-      .then(async res => {
+      .then(res => {
         if (!res.ok) {
-            const errorText = await res.text().catch(() => "Failed to get error text from response.");
-            throw new Error(`HTTP error! Products status: ${res.status} - ${errorText.substring(0, 200)}`);
+            return res.text().then(text => { throw new Error(`HTTP error! Products status: ${res.status} - ${text.substring(0, 200)}`) });
         }
-         const contentType = res.headers.get("content-type");
+        const contentType = res.headers.get("content-type");
         if (!contentType || !contentType.includes("application/json")) {
-          const responseText = await res.text();
-          throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
+            return res.text().then(text => { throw new Error(`Expected JSON for products, got ${contentType}. Response: ${text.substring(0, 200)}...`) });
         }
         return res.json();
       })
       .then((data) => {
-        let productsToSet: Product[] = [];
+        let productsToSet: any[] = [];
         if (data && data.success === true && Array.isArray(data.data)) {
-            productsToSet = data.data; // Handles {"success": true, "data": [...]}
+            productsToSet = data.data;
         } else if (Array.isArray(data)) {
-            productsToSet = data; // Handles [...]
+            productsToSet = data;
         } else {
-             const errorMessage = (data && data.message) ? data.message : "Unexpected data format from server.";
+             const errorMessage = (data && data.message) ? data.message : "Unexpected data format from server for products.";
              toast({ title: "Product Fetch Error", description: errorMessage, variant: "destructive" });
              setFetchedProducts([]);
              return;
         }
+
+        const validProducts = productsToSet
+          .map(p => {
+              if (!p || typeof p.id !== 'string' || p.id.trim() === '') return null;
+              let finalPriceTiers: PriceTier[] = [];
+              if (typeof p.priceTiers === 'string') {
+                  try {
+                      const parsed = JSON.parse(p.priceTiers);
+                      if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
+                          finalPriceTiers = parsed;
+                      }
+                  } catch (e) { /* ignore parse error, will default to empty */ }
+              } else if (Array.isArray(p.priceTiers)) {
+                  finalPriceTiers = p.priceTiers;
+              }
+              return { ...p, priceTiers: finalPriceTiers };
+          })
+          .filter(Boolean) as Product[];
         
-        // Parse priceTiers for each product before filtering
-        const parsedProducts = productsToSet.map(p => {
-            let finalPriceTiers: PriceTier[] = [];
-            if (typeof p.priceTiers === 'string' && p.priceTiers.trim() !== '') {
-                try {
-                    const parsed = JSON.parse(p.priceTiers);
-                    if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
-                        finalPriceTiers = parsed;
-                    }
-                } catch (e) { 
-                  console.error("Failed to parse priceTiers for product during fetch:", p.name, p.priceTiers, e);
-                }
-            } else if (Array.isArray(p.priceTiers) && p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
-                finalPriceTiers = p.priceTiers;
-            }
-            return { ...p, priceTiers: finalPriceTiers };
-        });
-
-        // Now filter for valid products
-        const validProducts = parsedProducts.filter(p => p && p.id && typeof p.id === 'string' && p.id.trim() !== '') as Product[];
         setFetchedProducts(validProducts);
-
       })
       .catch(error => {
         console.error("Fetch Error (Products - SaleForm):", error);
