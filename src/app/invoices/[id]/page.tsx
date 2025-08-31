@@ -119,8 +119,8 @@ export default function InvoiceDetailsPage() {
     document.body.removeChild(link);
   };
 
-  const formatCurrency = (amount: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(amount)
-  const formatDate = (date: Date | string) => format(new Date(date), "PPP")
+  const formatCurrency = (amount: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(amount);
+  const formatDate = (date: Date | string) => format(new Date(date), "PPP");
 
   const getStatusBadgeVariant = (status: Invoice["status"]): "default" | "secondary" | "destructive" | "outline" => {
     switch (status) {
@@ -258,7 +258,7 @@ export default function InvoiceDetailsPage() {
           <p>Thank you for your business! Please make payments to the designated company account.</p>
         </CardFooter>
       </Card>
-        <style jsx global>{\`
+        <style jsx global>{`
             @media print {
                 body {
                     -webkit-print-color-adjust: exact;
@@ -282,7 +282,7 @@ export default function InvoiceDetailsPage() {
                     max-width: 100%;
                 }
             }
-        \`}</style>
+        `}</style>
     </div>
   )
 }
