@@ -153,7 +153,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         return res.json();
       })
       .then(data => {
-        console.log("Fetched Ledger Accounts API Response (SaleForm):", data);
         if (data.success && Array.isArray(data.data)) {
           setFetchedLedgerAccounts(data.data);
         } else {
@@ -177,32 +176,26 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       .then(async res => {
         if (!res.ok) {
             const errorText = await res.text().catch(() => "Failed to get error text from response.");
-            console.error("Raw error response (Products Fetch):", errorText);
             throw new Error(`HTTP error! Products status: ${res.status} - ${errorText.substring(0, 200)}`);
         }
          const contentType = res.headers.get("content-type");
         if (!contentType || !contentType.includes("application/json")) {
           const responseText = await res.text();
-          console.warn("Non-JSON response from get_products.php:", responseText.substring(0, 200) + "...");
           throw new Error(`Expected JSON, got ${contentType}. Response: ${responseText.substring(0,100)}...`);
         }
         return res.json();
       })
-      .then((data: Product[] | { success?: boolean; data?: Product[]; message?: string }) => { // Added Product[] to type
-        console.log("Fetched Products API Response (SaleForm):", data);
+      .then((data) => {
         let productsToSet: Product[] = [];
-        if (Array.isArray(data)) { // Direct array of products
-            productsToSet = data;
-        } else if (data && typeof data === 'object' && 'success' in data && data.success === true && Array.isArray(data.data)) { // {success: true, data: [...]}
-            productsToSet = data.data;
-        } else if (data && typeof data === 'object' && 'data' in data && Array.isArray(data.data)) { // Handle cases where success might be implied or missing but data array is present
-             productsToSet = data.data;
-        } else if (data && typeof data === 'object' && 'message' in data) { // Handle explicit error messages from backend
-            console.error("Error fetching products from API (SaleForm):", (data as any).message);
-            toast({ title: "Product Fetch Error", description: (data as any).message, variant: "destructive" });
+        if (data && data.success === true && Array.isArray(data.data)) {
+            productsToSet = data.data; // Handles {"success": true, "data": [...]}
+        } else if (Array.isArray(data)) {
+            productsToSet = data; // Handles [...]
         } else {
-          console.error("Unexpected product data format (SaleForm):", data);
-          toast({ title: "Error", description: `Failed to fetch products: Unexpected data format.`, variant: "destructive" });
+             const errorMessage = (data && data.message) ? data.message : "Unexpected data format from server.";
+             toast({ title: "Product Fetch Error", description: errorMessage, variant: "destructive" });
+             setFetchedProducts([]);
+             return;
         }
         
         // Parse priceTiers for each product
@@ -213,42 +206,17 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                     const parsed = JSON.parse(p.priceTiers);
                     if (Array.isArray(parsed) && parsed.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
                         finalPriceTiers = parsed;
-                    } else {
-                         console.warn("Parsed priceTiers string for product", p.name, "is not a valid PriceTier[] array after fetch. Received:", parsed);
-                         finalPriceTiers = []; // Default to empty if not valid
                     }
                 } catch (e) { 
                   console.error("Failed to parse priceTiers for product during fetch:", p.name, p.priceTiers, e);
-                  finalPriceTiers = []; // Default to empty on parse error
                 }
             } else if (Array.isArray(p.priceTiers) && p.priceTiers.every(tier => typeof tier === 'object' && tier !== null && 'priceLevel' in tier && 'price' in tier)) {
-                // Already a valid array
                 finalPriceTiers = p.priceTiers;
-            } else if (p.priceTiers && typeof p.priceTiers !== 'string' && !Array.isArray(p.priceTiers)) { 
-                // Handle unexpected type that is not string and not array but exists
-                console.warn("priceTiers for product", p.name, "is neither string nor valid array after fetch. Initializing as empty. Received type:", typeof p.priceTiers, "Value:", p.priceTiers);
-                finalPriceTiers = [];
-            } else if (p.priceTiers === null || p.priceTiers === undefined) {
-                // Explicitly handle null or undefined as empty array
-                finalPriceTiers = [];
-            }
-            // Further ensure 'id' is a non-empty string, else filter out or handle
-            if (!p.id || typeof p.id !== 'string' || p.id.trim() === '') {
-                console.warn("SaleForm (Product Fetch): Product found with invalid/empty ID and will be filtered out:", p);
-                return null; // Mark for filtering
             }
             return { ...p, priceTiers: finalPriceTiers };
-        }).filter(p => p !== null) as Product[]; // Filter out nulls
+        }).filter(p => p.id && typeof p.id === 'string' && p.id.trim() !== '') as Product[];
 
-        console.log("Parsed Products for SaleForm (before setting state):", parsedProducts);
-        const strictlyValidProducts = parsedProducts.filter(p => {
-         if (p && p.hasOwnProperty('id') && typeof p.id === 'string' && p.id.trim().length > 0) {
-            return true;
-         }
-            console.warn("SaleForm (Fetch): Filtering out product with invalid/empty ID before setting state:", p);
-            return false;
-        });
-        setFetchedProducts(strictlyValidProducts);
+        setFetchedProducts(parsedProducts);
       })
       .catch(error => {
         console.error("Fetch Error (Products - SaleForm):", error);
@@ -266,7 +234,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
     if (selectedCustomerId) {
       const customer = fetchedLedgerAccounts.find(c => c.id === selectedCustomerId);
       setSelectedCustomer(customer || null);
-       console.log("Selected Customer in SaleForm:", customer); // Log selected customer
     } else {
       setSelectedCustomer(null);
     }
@@ -397,9 +364,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
       existingInvoiceId: existingSale?.invoiceId // For updating existing linked invoice
     };
     
-    console.log("Submitting Sale Payload:", JSON.stringify(salePayload, null, 2));
-
-
     try {
       const response = await fetch('https://sajfoods.net/busa-api/database/save_sale_and_invoice.php', {
         method: 'POST',
@@ -413,7 +377,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
         throw new Error(`Server error: ${response.status} - ${errorText || response.statusText}`);
       }
       const result = await response.json();
-      console.log("Save Sale and Invoice Response:", result);
 
       if (result.success && result.saleId && result.invoiceId) {
         // Only update local stock for NEW sales
@@ -469,7 +432,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
           if (p && typeof p.id === 'string' && p.id.trim() !== '') {
             return true;
           }
-          // console.warn("SaleForm (Dropdown Derivation): Product with invalid ID found in fetchedProducts:", p);
           return false;
         })
       : [];
@@ -546,7 +508,6 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                               <SelectTrigger><SelectValue placeholder={isLoadingProducts ? "Loading Products..." : "Select product"} /></SelectTrigger>
                               <SelectContent>
                                 {validProductsForDropdown.map(product => {
-                                    // Final check before rendering SelectItem
                                     if (product && product.id && typeof product.id === 'string' && product.id.trim() !== '') {
                                       return (
                                         <SelectItem key={product.id} value={product.id}>
@@ -556,8 +517,7 @@ export default function SaleForm({ sale: existingSale, onSave }: SaleFormProps) 
                                         </SelectItem>
                                       );
                                     }
-                                     console.warn("SaleForm: Skipping product in dropdown due to invalid ID post-filter:", product);
-                                    return null; // Explicitly return null for invalid items
+                                    return null;
                                   })}
                               </SelectContent>
                             </Select>
