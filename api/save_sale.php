@@ -23,8 +23,10 @@ if ($conn->connect_error) {
     exit();
 }
 
+$transaction_started = false;
 try {
     $conn->begin_transaction();
+    $transaction_started = true;
     
     $data = json_decode(file_get_contents("php://input"));
     
@@ -67,7 +69,7 @@ try {
     
     // --- 2. Insert sale items and deduct stock ---
     $stmt_sale_item = $conn->prepare(
-        "INSERT INTO sale_items (saleId, productId, productName, quantity, unitPrice, totalPrice) VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO sale_items (sales_id, productId, productName, quantity, unitPrice, totalPrice) VALUES (?, ?, ?, ?, ?, ?)"
     );
     if (!$stmt_sale_item) throw new Exception("Prepare statement for sale items failed: " . $conn->error);
     
@@ -127,7 +129,7 @@ try {
     echo json_encode(["success" => true, "message" => "Sale recorded successfully.", "saleId" => $saleId]);
     
 } catch (Exception $e) {
-    if ($conn->autocommit) {
+    if ($transaction_started) {
         $conn->rollback();
     }
     http_response_code(500);
