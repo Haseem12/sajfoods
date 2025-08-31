@@ -29,26 +29,33 @@ export default function SaleDetailPage() {
     if (!saleId) return;
     setIsLoading(true);
     setError(null);
-    try {
-      const response = await fetch(`https://sajfoods.net/busa-api/database/get_sale.php?id=${saleId}`);
-      if (!response.ok) throw new Error('Failed to fetch sale details');
-      const data = await response.json();
-      if (data.success && data.data) {
-        const saleData = data.data;
-        setSale({
-          ...saleData,
-          saleDate: saleData.saleDate && isValid(parseISO(saleData.saleDate)) ? parseISO(saleData.saleDate) : new Date(0),
-          customer: saleData.customer || { id: saleData.customerId, name: saleData.customerName || "N/A" }
-        });
-      } else {
-        throw new Error(data.message || 'Sale not found.');
-      }
-    } catch (err: any) {
-      setError(err.message);
-      toast({ title: 'Error', description: err.message, variant: 'destructive' });
-    } finally {
-      setIsLoading(false);
-    }
+    fetch(`https://sajfoods.net/busa-api/database/get_sale.php?id=${saleId}`)
+      .then(res => {
+        if (!res.ok) {
+          throw new Error('Failed to fetch sale details');
+        }
+        return res.json();
+      })
+      .then(data => {
+        if (data.success && data.data) {
+           const saleData = data.data;
+           setSale({
+             ...saleData,
+             saleDate: saleData.saleDate && isValid(parseISO(saleData.saleDate)) ? parseISO(saleData.saleDate) : new Date(0),
+             customer: saleData.customer || { id: saleData.customerId, name: saleData.customerName || "N/A" }
+           });
+           console.log(data); // Log data as requested
+        } else {
+          throw new Error(data.message || 'Sale not found.');
+        }
+      })
+      .catch(err => {
+        setError(err.message);
+        toast({ title: 'Error', description: err.message, variant: 'destructive' });
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   }, [saleId, toast]);
 
   useEffect(() => {
