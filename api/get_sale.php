@@ -4,9 +4,9 @@ header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
 
 $servername = "localhost";
-$username = "your_db_username";
-$password = "your_db_password";
-$dbname = "your_db_name";
+$username = "sajfood1_busa";
+$password = "Haseem1234@";
+$dbname = "sajfood1_busa-app";
 
 $conn = new mysqli($servername, $username, $password, $dbname);
 
