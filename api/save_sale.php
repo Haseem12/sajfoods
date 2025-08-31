@@ -39,7 +39,8 @@ try {
         throw new Exception("Incomplete sale data. Customer, date, items, and total amount are required.");
     }
     
-    $saleId = "sale_" . uniqid();
+    // The `id` column is an auto-incrementing integer, so we don't provide it.
+    // We will retrieve it after the insert.
     $customerId = $data->customerId;
     $saleDate = $data->saleDate;
     
@@ -57,16 +58,22 @@ try {
     $status = $data->status ?? 'Completed';
     $notes = $data->notes ?? '';
     $createdAt = date('Y-m-d H:i:s');
-    $updatedAt = $createdAt;
     
-    // --- 1. Insert into sales table with denormalized customer data ---
+    // --- 1. Insert into sales table without the ID ---
     $stmt_sale = $conn->prepare(
-        "INSERT INTO sales (id, customerId, customerName, customerEmail, customerAddress, customerPriceLevel, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO sales (customerId, customerName, customerEmail, customerAddress, customerPriceLevel, saleDate, subTotal, discountAmount, taxAmount, totalAmount, paymentMethod, status, notes, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
     if (!$stmt_sale) throw new Exception("Prepare statement for sale failed: " . $conn->error);
     
-    $stmt_sale->bind_param("ssssssddddssssss", $saleId, $customerId, $customerName, $customerEmail, $customerAddress, $customerPriceLevel, $saleDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $paymentMethod, $status, $notes, $createdAt, $updatedAt);
-    if (!$stmt_sale->execute()) throw new Exception("Failed to save sale record: " . $stmt_sale->error);
+    // Bind parameters, note `id` and `updatedAt` are removed from the INSERT
+    $stmt_sale->bind_param("ssssssddddssss", $customerId, $customerName, $customerEmail, $customerAddress, $customerPriceLevel, $saleDate, $subTotal, $discountAmount, $taxAmount, $totalAmount, $paymentMethod, $status, $notes, $createdAt);
+    
+    if (!$stmt_sale->execute()) {
+        throw new Exception("Failed to save sale record: " . $stmt_sale->error);
+    }
+    
+    // Get the newly created integer ID from the `sales` table
+    $saleId = $conn->insert_id;
     $stmt_sale->close();
     
     // --- 2. Insert sale items and deduct stock ---
@@ -94,8 +101,8 @@ try {
         $totalPrice = $quantity * $unitPrice;
         $productName = $item->productName ?? 'N/A';
         
-        // Insert sale item
-        $stmt_sale_item->bind_param("sssddd", $saleId, $productId, $productName, $quantity, $unitPrice, $totalPrice);
+        // Insert sale item, using the integer $saleId
+        $stmt_sale_item->bind_param("isdddd", $saleId, $productId, $productName, $quantity, $unitPrice, $totalPrice);
         if (!$stmt_sale_item->execute()) throw new Exception("Failed to save sale item '{$productName}': " . $stmt_sale_item->error);
         
         // Deduct stock and log it
